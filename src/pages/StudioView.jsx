@@ -103,9 +103,26 @@ function fileToDataUrl(file) {
   });
 }
 
-function applyPoseMutationToTrack(basePose, clips, curT, updater, splitIfMidClip = true) {
+function applyPoseMutationToTrack(basePose, clips, curT, updater, splitIfMidClip = true, autoRecord = false, label = '3D Move') {
   if (!clips || clips.length === 0) {
-    return { nextBase: updater(basePose), nextClips: [] };
+    const nextPose = updater(basePose);
+    if (autoRecord && curT > 0.12) {
+      return {
+        nextBase: basePose,
+        nextClips: [
+          {
+            id: makeId('kf'),
+            label,
+            startTime: 0,
+            endTime: Number(curT.toFixed(2)),
+            easing: 'inOutCubic',
+            from: cloneDeep(basePose),
+            to: cloneDeep(nextPose),
+          },
+        ],
+      };
+    }
+    return { nextBase: nextPose, nextClips: [] };
   }
   const nextClips = cloneDeep(clips).sort((a, b) => a.startTime - b.startTime);
   const eps = 0.14;
@@ -130,6 +147,20 @@ function applyPoseMutationToTrack(basePose, clips, curT, updater, splitIfMidClip
 
   const last = nextClips[nextClips.length - 1];
   if (curT > last.endTime) {
+    if (autoRecord && curT - last.endTime > 0.15) {
+      const fromPose = cloneDeep(last.to);
+      const toPose = updater(last.to);
+      nextClips.push({
+        id: makeId('kf'),
+        label: `${label} ${nextClips.length + 1}`,
+        startTime: Number(last.endTime.toFixed(2)),
+        endTime: Number(curT.toFixed(2)),
+        easing: 'inOutCubic',
+        from: fromPose,
+        to: toPose,
+      });
+      return { nextBase: toPose, nextClips };
+    }
     last.to = updater(last.to);
     return { nextBase: updater(basePose), nextClips };
   }
@@ -716,9 +747,10 @@ export default function StudioView({
     };
   }, []);
 
-  // Unified Camera Live Mutation
+  // Unified Camera Live Mutation (auto-records keyframe clip when playhead > 0.12s in Timeline mode!)
   const updateCameraLive = useCallback(
     (updater, { splitIfMidClip = true } = {}) => {
+      const autoRec = project.mode === 'timeline' && !isPlayingRef.current;
       updateActiveSlide((s) => {
         const base = {
           posX: s.camera?.posX || 0,
@@ -735,17 +767,20 @@ export default function StudioView({
           s.cameraAnimations || [],
           timeRef.current,
           updater,
-          splitIfMidClip
+          splitIfMidClip,
+          autoRec,
+          'Camera Keyframe'
         );
         return { ...s, camera: { ...s.camera, ...nextBase }, cameraAnimations: nextClips };
       });
     },
-    [updateActiveSlide]
+    [project.mode, updateActiveSlide]
   );
 
-  // Unified Device Live Pose Mutation
+  // Unified Device Live Pose Mutation (auto-records keyframe clip when playhead > 0.12s in Timeline mode!)
   const updateDevicePoseLive = useCallback(
     (uid, updater) => {
+      const autoRec = project.mode === 'timeline' && !isPlayingRef.current;
       updateActiveSlide((s) => ({
         ...s,
         devices: s.devices.map((d) => {
@@ -762,7 +797,7 @@ export default function StudioView({
             sz: d.scale?.z ?? 1,
             lidAngle: d.lidAngle ?? 108,
           };
-          const { nextBase, nextClips } = applyPoseMutationToTrack(base, d.animations || [], timeRef.current, updater, true);
+          const { nextBase, nextClips } = applyPoseMutationToTrack(base, d.animations || [], timeRef.current, updater, true, autoRec, '3D Move');
           return {
             ...d,
             position: { x: nextBase.x, y: nextBase.y, z: nextBase.z },
@@ -774,7 +809,7 @@ export default function StudioView({
         }),
       }));
     },
-    [updateActiveSlide]
+    [project.mode, updateActiveSlide]
   );
 
   const handleUpdateDevice = useCallback(
@@ -1493,10 +1528,25 @@ export default function StudioView({
     }
   };
 
-  // Atomic Layer Reordering (Bring to Front, Forward, Backward, Back, Front/Behind 3D)
+  // Atomic Layer Reordering (Bring to Front, Forward, Backward, Back, Front/Behind 3D, or Drag-Drop targetId)
   const handleReorderOverlay = useCallback(
     (overlayId, action) => {
       if (!overlayId) return;
+      if (action && typeof action === 'object' && action.targetId) {
+        updateActiveSlide((s) => {
+          const list = [...(s.overlays || [])];
+          const fromIdx = list.findIndex((o) => o.id === overlayId);
+          const toIdx = list.findIndex((o) => o.id === action.targetId);
+          if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return s;
+          const [moved] = list.splice(fromIdx, 1);
+          if (typeof action.behind === 'boolean') moved.behind = action.behind;
+          const insertAt = list.findIndex((o) => o.id === action.targetId);
+          list.splice(insertAt < 0 ? toIdx : insertAt, 0, moved);
+          return { ...s, overlays: list };
+        });
+        onNotify('Reordered layer');
+        return;
+      }
       updateActiveSlide((s) => ({
         ...s,
         overlays: reorderOverlays(s.overlays || [], overlayId, action),
@@ -1849,39 +1899,58 @@ export default function StudioView({
     onNotify(`Applied "${preset?.name}" — playing in Timeline Mode!`);
   };
 
-  const handleAddCameraAnim = () => {
-    const start = Math.max(0, Math.min(activeSlide.duration - 0.6, Number(currentTime.toFixed(2))));
-    const end = Math.min(activeSlide.duration, Number((start + 1.5).toFixed(2)));
+  const handleAddCameraAnim = (sequential = false) => {
+    const existing = activeSlide.cameraAnimations || [];
+    const lastEnd = existing.reduce((mx, c) => Math.max(mx, c.endTime || 0), 0);
+    const start = sequential && existing.length > 0 ? Number(lastEnd.toFixed(2)) : Math.max(0, Number(currentTime.toFixed(2)));
+    const nextEnd = Number((start + 1.4).toFixed(2));
+    const nextDur = Math.max(activeSlide.duration || 4, Math.min(20, nextEnd));
+    const end = Math.min(nextDur, nextEnd);
+    const basePose = existing.length > 0 && sequential ? { ...existing[existing.length - 1].to } : { ...liveCamera };
     const newClip = {
       id: makeId('cam'),
-      label: 'Camera Move',
+      label: sequential ? `Camera Move ${existing.length + 1}` : 'Camera Move',
       startTime: start,
       endTime: end,
       easing: 'inOutCubic',
-      from: { ...liveCamera },
-      to: { ...liveCamera, rotY: Number(((liveCamera.rotY || 0) + 28).toFixed(1)), posZ: Number(Math.max(5.5, (liveCamera.posZ || 9.6) - 1.2).toFixed(2)) },
+      from: basePose,
+      to: { ...basePose, rotY: Number(((basePose.rotY || 0) + 28).toFixed(1)), posZ: Number(Math.max(5.5, (basePose.posZ || 9.6) - 1.2).toFixed(2)) },
     };
-    updateActiveSlide((s) => ({ ...s, cameraAnimations: [...(s.cameraAnimations || []), newClip] }));
+    updateActiveSlide((s) => ({ ...s, duration: nextDur, cameraAnimations: [...(s.cameraAnimations || []), newClip] }));
     setSelectedAnimClip({ kind: 'camera', clip: newClip });
+    setCurrentTime(end);
+    timeRef.current = end;
+    onNotify(`Added sequential animation (${start}s → ${end}s)`);
   };
 
-  const handleAddDeviceAnim = (deviceUid) => {
+  const handleAddDeviceAnim = (deviceUid, sequential = false) => {
     const dev = activeSlide.devices.find((d) => d.uid === deviceUid);
     if (!dev) return;
-    const poseNow = evaluateDevicePose(dev, currentTime);
-    const start = Math.max(0, Math.min(activeSlide.duration - 0.6, Number(currentTime.toFixed(2))));
-    const end = Math.min(activeSlide.duration, Number((start + 1.4).toFixed(2)));
+    const existing = dev.animations || [];
+    const lastEnd = existing.reduce((mx, c) => Math.max(mx, c.endTime || 0), 0);
+    const start = sequential && existing.length > 0 ? Number(lastEnd.toFixed(2)) : Math.max(0, Number(currentTime.toFixed(2)));
+    const nextEnd = Number((start + 1.4).toFixed(2));
+    const nextDur = Math.max(activeSlide.duration || 4, Math.min(20, nextEnd));
+    const end = Math.min(nextDur, nextEnd);
+    const poseNow = existing.length > 0 && sequential ? { ...existing[existing.length - 1].to } : evaluateDevicePose(dev, currentTime);
     const newClip = {
       id: makeId('dmove'),
-      label: 'Spin / Tilt',
+      label: sequential ? `3D Move ${existing.length + 1}` : 'Spin / Tilt',
       startTime: start,
       endTime: end,
       easing: 'outQuint',
-      from: { ...poseNow, y: poseNow.y - 0.6, ry: poseNow.ry - 90, lidAngle: 25 },
-      to: { ...poseNow },
+      from: { ...poseNow },
+      to: { ...poseNow, ry: Number(((poseNow.ry || 0) + 32).toFixed(1)) },
     };
-    handleUpdateDevice(deviceUid, { animations: [...(dev.animations || []), newClip] });
+    updateActiveSlide((s) => ({
+      ...s,
+      duration: nextDur,
+      devices: s.devices.map((d) => (d.uid === deviceUid ? { ...d, animations: [...existing, newClip] } : d)),
+    }));
     setSelectedAnimClip({ kind: 'device', deviceUid, clip: newClip });
+    setCurrentTime(end);
+    timeRef.current = end;
+    onNotify(`Added next 3D animation (${start}s → ${end}s)`);
   };
 
   const handleUpdateAnimClip = (sel, patch) => {

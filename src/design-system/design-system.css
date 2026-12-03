@@ -469,11 +469,10 @@ button {
   box-shadow: var(--btn-cta-shadow);
 }
 
-/* Category Tab Switcher (Slide | Mockup | Text | Audio) */
+/* Category Tab Switcher (Slide | Mockup | Layers | Audio) */
 .shots-tab-bar {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  display: flex;
+  align-items: center;
   gap: 4px;
   padding: 4px;
   margin: 0 10px 6px;
@@ -481,8 +480,15 @@ button {
   background: var(--panel-dim);
   border: 1px solid var(--glass-border);
   flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.shots-tab-bar::-webkit-scrollbar {
+  display: none;
 }
 .shots-tab-item {
+  flex: 1 1 0;
+  min-width: 52px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1153,7 +1159,7 @@ button {
   flex-shrink: 0;
 }
 .timeline-controls-left {
-  width: 282px;
+  width: 300px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1162,7 +1168,12 @@ button {
   background: var(--panel);
   border-right: 1px solid var(--glass-border);
   height: 100%;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.timeline-controls-left::-webkit-scrollbar {
+  display: none;
 }
 .tl-icon-btn {
   width: 26px;
@@ -1225,7 +1236,7 @@ button {
   align-items: center;
   overflow: hidden;
   cursor: pointer;
-  padding-right: 196px;
+  padding-right: 224px;
 }
 .timeline-zoom-box {
   position: absolute;
@@ -1256,7 +1267,7 @@ button {
   position: relative;
 }
 .timeline-tracks-labels {
-  width: 282px;
+  width: 300px;
   flex-shrink: 0;
   height: max-content;
   min-height: 100%;

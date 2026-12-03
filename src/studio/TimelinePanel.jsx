@@ -121,7 +121,7 @@ export default function TimelinePanel({
     const startY = e.clientY;
     const startH = height;
     const onMove = (ev) => {
-      const next = Math.max(148, Math.min(390, startH + (startY - ev.clientY)));
+      const next = Math.max(104, Math.min(440, startH + (startY - ev.clientY)));
       setHeight(next);
     };
     const onUp = () => {
@@ -187,6 +187,12 @@ export default function TimelinePanel({
     <section
       className="studio-timeline"
       style={{ height }}
+      onWheel={(e) => {
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          setZoom((z) => Number(Math.max(1, Math.min(4, z + (e.deltaY < 0 ? 0.25 : -0.25))).toFixed(2)));
+        }
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         setTlCtxMenu({ x: e.clientX, y: e.clientY });
@@ -237,12 +243,23 @@ export default function TimelinePanel({
           <button
             type="button"
             className="tl-icon-btn"
-            style={{ width: 'auto', padding: '0 8px', fontSize: 10.5, fontWeight: 700, gap: 4 }}
+            style={{ width: 'auto', padding: '0 7px', fontSize: 10.5, fontWeight: 700, gap: 3 }}
             title="Add Keyframe / Pose Checkpoint at playhead"
             aria-label="Add Keyframe"
-            onClick={onAddCameraAnim}
+            onClick={() => onAddCameraAnim?.(false)}
           >
-            <span>◆ Keyframe</span>
+            <span>◆ Key</span>
+          </button>
+
+          <button
+            type="button"
+            className="tl-icon-btn"
+            style={{ width: 'auto', padding: '0 7px', fontSize: 10.5, fontWeight: 700, gap: 3, background: 'var(--btn-cta-bg)', color: 'var(--btn-cta-ink)' }}
+            title="Add Next Sequential Animation right after the previous one (auto-extends timeline!)"
+            aria-label="Add Next Animation"
+            onClick={() => (selectedDeviceUid ? onAddDeviceAnim?.(selectedDeviceUid, true) : onAddCameraAnim?.(true))}
+          >
+            <span>+ Next</span>
           </button>
 
           <div className="tl-time-pill" title="Current playhead time">
@@ -403,12 +420,16 @@ export default function TimelinePanel({
             <input
               type="range"
               min="1"
-              max="3"
+              max="4"
               step="0.2"
               value={zoom}
               aria-label="Timeline zoom"
+              title="Zoom timeline (or Ctrl + Wheel)"
               onChange={(e) => setZoom(Number(e.target.value))}
             />
+            <span style={{ fontSize: 9.5, fontWeight: 700, color: 'var(--primary-60)', minWidth: 24, textAlign: 'right' }}>
+              {zoom.toFixed(1)}×
+            </span>
           </div>
         </div>
       </div>

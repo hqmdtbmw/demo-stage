@@ -833,14 +833,27 @@ export default function ShotsLeftPanel({
                 </div>
               )}
 
-              {slide.background.type === 'color' && (
+              {(slide.background.type === 'color' || slide.background.type === 'surface') && (
                 <div className="shots-well" style={{ marginBottom: 8, gap: 8 }}>
+                  <div className="shots-section-label" style={{ marginBottom: 0 }}>
+                    <span>{slide.background.type === 'surface' ? 'Surface Base Color' : 'Background Color'}</span>
+                  </div>
                   <ColorField
                     value={slide.background.color || '#ffffff'}
-                    onChange={(v) => onUpdateSlide((s) => ({ ...s, background: { ...s.background, type: 'color', color: v, fade: false } }))}
+                    onChange={(v) =>
+                      onUpdateSlide((s) => ({
+                        ...s,
+                        background: {
+                          ...s.background,
+                          type: s.background.type === 'surface' ? 'surface' : 'color',
+                          color: v,
+                          fade: false,
+                        },
+                      }))
+                    }
                   />
                   <div className="shots-section-label" style={{ marginBottom: 0 }}>
-                    <span>Architectural Flat Solids (16)</span>
+                    <span>Quick Brand &amp; Flat Swatches</span>
                   </div>
                   <div className="shots-swatch-row">
                     {SOLID_SWATCHES.map((hex) => (
@@ -848,10 +861,18 @@ export default function ShotsLeftPanel({
                         key={hex}
                         type="button"
                         title={hex.toUpperCase()}
-                        className={`shots-swatch-btn ${slide.background.type === 'color' && slide.background.color?.toLowerCase() === hex ? 'active' : ''}`}
+                        className={`shots-swatch-btn ${slide.background.color?.toLowerCase() === hex ? 'active' : ''}`}
                         style={{ background: hex, height: 28 }}
                         onClick={() =>
-                          onUpdateSlide((s) => ({ ...s, background: { ...s.background, type: 'color', color: hex, fade: false } }))
+                          onUpdateSlide((s) => ({
+                            ...s,
+                            background: {
+                              ...s.background,
+                              type: s.background.type === 'surface' ? 'surface' : 'color',
+                              color: hex,
+                              fade: false,
+                            },
+                          }))
                         }
                       />
                     ))}
@@ -1853,8 +1874,24 @@ export default function ShotsLeftPanel({
                     key={ov.id}
                     role="button"
                     tabIndex={0}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('text/plain', ov.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const draggedId = e.dataTransfer.getData('text/plain');
+                      if (draggedId && draggedId !== ov.id) {
+                        onReorderOverlay?.(draggedId, { targetId: ov.id, behind: Boolean(ov.behind) });
+                      }
+                    }}
                     className={`layer-row ${isSel ? 'active' : ''}`}
-                    style={{ opacity: ov.hidden ? 0.45 : 1 }}
+                    style={{ opacity: ov.hidden ? 0.45 : 1, cursor: 'grab' }}
                     onClick={() => onSelectOverlay(ov.id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -1869,6 +1906,7 @@ export default function ShotsLeftPanel({
                       onLayerContextMenu?.(e, ov);
                     }}
                   >
+                    <span style={{ opacity: 0.45, fontSize: 10, letterSpacing: -1, flexShrink: 0, cursor: 'grab' }} title="Drag to reorder layer">⋮⋮</span>
                     <Icon name={layerIcon} size={12} />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 }}>
                       {getLayerTitle(ov)}

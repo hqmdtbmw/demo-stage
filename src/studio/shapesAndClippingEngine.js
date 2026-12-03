@@ -49,7 +49,40 @@ export const FEATURE_SHAPES_CATALOG = [
   { id: 'hand-arrow', name: 'Hand Sketch Arrow', designStyle: 'whiteboard', category: 'Whiteboard' },
   { id: 'hexagon', name: 'Tech Hexagon', designStyle: 'tech-graphics', category: 'Geometric' },
   { id: 'diamond', name: 'Sharp Diamond', designStyle: 'swiss-editorial', category: 'Geometric' },
+  { id: 'curved-wave-ribbon', name: 'Curved Wave Ribbon', designStyle: 'minimal-flat', category: 'Backdrop' },
+  { id: 'curved-beam-stripe', name: 'Curved Studio Stripe', designStyle: 'minimal-flat', category: 'Backdrop' },
+  { id: 'radial-glow-orb', name: 'Ambient Studio Halo', designStyle: 'minimal-flat', category: 'Backdrop' },
 ];
+
+function shiftHexColor(hex, delta = 0) {
+  const clean = String(hex || '#03286A').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, '0');
+  const num = parseInt(full.slice(0, 6), 16);
+  const r = Math.max(0, Math.min(255, ((num >> 16) & 255) + delta));
+  const g = Math.max(0, Math.min(255, ((num >> 8) & 255) + delta));
+  const b = Math.max(0, Math.min(255, (num & 255) + delta));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function hexLuminance(hex) {
+  const clean = String(hex || '#03286A').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, '0');
+  const num = parseInt(full.slice(0, 6), 16);
+  const r = (num >> 16) & 255;
+  const g = (num >> 8) & 255;
+  const b = num & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+function hexToRgbaSafe(hex, alpha = 1) {
+  const clean = String(hex || '#F6B800').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, '0');
+  const num = parseInt(full.slice(0, 6), 16);
+  const r = (num >> 16) & 255;
+  const g = (num >> 8) & 255;
+  const b = num & 255;
+  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
+}
 
 export function applyStrokeDash(ctx, borderStyle = 'solid', strokeWidth = 2, scaleUnit = 1) {
   const sw = Math.max(1, strokeWidth * scaleUnit);
@@ -72,31 +105,27 @@ export function drawMinimalSurface(ctx, surfaceId = 'pure-white', overrideBg = n
 
   const pat = spec.pattern || 'solid';
   if (pat === 'firstbank-navy' || pat === 'firstbank-porcelain') {
-    const isNavy = pat === 'firstbank-navy';
-    // 1. Exact pure radial studio backdrop (ZERO whitish haze on Royal Navy!)
+    // 100% Dynamic User-Recolorable Studio Backdrop (adapts radial depth + dot-grid to ANY chosen bg color!)
+    // Decorative stripes, waves & ambient halos live as clickable, editable behind-3D shape layers!
+    const lum = hexLuminance(bg);
+    const isDarkBg = lum < 0.48;
     const rg = ctx.createRadialGradient(
       w * 0.5,
-      h * (isNavy ? 0.44 : 0.28),
+      h * (isDarkBg ? 0.44 : 0.28),
       0,
       w * 0.5,
-      h * (isNavy ? 0.44 : 0.38),
+      h * (isDarkBg ? 0.44 : 0.38),
       Math.max(w, h) * 0.78
     );
-    if (isNavy) {
-      rg.addColorStop(0, '#093582');
-      rg.addColorStop(0.48, '#03286A');
-      rg.addColorStop(1, '#011338');
-    } else {
-      rg.addColorStop(0, '#F6FAFF');
-      rg.addColorStop(0.52, '#E9F1FC');
-      rg.addColorStop(1, '#D6E4F6');
-    }
+    rg.addColorStop(0, shiftHexColor(bg, isDarkBg ? 22 : 16));
+    rg.addColorStop(0.5, bg);
+    rg.addColorStop(1, shiftHexColor(bg, isDarkBg ? -26 : -20));
     ctx.fillStyle = rg;
     ctx.fillRect(0, 0, w, h);
 
-    // 2. Whisper-thin architectural dot-grid (cleanly curved dots, zero harsh lines!)
+    // Subtle adaptive architectural dot-grid (automatically contrasts with ANY user background color!)
     const step = Math.max(44, Math.round(78 * unit));
-    ctx.strokeStyle = isNavy ? 'rgba(120,175,255,0.055)' : 'rgba(3,40,106,0.045)';
+    ctx.strokeStyle = isDarkBg ? 'rgba(255,255,255,0.05)' : 'rgba(3,40,106,0.045)';
     ctx.lineWidth = Math.max(1, unit * 0.9);
     ctx.beginPath();
     for (let x = step; x < w; x += step) {
@@ -109,7 +138,7 @@ export function drawMinimalSurface(ctx, surfaceId = 'pure-white', overrideBg = n
     }
     ctx.stroke();
 
-    ctx.fillStyle = isNavy ? 'rgba(120,175,255,0.14)' : 'rgba(3,40,106,0.13)';
+    ctx.fillStyle = isDarkBg ? 'rgba(255,255,255,0.13)' : 'rgba(3,40,106,0.12)';
     const dotR = Math.max(1.1, 1.45 * unit);
     for (let y = step; y < h; y += step) {
       for (let x = step; x < w; x += step) {
@@ -117,50 +146,6 @@ export function drawMinimalSurface(ctx, surfaceId = 'pure-white', overrideBg = n
         ctx.arc(x, y, dotR, 0, Math.PI * 2);
         ctx.fill();
       }
-    }
-
-    // 3. Soft organic curved flowing ribbons (zero sharp corners!)
-    const waveGrad = ctx.createLinearGradient(0, h * 0.65, w, h);
-    if (isNavy) {
-      waveGrad.addColorStop(0, 'rgba(13, 71, 161, 0.28)');
-      waveGrad.addColorStop(1, 'rgba(1, 19, 56, 0)');
-    } else {
-      waveGrad.addColorStop(0, 'rgba(3, 40, 106, 0.058)');
-      waveGrad.addColorStop(1, 'rgba(3, 40, 106, 0)');
-    }
-    ctx.fillStyle = waveGrad;
-    ctx.beginPath();
-    ctx.moveTo(-w * 0.1, h * 0.77);
-    ctx.bezierCurveTo(w * 0.25, h * 0.64, w * 0.7, h * 0.84, w * 1.12, h * 0.68);
-    ctx.lineTo(w * 1.12, h * 1.05);
-    ctx.lineTo(-w * 0.1, h * 1.05);
-    ctx.closePath();
-    ctx.fill();
-
-    // Soft curved golden studio accent ribbon
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = isNavy ? 'rgba(246,184,0,0.065)' : 'rgba(246,184,0,0.15)';
-    ctx.lineWidth = Math.max(70, 140 * unit);
-    ctx.beginPath();
-    if (isNavy) {
-      ctx.moveTo(-w * 0.08, h * 0.18);
-      ctx.bezierCurveTo(w * 0.25, h * 0.09, w * 0.6, h * 0.22, w * 1.08, h * 0.09);
-    } else {
-      ctx.moveTo(w * 1.08, -h * 0.04);
-      ctx.bezierCurveTo(w * 0.8, h * 0.12, w * 0.88, h * 0.27, w * 0.58, h * 0.39);
-    }
-    ctx.stroke();
-    ctx.restore();
-
-    // Subtle warm golden center aura behind 3D phone on navy
-    if (isNavy) {
-      const aura = ctx.createRadialGradient(w * 0.5, h * 0.52, 0, w * 0.5, h * 0.52, Math.min(w, h) * 0.44);
-      aura.addColorStop(0, 'rgba(246, 184, 0, 0.14)');
-      aura.addColorStop(0.45, 'rgba(246, 184, 0, 0.04)');
-      aura.addColorStop(1, 'rgba(246, 184, 0, 0)');
-      ctx.fillStyle = aura;
-      ctx.fillRect(0, 0, w, h);
     }
   } else if (pat === 'grid' || pat === 'crossgrid') {
     const step = Math.max(24, Math.round(48 * unit));
@@ -446,7 +431,43 @@ export function drawMotionShapeLayer({
   const hh = bh / 2;
 
   // Special non-closed / architectural feature shapes
-  if (shapeId === 'tech-brackets') {
+  if (shapeId === 'curved-wave-ribbon') {
+    const col = ov.fillColor && ov.fillColor !== 'transparent' ? ov.fillColor : strokeCol;
+    const fOp = fillOpacity > 0 ? fillOpacity : 0.26;
+    const wg = ctx.createLinearGradient(0, -hh, 0, hh);
+    wg.addColorStop(0, hexToRgbaSafe(col, fOp));
+    wg.addColorStop(1, hexToRgbaSafe(col, 0));
+    ctx.fillStyle = wg;
+    ctx.beginPath();
+    ctx.moveTo(-hw, -hh * 0.12);
+    ctx.bezierCurveTo(-hw * 0.35, -hh * 0.95, hw * 0.35, hh * 0.48, hw, -hh * 0.42);
+    ctx.lineTo(hw, hh);
+    ctx.lineTo(-hw, hh);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shapeId === 'curved-beam-stripe') {
+    const col = ov.fillColor && ov.fillColor !== 'transparent' ? ov.fillColor : strokeCol;
+    const fOp = fillOpacity > 0 ? fillOpacity : 0.16;
+    ctx.strokeStyle = hexToRgbaSafe(col, fOp);
+    ctx.lineWidth = Math.max(16 * scaleUnit, Math.min(bw, bh) * 0.44);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-hw * 0.9, hh * 0.35);
+    ctx.bezierCurveTo(-hw * 0.25, -hh * 0.42, hw * 0.28, hh * 0.46, hw * 0.9, -hh * 0.32);
+    ctx.stroke();
+  } else if (shapeId === 'radial-glow-orb') {
+    const col = ov.fillColor && ov.fillColor !== 'transparent' ? ov.fillColor : strokeCol;
+    const fOp = fillOpacity > 0 ? fillOpacity : 0.18;
+    const rad = Math.max(10, Math.min(hw, hh));
+    const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, rad);
+    rg.addColorStop(0, hexToRgbaSafe(col, fOp));
+    rg.addColorStop(0.48, hexToRgbaSafe(col, fOp * 0.3));
+    rg.addColorStop(1, hexToRgbaSafe(col, 0));
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.arc(0, 0, rad, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (shapeId === 'tech-brackets') {
     const leg = Math.min(bw, bh) * 0.22 * drawTrim;
     ctx.strokeStyle = strokeCol;
     ctx.lineWidth = Math.max(1.5, strokeW);

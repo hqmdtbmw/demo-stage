@@ -300,6 +300,7 @@ function fbGoldUnderline(id, duration, y = -29.5) {
     strokeColor: FB_GOLD,
     fillColor: 'transparent',
     strokeWidth: 7.5,
+    autoContrast: false,
     animStyle: 'whiteboard-draw',
     boxW: 260,
     boxH: 26,
@@ -313,6 +314,85 @@ function fbGoldUnderline(id, duration, y = -29.5) {
     startTime: 0.32,
     duration: Math.max(1.2, duration - 0.35),
   };
+}
+
+// 100% Clickable, Draggable, Resizable, Recolorable Behind-3D Backdrop Accent Layers!
+function fbInteractiveBackdropLayers(slug, duration, isNavy) {
+  const layers = [
+    {
+      id: `wave-${slug}`,
+      type: 'shape',
+      shapeId: 'curved-wave-ribbon',
+      name: 'Bottom Wave Stripe',
+      fillColor: isNavy ? '#0D47A1' : '#03286A',
+      strokeColor: isNavy ? '#0D47A1' : '#03286A',
+      fillOpacity: isNavy ? 32 : 8,
+      strokeWidth: 0,
+      autoContrast: false,
+      animStyle: 'morph-breathe',
+      boxW: 1280,
+      boxH: 520,
+      x: 0,
+      y: 36,
+      scale: 1,
+      opacity: 1,
+      behind: true,
+      hidden: false,
+      shadow: false,
+      startTime: 0,
+      duration,
+    },
+    {
+      id: `beam-${slug}`,
+      type: 'shape',
+      shapeId: 'curved-beam-stripe',
+      name: 'Top Curved Stripe',
+      fillColor: FB_GOLD,
+      strokeColor: FB_GOLD,
+      fillOpacity: isNavy ? 10 : 18,
+      strokeWidth: 0,
+      autoContrast: false,
+      animStyle: 'morph-breathe',
+      boxW: 1120,
+      boxH: 300,
+      x: isNavy ? 0 : 28,
+      y: isNavy ? -31 : -28,
+      rotation: isNavy ? -4 : -26,
+      scale: 1,
+      opacity: 1,
+      behind: true,
+      hidden: false,
+      shadow: false,
+      startTime: 0,
+      duration,
+    },
+  ];
+  if (isNavy) {
+    layers.push({
+      id: `halo-${slug}`,
+      type: 'shape',
+      shapeId: 'radial-glow-orb',
+      name: 'Ambient Gold Halo',
+      fillColor: FB_GOLD,
+      strokeColor: FB_GOLD,
+      fillOpacity: 16,
+      strokeWidth: 0,
+      autoContrast: false,
+      animStyle: 'morph-breathe',
+      boxW: 780,
+      boxH: 780,
+      x: 0,
+      y: 4,
+      scale: 1,
+      opacity: 1,
+      behind: true,
+      hidden: false,
+      shadow: false,
+      startTime: 0,
+      duration,
+    });
+  }
+  return layers;
 }
 
 function fbSceneSlide({
@@ -336,7 +416,7 @@ function fbSceneSlide({
   const inkMain = isNavy ? '#FFFFFF' : FB_NAVY;
   const inkSub = isNavy ? '#BBD6FB' : '#4C6180';
 
-  const overlays = [];
+  const overlays = [...fbInteractiveBackdropLayers(slug, duration, isNavy)];
   if (subText) {
     overlays.push(
       fbText({
@@ -419,8 +499,10 @@ const SCENE_DEFS = [
         shapeId: 'squircle',
         name: 'Emblem Squircle',
         fillColor: '#FFFFFF',
+        fillOpacity: 100,
         strokeColor: 'transparent',
         strokeWidth: 0,
+        autoContrast: false,
         boxW: 168,
         boxH: 168,
         x: 0,
