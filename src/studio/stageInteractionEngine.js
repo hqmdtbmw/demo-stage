@@ -1,5 +1,5 @@
 /**
- * LvnRotate v6.1 Deterministic Stage Interaction, Layering & 2-Zone Pointer Router
+ * DemoPage v6.1 Deterministic Stage Interaction, Layering & 2-Zone Pointer Router
  * Pure functions shared by StudioView and unit tests:
  *  - Inside object/node bounds -> direct X/Y move (never snaps on click)
  *  - Outside object container / empty stage -> smooth 3D orbit (zero modifier keys)
@@ -80,10 +80,21 @@ function pointInBox(x, y, b, pad = 0) {
   return x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad;
 }
 
+// Layout/container overlays (bento grids) are background furniture, not
+// content: their rect covers most of the stage, so a click that lands on the
+// 3D device underneath them must reach the device, not the container. The
+// container stays selectable by clicking its empty area, via the Layers
+// panel, or via its transform handles once active. Add a type here only if
+// its rect is mostly empty space — content types (text, image, shape,
+// callout, chart, ...) keep winning over the device, as they should.
+export const LAYOUT_CONTAINER_TYPES = new Set(['bento']);
+
 /**
  * Deterministic 2-Zone Stage Hit Resolver:
  *  1. Active selected overlay box (so you can grab anywhere inside the active node)
+ *     — except a layout container when the pointer is on the 3D device beneath it
  *  2. Front overlays (!behind), topmost z-index first
+ *     — layout containers yield to the device beneath them (see above)
  *  3. 3D Device (direct raycast hit OR inside active 3D device's selection container)
  *  4. Behind-3D overlays (behind), topmost z-index first
  *  5. Outside container / empty canvas -> 'orbit' (smooth 3D rotation!)
@@ -104,28 +115,58 @@ export function resolveStagePointerHit({
 }) {
   const byId = new Map((overlays || []).map((o) => [o.id, o]));
 
-  // 1. Active selected overlay has first priority when pointer is inside its box
+  // The device raycast is pixel-exact, overlay rects are coarse: a bento
+  // rect covers the phone even where the bento has no visible content. So
+  // when a front layout container exists, resolve the raycast up front and
+  // let it decide whether the container yields. The lazy wrapper keeps the
+  // common path (no containers on the slide) exactly as before — no extra
+  // raycast per pointer event.
+  let rayHitUid = null;
+  let rayHitDone = false;
+  const rayHit = () => {
+    if (!rayHitDone) {
+      rayHitDone = true;
+      rayHitUid = typeof pickDeviceFn === 'function' ? pickDeviceFn(ndcX, ndcY) : null;
+    }
+    return rayHitUid;
+  };
+  const hasFrontContainer = (overlays || []).some(
+    (o) => o && !o.hidden && !o.behind && !o.locked && LAYOUT_CONTAINER_TYPES.has(o.type)
+  );
+  if (hasFrontContainer) rayHit();
+
+  // 1. Active selected overlay has first priority when pointer is inside its box —
+  //    except a layout container when the pointer is on the 3D device beneath
+  //    it (otherwise selecting the bento once re-blocks the phone forever).
   if (activeOverlayId) {
     const activeOv = byId.get(activeOverlayId);
     const activeB = overlayBounds?.get?.(activeOverlayId);
-    if (activeOv && !activeOv.hidden && !activeOv.locked && pointInBox(cx, cy, activeB, 4)) {
+    const activeIsContainer = activeOv && LAYOUT_CONTAINER_TYPES.has(activeOv.type);
+    if (
+      activeOv &&
+      !activeOv.hidden &&
+      !activeOv.locked &&
+      pointInBox(cx, cy, activeB, 4) &&
+      !(activeIsContainer && rayHit())
+    ) {
       return { kind: 'overlay', id: activeOverlayId };
     }
   }
 
-  // 2. Front overlays (topmost painter order = reverse array order)
+  // 2. Front overlays (topmost painter order = reverse array order).
+  //    Layout containers yield to the device beneath them.
   for (let i = overlays.length - 1; i >= 0; i--) {
     const ov = overlays[i];
     if (!ov || ov.hidden || ov.behind || ov.locked) continue;
     const b = overlayBounds?.get?.(ov.id);
     if (pointInBox(cx, cy, b, 2)) {
+      if (LAYOUT_CONTAINER_TYPES.has(ov.type) && rayHit()) continue;
       return { kind: 'overlay', id: ov.id };
     }
   }
 
   // 3. 3D Device: exact raycast OR inside the active 3D device's projected container box
-  const rayHitUid = typeof pickDeviceFn === 'function' ? pickDeviceFn(ndcX, ndcY) : null;
-  if (rayHitUid) {
+  if (rayHit()) {
     return { kind: 'device', id: rayHitUid };
   }
   if (activeDeviceUid && activeDeviceBox && pointInBox(cssX, cssY, activeDeviceBox, 2)) {

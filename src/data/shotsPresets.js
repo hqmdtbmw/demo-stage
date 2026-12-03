@@ -1,5 +1,5 @@
 /**
- * LvnRotate v2 Unified Presets & Styles Catalog
+ * DemoPage v2 Unified Presets & Styles Catalog
  * Seamlessly unifies Instant Mockup, Glass/Browser Frames, VFX, Magic Typography, Layouts & 3D Motion Studio.
  * Zero external URLs — 100% local procedural rendering.
  */
@@ -195,6 +195,11 @@ export const UNIFIED_BACKGROUNDS = [
   { id: 'ocean-twilight', category: 'Studio', name: 'Ocean Twilight', stops: ['#042f2e', '#0e7490', '#1d4ed8', '#020617'], accent: '#22d3ee', pattern: 'hills' },
 ];
 
+export const MOCKUP_LAYOUTS_DESIGN_ASPECT = 16 / 9;
+// MOCKUP_LAYOUTS are framed for a 16:9 canvas (the default aspect). When a
+// layout is applied to a narrower canvas its posZ must scale by
+// (16/9 / projectAspect) or the device is cropped off-frame — see
+// ShotsRightPanel (layoutPosZScale) and the §1.1 audit item.
 export const MOCKUP_LAYOUTS = [
   // Page 1
   { id: 'lay-center', page: 1, name: 'Center Clean', cam: { posX: 0, posY: 0, posZ: 9.4, rotX: 0, rotY: 0, rotZ: 0 } },

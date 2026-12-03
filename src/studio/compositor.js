@@ -1,4 +1,4 @@
-import { evalEasing } from './easing';
+import { evalEasing, evaluateAnimationTrack } from './easing';
 import { renderWallpaperToCanvas } from './proceduralTextures';
 import { MAGIC_TEXT_FILLS } from '../data/shotsPresets';
 import { FONT_OPTIONS } from '../design-system/tokens';
@@ -19,6 +19,21 @@ const overlayImgCache = new Map();
 let cachedNoisePatternCanvas = null;
 let transCanvasA = null;
 let transCanvasB = null;
+
+// Last-known hit-test bounds per overlay id, retained across frames.
+// drawOverlayItem returns null for an overlay outside its [start, end] time
+// range (and renderTransitionedFrame / StudioView wipe the per-frame bounds
+// map during slide transitions), which made layers unclickable whenever the
+// playhead sat outside their range or mid-transition. The per-frame map is
+// still the source of truth while an overlay is visible; this retained map
+// is the fallback that keeps a SELECTED overlay selectable. Consumers that
+// wipe the per-frame map (StudioView.jsx:667) should use
+// getLastKnownOverlayBounds() instead of an empty Map. Returns a copy so
+// callers cannot mutate the retained state.
+const lastKnownOverlayBounds = new Map();
+export function getLastKnownOverlayBounds() {
+  return new Map(lastKnownOverlayBounds);
+}
 
 function ensureOffscreen(holder, w, h) {
   const c = holder || document.createElement('canvas');
@@ -278,8 +293,15 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
   const scaleUnit = Math.min(w, h) / 1000;
   // Support flying ANY overlay cleanly along an attached Drawn Motion Path!
   const pathOverride = evaluateAttachedPathOverride(extra.allOverlays || [], ov.id, time, effectiveIsTimeline);
-  const effX = pathOverride ? pathOverride.x : (ov.x || 0);
-  const effY = pathOverride ? pathOverride.y : (ov.y || 0);
+  // Position keyframes (recorded by dragging an overlay with Auto-Key on):
+  // the ov.animations track interpolates x/y over absolute time. It wins
+  // over the static x/y but NOT over an attached motion path, and before
+  // the first clip the static pose rules (see easing.js evaluateAnimationTrack).
+  const keyPose = !pathOverride && Array.isArray(ov.animations) && ov.animations.length > 0
+    ? evaluateAnimationTrack({ x: ov.x || 0, y: ov.y || 0 }, ov.animations, time)
+    : null;
+  const effX = pathOverride ? pathOverride.x : (keyPose ? keyPose.x : (ov.x || 0));
+  const effY = pathOverride ? pathOverride.y : (keyPose ? keyPose.y : (ov.y || 0));
   const cx = w * 0.5 + (effX / 100) * w;
   const cy = h * 0.5 + (effY / 100) * h;
 
@@ -308,8 +330,32 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
   }
 
   if (PRO_DEMO_TYPES.has(ov.type)) {
-    const baseAlpha = Math.max(0, Math.min(1, (ov.opacity ?? 1) * (effectiveIsTimeline && ov.animation !== 'none' ? animP : 1)));
-    const baseScale = (ov.scale ?? 1) * (effectiveIsTimeline && (ov.animation === 'pop' || ov.animation === 'zoomIn') ? 0.72 + 0.28 * animP : 1);
+    // Plan 2: a decomposed entrance keys opacity on the clip track — the
+    // pro branch must read it, or the fade the preset used to supply
+    // (animP) would silently disappear when the entrance becomes keyframes.
+    // (keyPose.scale was already read here for the same reason.)
+    // Engine fix (Plan 2 re-verification, 3 Dec 2026): animP is the LEGACY
+    // entrance — it must only apply when the overlay carries an EXPLICIT
+    // non-'none' animation preset. The old test `ov.animation !== 'none'`
+    // treated a MISSING animation field as "has an entrance", so every
+    // Plan 2 shape/svg overlay (which never sets `animation`) got a hidden
+    // second fade over `ov.speed` seconds on top of its clips: S3's card
+    // rendered at outCubic(0.1/0.85)=0.31 instead of 1 at t=0.1, S6's
+    // close-up bg at outCubic(0.2/1)=0.49 at t=3.4, and video #1's
+    // clip-less quadrant backgrounds dimmed the whole stage mid-template
+    // (X1: 78% at t=0.4, 66% at 0.3, 49% at 0.2 — exact outCubic matches).
+    // The non-pro branch already treats undefined as 'none'
+    // (`ov.animation || 'none'`), and the product's own overlay factories
+    // always set `animation` explicitly, so undefined means "no entrance".
+    // All 201 affected overlays are Plan 2 templates; the only other
+    // population is the FIRSTBANK decorative backdrops (fillOpacity 8-32%),
+    // which lose an incidental 0.55s fade-in and render at their specified
+    // opacity from t=0 instead.
+    const baseAlpha = Math.max(
+      0,
+      Math.min(1, (keyPose?.opacity ?? (ov.opacity ?? 1)) * (effectiveIsTimeline && ov.animation && ov.animation !== 'none' ? animP : 1))
+    );
+    const baseScale = (ov.scale ?? 1) * (keyPose?.scale ?? 1) * (effectiveIsTimeline && (ov.animation === 'pop' || ov.animation === 'zoomIn') ? 0.72 + 0.28 * animP : 1);
     const proBounds = drawProDemoLayer({
       ctx,
       sourceCanvas: extra.sourceCanvas,
@@ -338,11 +384,22 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
   ctx.save();
   ctx.translate(cx, cy);
 
-  let animAlpha = ov.opacity ?? 1;
-  let animScale = ov.scale ?? 1;
+  // Plan 2: an overlay keyframe clip may key `opacity` and `blur` as well
+  // as x/y/scale (decomposed entrances do). A clip key is ABSOLUTE and
+  // wins over the static value while the clip covers the playhead; a clip
+  // that does not key it leaves the static value alone.
+  let animAlpha = keyPose?.opacity ?? (ov.opacity ?? 1);
+  // Plan 2: an overlay keyframe clip may also key `scale` (e.g. the title
+  // growing as the camera dives into it). lerpPose already lerps any numeric
+  // key, so read it out of the evaluated pose; clips without a scale key
+  // leave it at 1.
+  let animScale = (ov.scale ?? 1) * (keyPose?.scale ?? 1);
   let offsetX = 0;
   let offsetY = 0;
-  let blurPx = (ov.blur || 0) * scaleUnit * 4;
+  // Plan 2: see animAlpha above — a clip-keyed blur is absolute (ov.blur
+  // units), and wins over the static blur while the clip covers the
+  // playhead. `blur` in keyPose only exists when a clip keys it.
+  let blurPx = (keyPose && typeof keyPose.blur === 'number' ? keyPose.blur : (ov.blur || 0)) * scaleUnit * 4;
 
   const preset = ov.animation || 'none';
   if (effectiveIsTimeline) {
@@ -369,6 +426,12 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
     } else if (preset === 'shrinkIn') {
       animAlpha *= animP;
       animScale *= 1.32 - 0.32 * animP;
+    } else if (preset === 'zoomOut') {
+      // Plan 2 (HyperFrames clone): dolly-out reveal — the overlay starts
+      // 2.5x oversized and cropped and eases down to its set scale, opaque
+      // throughout (the camera flying back out of a 3D title). Driven by
+      // ov.speed (entrance window) and ov.easing like the other entrances.
+      animScale *= 2.5 - 1.5 * animP;
     } else if (preset === 'zoomIn' || preset === 'pop') {
       animAlpha *= animP;
       animScale *= 0.65 + 0.35 * animP;
@@ -377,7 +440,7 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
       offsetY += (1 - animP) * 34 * scaleUnit;
     }
 
-    // Emphasis Looping Effects (LvnRotate 2.0: Wave, Shimmer, Twinkle, Pulse, Grow, Shrink)
+    // Emphasis Looping Effects (DemoPage 2.0: Wave, Shimmer, Twinkle, Pulse, Grow, Shrink)
     const emph = ov.emphasis || 'none';
     const phase = time * Math.PI * 2;
     if (emph === 'wave') {
@@ -785,6 +848,14 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
         lineYOffset = (1 - lp) * 28 * scaleUnit;
       }
       ctx.fillText(line, alignX, yPos + lineYOffset);
+      // Outlined text: strokeWidth/strokeColor are overlay fields (the
+      // kinetic engine supports them, but this generic 'none' path did not
+      // — S4's "NOVA" is outlined white on a red card, so it needs it).
+      if ((ov.strokeWidth || 0) > 0) {
+        ctx.strokeStyle = ov.strokeColor || '#000000';
+        ctx.lineWidth = ov.strokeWidth * scaleUnit;
+        ctx.strokeText(line, alignX, yPos + lineYOffset);
+      }
     });
 
     if (isTimeline && ov.clip && (preset === 'reveal' || preset === 'fadeUp' || preset === 'slide')) {
@@ -805,7 +876,7 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
 }
 
 /**
- * Renders real-time LvnRotate VFX post-processing effects (TV, VHS, Glitch, Noise, Light Leak, Particles, Glitter).
+ * Renders real-time DemoPage VFX post-processing effects (TV, VHS, Glitch, Noise, Light Leak, Particles, Glitter).
  */
 function drawVfxLayer(ctx, vfx, time, w, h) {
   if (!vfx || !vfx.type || vfx.type === 'none') return;
@@ -1051,6 +1122,28 @@ export function renderCompositeFrame({
 
   const overlays = project.overlays || [];
   const overlayBounds = new Map();
+  // Drop retained bounds for overlays that no longer exist in the project.
+  if (lastKnownOverlayBounds.size > 0) {
+    const liveIds = new Set(overlays.map((ov) => ov.id));
+    for (const id of lastKnownOverlayBounds.keys()) {
+      if (!liveIds.has(id)) lastKnownOverlayBounds.delete(id);
+    }
+  }
+  // Records fresh bounds, retaining them for later; when an overlay draws
+  // nothing this frame (outside its time range) a SELECTED overlay keeps its
+  // last-known bounds so it stays selectable at any time, playing or paused.
+  // Unselected out-of-range overlays keep no bounds (they are not visible).
+  // Bounds are deliberately NOT recomputed by drawing out-of-range — that
+  // would paint an overlay at a time when it must be invisible.
+  const recordOverlayBounds = (ov, b) => {
+    if (b) {
+      overlayBounds.set(ov.id, b);
+      lastKnownOverlayBounds.set(ov.id, b);
+    } else if (selectedOverlayId && selectedOverlayId === ov.id) {
+      const last = lastKnownOverlayBounds.get(ov.id);
+      if (last) overlayBounds.set(ov.id, last);
+    }
+  };
   const mode = project.mode || 'mockup';
   const zoomState = evaluateScreenZoom(project.screenZooms || [], time);
   const extraCtx = {
@@ -1070,7 +1163,7 @@ export function renderCompositeFrame({
   for (const ov of overlays) {
     if (ov.behind && !ov.hidden) {
       const b = drawOverlayItem(ctx, ov, time, width, height, selectedOverlayId, isExport, mode, extraCtx);
-      if (b) overlayBounds.set(ov.id, b);
+      recordOverlayBounds(ov, b);
     }
   }
 
@@ -1111,7 +1204,7 @@ export function renderCompositeFrame({
   for (const ov of overlays) {
     if (!ov.behind && !ov.hidden) {
       const b = drawOverlayItem(ctx, ov, time, width, height, selectedOverlayId, isExport, mode, extraCtx);
-      if (b) overlayBounds.set(ov.id, b);
+      recordOverlayBounds(ov, b);
     }
   }
 
@@ -1202,8 +1295,8 @@ export function renderTransitionedFrame({
   transCanvasA = ensureOffscreen(transCanvasA, width, height);
   transCanvasB = ensureOffscreen(transCanvasB, width, height);
 
-  renderCompositeFrame({ targetCanvas: transCanvasA, engine, project: fromSlide, time: fromTime, width, height, mediaCache, isExport: true });
-  renderCompositeFrame({ targetCanvas: transCanvasB, engine, project: toSlide, time: toTime, width, height, mediaCache, isExport: true });
+  const boundsA = renderCompositeFrame({ targetCanvas: transCanvasA, engine, project: fromSlide, time: fromTime, width, height, mediaCache, isExport: true });
+  const boundsB = renderCompositeFrame({ targetCanvas: transCanvasB, engine, project: toSlide, time: toTime, width, height, mediaCache, isExport: true });
 
   const ctx = targetCanvas.getContext('2d');
   ctx.clearRect(0, 0, width, height);
@@ -1245,7 +1338,17 @@ export function renderTransitionedFrame({
     ctx.drawImage(transCanvasB, 0, 0, width, height);
   }
   ctx.restore();
-  return new Map();
+  // Mid-transition BOTH slides are visible, so the hit-test bounds must be
+  // the UNION of both renders. The module-level lastKnownOverlayBounds
+  // cannot supply it: the slide-B render runs renderCompositeFrame's
+  // stale-bounds cleanup, which drops slide-A overlays (they are not in
+  // B's overlay list) — so the union is built from the two renders' own
+  // return values. The incoming slide wins where both slides have an
+  // overlay with the same id. (StudioView.jsx:741 also had to stop wiping
+  // its own ref to an empty Map here — it now keeps this return value.)
+  const merged = new Map(boundsA);
+  for (const [id, b] of boundsB) merged.set(id, b);
+  return merged;
 }
 
 let mblurSampleCanvas = null;

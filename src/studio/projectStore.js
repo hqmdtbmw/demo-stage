@@ -2,7 +2,7 @@ import db from '../data/db.json';
 import { ALL_TEMPLATES, ANIMATION_PRESETS } from '../data/templatesCatalog';
 import { MULTI_DEVICE_PRESETS } from '../data/shotsPresets';
 import { DEFAULT_BRAND_KITS } from './brandKitStore';
-import { buildDopCameraClips } from './dopCameraPresets';
+import { buildDopCameraClips, DOP_PRESET_MAP } from './dopCameraPresets';
 import { MOTION_RECIPE_MAP } from '../data/motionRecipesCatalog';
 import { buildProjectDesignSystem } from '../data/designSystemsRegistry';
 
@@ -16,8 +16,76 @@ export function makeId(prefix = 'id') {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function normalizeSlide(raw = {}) {
+/**
+ * Clip-merge rule (audit §5.7): preset/DOP clips WIN only where they overlap.
+ * Existing clips whose [startTime, endTime) does not overlap ANY incoming clip
+ * are kept untouched; an existing clip that overlaps an incoming clip is
+ * dropped (not split) and replaced by the incoming clip. Re-applying the same
+ * preset therefore replaces its own previous clips instead of duplicating them.
+ * Result is sorted by startTime.
+ */
+export function clipsOverlap(a, b) {
+  return (a.startTime ?? 0) < (b.endTime ?? 0) && (a.endTime ?? 0) > (b.startTime ?? 0);
+}
+
+export function mergeAnimationClips(existing = [], incoming = []) {
+  const kept = (existing || []).filter((c) => !(incoming || []).some((n) => clipsOverlap(c, n)));
+  return [...kept, ...(incoming || []).map((c) => ({ ...c }))].sort(
+    (a, b) => (a.startTime ?? 0) - (b.startTime ?? 0)
+  );
+}
+
+/** True when an aspect id from db.aspectRatios is portrait (height > width). */
+export function isPortraitAspect(aspectRatio) {
+  if (!aspectRatio || typeof aspectRatio !== 'string') return false;
+  const spec = (db.aspectRatios || []).find((a) => a.id === aspectRatio);
+  return Boolean(spec && spec.height > spec.width);
+}
+
+// Aspect refit (audit §1.2/§1.7) — shared by the kickoff (App.jsx) and
+// documented here for the flipper (StudioView.handleChangeAspect, same
+// math): the visible width at distance d is proportional to d x aspect, so
+// to keep the same horizontal framing posZ scales by oldAspect/newAspect.
+// Applied to every slide's base camera AND its cameraAnimation clips, or a
+// clip would snap the camera back to the old framing when it plays.
+export function refitProjectAspect(project, nextAspectId) {
+  const from = (db.aspectRatios || []).find((a) => a.id === project.aspectRatio) || db.aspectRatios[0];
+  const to = (db.aspectRatios || []).find((a) => a.id === nextAspectId) || from;
+  const scale = from.width / from.height / (to.width / to.height);
+  if (!Number.isFinite(scale) || Math.abs(scale - 1) < 0.001) return { ...project, aspectRatio: nextAspectId };
+  const scalePosZ = (v, fallback) => Number(((v ?? fallback) * scale).toFixed(2));
   return {
+    ...project,
+    aspectRatio: nextAspectId,
+    slides: (project.slides || []).map((s) => {
+      const basePosZ = s.camera?.posZ || 9.6;
+      return {
+        ...s,
+        camera: { ...s.camera, posZ: scalePosZ(basePosZ, basePosZ) },
+        cameraAnimations: (s.cameraAnimations || []).map((c) => ({
+          ...c,
+          from: c.from ? { ...c.from, posZ: scalePosZ(c.from.posZ, basePosZ) } : c.from,
+          to: c.to ? { ...c.to, posZ: scalePosZ(c.to.posZ, basePosZ) } : c.to,
+        })),
+      };
+    }),
+  };
+}
+
+/**
+ * Bento layout reflow (audit §1.4): landscape-only layouts get a portrait
+ * counterpart when the stage is portrait, and vice versa. 'grid-2x2' works in
+ * either orientation and is left alone; unknown layouts pass through.
+ */
+export function resolveBentoLayoutForAspect(layout, isPortrait) {
+  const toPortrait = { 'hero-3': 'hero-stack', 'grid-3x2': 'grid-2x3' };
+  const toLandscape = { 'hero-stack': 'hero-3', 'grid-2x3': 'grid-3x2' };
+  if (isPortrait) return toPortrait[layout] || layout;
+  return toLandscape[layout] || layout;
+}
+
+export function normalizeSlide(raw = {}) {
+  const slide = {
     id: raw.id || makeId('slide'),
     title: raw.title || 'Slide 1',
     duration: raw.duration || 4.0,
@@ -57,7 +125,7 @@ export function normalizeSlide(raw = {}) {
     sceneStyle: raw.sceneStyle || 'none',
     watermark: {
       enabled: false,
-      text: 'LvnRotate',
+      text: 'DemoPage',
       style: 'glass',
       tone: 'light',
       position: 'bottom-right',
@@ -83,7 +151,7 @@ export function normalizeSlide(raw = {}) {
     spaceType3D: {
       enabled: false,
       style: 'none',
-      text: 'LVNROTATE • KINETIC STUDIO • ',
+      text: 'DEMOPAGE • KINETIC STUDIO • ',
       color: '#38bdf8',
       opacity: 0.55,
       speed: 0.6,
@@ -101,6 +169,28 @@ export function normalizeSlide(raw = {}) {
     overlays: Array.isArray(raw.overlays) ? raw.overlays : [],
     audioTracks: Array.isArray(raw.audioTracks) ? raw.audioTracks : [],
   };
+
+  // Load-time range validation (§3.1 follow-up): clip/zoom/overlay times
+  // must live inside [0, duration]. Old saves (written before the
+  // duration-shrink clamp) can hold times past the end; the panel hid them
+  // but playback/easing still saw them. This only repairs out-of-range
+  // values — it never deletes, reorders, or de-overlaps clips.
+  const dur = slide.duration || 4;
+  const clampTrack = (clips) =>
+    (clips || []).map((c) => {
+      const start = Math.max(0, Math.min(dur, c.startTime ?? 0));
+      const end = Math.max(start, Math.min(dur, c.endTime ?? start));
+      return { ...c, startTime: Number(start.toFixed(2)), endTime: Number(end.toFixed(2)) };
+    });
+  slide.cameraAnimations = clampTrack(slide.cameraAnimations);
+  slide.screenZooms = clampTrack(slide.screenZooms);
+  slide.devices = (slide.devices || []).map((d) => ({ ...d, animations: clampTrack(d.animations) }));
+  slide.overlays = (slide.overlays || []).map((o) => {
+    const start = Math.max(0, Math.min(dur - 0.2, o.startTime ?? 0));
+    const len = Math.max(0.2, Math.min(o.duration ?? 3, dur - start));
+    return { ...o, startTime: Number(start.toFixed(2)), duration: Number(len.toFixed(2)) };
+  });
+  return slide;
 }
 
 export function normalizeProject(raw = {}) {
@@ -149,7 +239,7 @@ export function createDefaultDeviceInstance(deviceId = 'screenshot', existingCou
     browserUrl: ds.websiteUrl || 'lvnrotate.studio',
     windowScale: 1.0,
     screenPreset: existingCount === 0 ? 'saas-dash' : 'fintech',
-    screenBrandText: ds.brandName || 'LvnRotate',
+    screenBrandText: ds.brandName || 'DemoPage',
     landscape: false,
     // v5.0 STRICT ZERO-SHADOW & ZERO-GLARE DEFAULTS
     shadowIntensity: 0,
@@ -343,6 +433,7 @@ export function createProjectFromTemplate(templateId, forceMode = null) {
             camera: s.camera || copy.camera,
             cameraAnimations: s.cameraAnimations || [],
             devices: s.devices || [],
+            hideDevices: s.hideDevices ?? copy.hideDevices,
             overlays: s.overlays || [],
           })
         )
@@ -355,6 +446,7 @@ export function createProjectFromTemplate(templateId, forceMode = null) {
             camera: copy.camera,
             cameraAnimations: copy.cameraAnimations,
             devices: copy.devices,
+            hideDevices: copy.hideDevices,
             overlays: copy.overlays,
           }),
         ];
@@ -389,7 +481,7 @@ export function createProjectFromDevice(deviceId) {
     id: makeId('proj'),
     name: spec.name,
     mode: 'mockup',
-    aspectRatio: isWide ? 'screen-4-3' : 'screen-4-3',
+    aspectRatio: isWide ? 'screen-4-3' : 'ig-reel',
     slides: [slide],
     activeSlideId: slide.id,
   });
@@ -398,7 +490,40 @@ export function createProjectFromDevice(deviceId) {
 export function applyMultiDeviceComboToSlide(slide, comboId) {
   const combo = MULTI_DEVICE_PRESETS.find((c) => c.id === comboId);
   if (!combo) return slide;
+  // Preserve existing devices where possible (audit §1.6): match each combo
+  // slot to an unused existing device of the same deviceId (closest position
+  // wins when there are several), keeping its uid, animations, custom screen
+  // and every other field. Only combo slots with no match get a fresh
+  // instance, and existing devices the combo does not use are removed. The
+  // camera is left alone — the combo no longer forces posZ.
+  const unused = [...(slide.devices || [])];
   const devices = combo.devices.map((item, i) => {
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    unused.forEach((dev, idx) => {
+      if (!dev || dev.deviceId !== item.deviceId) return;
+      const dx = (dev.position?.x ?? 0) - (item.pos?.x ?? 0);
+      const dy = (dev.position?.y ?? 0) - (item.pos?.y ?? 0);
+      const dz = (dev.position?.z ?? 0) - (item.pos?.z ?? 0);
+      const dist = dx * dx + dy * dy + dz * dz;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = idx;
+      }
+    });
+    if (bestIdx >= 0) {
+      const kept = unused.splice(bestIdx, 1)[0];
+      const hasCustomScreen = Boolean(kept.customScreenUrl || kept.customScreenType);
+      return {
+        ...kept,
+        // The combo's screen preset applies only when the device has no
+        // custom screen of its own; a custom screen is never overwritten.
+        screenPreset: hasCustomScreen ? kept.screenPreset : item.screen || kept.screenPreset,
+        position: { ...item.pos },
+        rotation: { ...item.rot },
+        scale: { x: item.scale, y: item.scale, z: item.scale },
+      };
+    }
     const base = createDefaultDeviceInstance(item.deviceId, i);
     return {
       ...base,
@@ -411,11 +536,143 @@ export function applyMultiDeviceComboToSlide(slide, comboId) {
   return {
     ...slide,
     devices,
-    camera: { ...slide.camera, posZ: Math.max(11.4, slide.camera?.posZ || 11.4) },
   };
 }
 
-export function applyAnimationPresetToSlide(slide, presetId) {
+function normalizeDevicePoseFragment(frag = {}) {
+  const out = {};
+  if (frag.x != null) out.x = frag.x;
+  if (frag.y != null) out.y = frag.y;
+  if (frag.z != null) out.z = frag.z;
+  if (frag.posX != null) out.x = frag.posX;
+  if (frag.posY != null) out.y = frag.posY;
+  if (frag.posZ != null) out.z = frag.posZ;
+  if (frag.rx != null) out.rx = frag.rx;
+  if (frag.ry != null) out.ry = frag.ry;
+  if (frag.rz != null) out.rz = frag.rz;
+  if (frag.rotX != null) out.rx = frag.rotX;
+  if (frag.rotY != null) out.ry = frag.rotY;
+  if (frag.rotZ != null) out.rz = frag.rotZ;
+  if (frag.sx != null) out.sx = frag.sx;
+  if (frag.sy != null) out.sy = frag.sy;
+  if (frag.sz != null) out.sz = frag.sz;
+  if (frag.lidAngle != null) out.lidAngle = frag.lidAngle;
+  return out;
+}
+
+function deviceBasePose(dev) {
+  const base = {
+    x: dev.position?.x || 0,
+    y: dev.position?.y || 0,
+    z: dev.position?.z || 0,
+    rx: dev.rotation?.x || 0,
+    ry: dev.rotation?.y || 0,
+    rz: dev.rotation?.z || 0,
+    sx: dev.scale?.x ?? 1,
+    sy: dev.scale?.y ?? 1,
+    sz: dev.scale?.z ?? 1,
+  };
+  if (dev.lidAngle != null) base.lidAngle = dev.lidAngle;
+  return base;
+}
+
+function buildLidClip(dev, lid) {
+  const base = deviceBasePose(dev);
+  return {
+    id: makeId('lid'),
+    label: 'Lid Unfold',
+    startTime: lid.startTime,
+    endTime: lid.endTime,
+    easing: lid.easing,
+    from: { ...base, lidAngle: lid.fromLid },
+    to: { ...base, lidAngle: lid.toLid },
+  };
+}
+
+/**
+ * Device motion clip for a Motion preset (audit §5.2). Only two of 34 presets
+ * ship explicit device data (deviceLidAnimation, laptops); the rest carry
+ * only camera intent, so the device move is derived from the preset's own
+ * tags/name: Rotate/Spin turns the device, Zoom/Push moves it toward the
+ * camera and scales it up slightly, Float/Levitate lifts it, Flip turns it
+ * around, and anything else gets a gentle push-in. Timing/easing follow the
+ * preset's first camera clip so device and camera stay in sync.
+ */
+function buildDeviceMotionClip(preset, dev) {
+  const cam = (preset.cameraAnimations || [])[0] || {};
+  const startTime = cam.startTime ?? 0;
+  const endTime = cam.endTime ?? Math.max(1.4, preset.duration || 4);
+  const easing = cam.easing || 'inOutCubic';
+  const base = deviceBasePose(dev);
+  const explicit = preset.deviceMotion || preset.deviceAnimation;
+  if (explicit && typeof explicit === 'object') {
+    return {
+      id: makeId('dev'),
+      label: explicit.label || `${preset.name} · Device`,
+      startTime: explicit.startTime ?? startTime,
+      endTime: explicit.endTime ?? endTime,
+      easing: explicit.easing || easing,
+      from: { ...base, ...normalizeDevicePoseFragment(explicit.from) },
+      to: { ...base, ...normalizeDevicePoseFragment(explicit.to) },
+    };
+  }
+  const haystack = `${preset.name || ''} ${(preset.tags || []).join(' ')}`.toLowerCase();
+  const to = { ...base };
+  let matched = false;
+  if (/flip/.test(haystack)) {
+    to.ry = Number(((to.ry || 0) + 180).toFixed(1));
+    matched = true;
+  } else if (/spin|rotat|turntable|orbit|swing|dutch/.test(haystack)) {
+    to.ry = Number(((to.ry || 0) + 32).toFixed(1));
+    to.rx = Number(((to.rx || 0) + 6).toFixed(1));
+    matched = true;
+  }
+  if (/zoom|push|macro|crash|pull|flyby|peek/.test(haystack)) {
+    to.z = Number(((to.z || 0) + 0.45).toFixed(2));
+    to.sx = Number(((to.sx ?? 1) * 1.08).toFixed(3));
+    to.sy = Number(((to.sy ?? 1) * 1.08).toFixed(3));
+    to.sz = Number(((to.sz ?? 1) * 1.08).toFixed(3));
+    matched = true;
+  }
+  if (/float|levitat|drift|rise|bounce|pop/.test(haystack)) {
+    to.y = Number(((to.y || 0) + 0.35).toFixed(2));
+    matched = true;
+  }
+  if (!matched) {
+    to.z = Number(((to.z || 0) + 0.25).toFixed(2));
+    to.ry = Number(((to.ry || 0) + 14).toFixed(1));
+  }
+  return {
+    id: makeId('dev'),
+    label: `${preset.name} · Device`,
+    startTime,
+    endTime,
+    easing,
+    from: base,
+    to,
+  };
+}
+
+/**
+ * Applies a Motion preset to a slide.
+ *
+ * Signature: applyAnimationPresetToSlide(slide, presetId, options?)
+ *   options = { targetDeviceUid?: string }
+ * When targetDeviceUid names a device on the slide, that device ALSO gets a
+ * device animation clip (lid clip for laptops with deviceLidAnimation, the
+ * preset's deviceMotion/deviceAnimation data when present, otherwise a clip
+ * derived from the preset's tags/name — see buildDeviceMotionClip). When the
+ * option is omitted, behaviour is camera-only except for the pre-existing
+ * laptop lid branch. Callers that know the selection (StudioView) should pass
+ * { targetDeviceUid: selectedDeviceUid }.
+ *
+ * Merge rule (§5.7): new camera clips replace existing camera clips ONLY
+ * where they overlap in time; non-overlapping hand-keyed clips survive.
+ * Static pose (§5.13): slide.camera is set to the FIRST clip's START pose —
+ * the pose the animation begins from — or to preset.staticCamera when the
+ * preset has no camera clips (e.g. Clean Still Angle).
+ */
+export function applyAnimationPresetToSlide(slide, presetId, options = {}) {
   const preset = ANIMATION_PRESETS.find((a) => a.id === presetId);
   if (!preset) return slide;
 
@@ -435,56 +692,39 @@ export function applyAnimationPresetToSlide(slide, presetId) {
     to: { ...c.to, posZ: Number(((c.to.posZ ?? 9.6) + zBoost).toFixed(2)) },
   }));
 
-  const nextCamera = preset.staticCamera
-    ? {
-        ...slide.camera,
-        ...preset.staticCamera,
-        posZ: Number(((preset.staticCamera.posZ ?? 9.6) + zBoost).toFixed(2)),
-      }
-    : nextCamAnims.length > 0
-      ? { ...slide.camera, ...nextCamAnims[nextCamAnims.length - 1].to }
-      : slide.camera;
+  // §5.13: first clip's START pose (was: last clip's END pose).
+  const nextCamera =
+    nextCamAnims.length > 0
+      ? { ...slide.camera, ...nextCamAnims[0].from }
+      : preset.staticCamera
+        ? {
+            ...slide.camera,
+            ...preset.staticCamera,
+            posZ: Number(((preset.staticCamera.posZ ?? 9.6) + zBoost).toFixed(2)),
+          }
+        : slide.camera;
 
+  const targetUid = options?.targetDeviceUid || null;
+  // §5.4 — a still preset (no camera clips, no lid) must not invent a
+  // device move: "Clean Still Angle" is a static pose, and its derived
+  // device clip would otherwise push/rotate the target on a still.
+  const isStill = (preset.cameraAnimations || []).length === 0 && !preset.deviceLidAnimation;
   const nextDevices = slide.devices.map((dev) => {
     const spec = db.devices.find((d) => d.id === dev.deviceId);
     if (preset.deviceLidAnimation && spec?.type === 'Laptop') {
-      const lid = preset.deviceLidAnimation;
+      // §5.11: MERGE the lid clip into the laptop's existing device clips
+      // (was: replace them with a single-element array) and do NOT touch
+      // lidAngle on the device base pose (was: snapped open to toLid, so the
+      // laptop rendered open in mockup view before playback).
       return {
         ...dev,
-        lidAngle: lid.toLid,
-        animations: [
-          {
-            id: makeId('lid'),
-            label: 'Lid Unfold',
-            startTime: lid.startTime,
-            endTime: lid.endTime,
-            easing: lid.easing,
-            from: {
-              x: dev.position?.x || 0,
-              y: dev.position?.y || 0,
-              z: dev.position?.z || 0,
-              rx: dev.rotation?.x || 0,
-              ry: dev.rotation?.y || 0,
-              rz: dev.rotation?.z || 0,
-              sx: dev.scale?.x ?? 1,
-              sy: dev.scale?.y ?? 1,
-              sz: dev.scale?.z ?? 1,
-              lidAngle: lid.fromLid,
-            },
-            to: {
-              x: dev.position?.x || 0,
-              y: dev.position?.y || 0,
-              z: dev.position?.z || 0,
-              rx: dev.rotation?.x || 0,
-              ry: dev.rotation?.y || 0,
-              rz: dev.rotation?.z || 0,
-              sx: dev.scale?.x ?? 1,
-              sy: dev.scale?.y ?? 1,
-              sz: dev.scale?.z ?? 1,
-              lidAngle: lid.toLid,
-            },
-          },
-        ],
+        animations: mergeAnimationClips(dev.animations || [], [buildLidClip(dev, preset.deviceLidAnimation)]),
+      };
+    }
+    if (targetUid && dev.uid === targetUid && !isStill) {
+      return {
+        ...dev,
+        animations: mergeAnimationClips(dev.animations || [], [buildDeviceMotionClip(preset, dev)]),
       };
     }
     return dev;
@@ -494,7 +734,7 @@ export function applyAnimationPresetToSlide(slide, presetId) {
     ...slide,
     duration: Math.max(slide.duration || 4, preset.duration || 4),
     camera: nextCamera,
-    cameraAnimations: nextCamAnims,
+    cameraAnimations: mergeAnimationClips(slide.cameraAnimations || [], nextCamAnims),
     devices: nextDevices,
   };
 }
@@ -535,6 +775,17 @@ export function createDefaultTextOverlay(currentTime = 0.2, duration = 4, overri
     duration: Math.max(1.2, Number(Math.min(duration - start, 3.6).toFixed(2))),
     easing: 'outCubic',
     animation: 'fadeUp',
+    // §5.9: new text enters the kinetic engine by default. 'mask-slice-up'
+    // (+ word granularity) is the default the left panel / Add Text button
+    // already passes (StudioView handleAddTextOverlay) and the fallback the
+    // recipe path uses — the factory now matches it instead of leaving the
+    // field unset, which the compositor gate (kineticPreset required) skipped.
+    // An explicit overrides.kineticPreset of 'none' still opts out.
+    kineticPreset: 'mask-slice-up',
+    kineticGranularity: 'word',
+    kineticOrder: 'forward',
+    kineticLoop: 'none',
+    kineticOut: 'none',
     emphasis: 'none',
     animateBy: 'line',
     speed: 0.55,
@@ -991,11 +1242,25 @@ export function createDefaultDrawnOverlay(strokeSpec = {}, currentTime = 0.1, du
 
 export function createDefaultBentoOverlay(currentTime = 0.2, duration = 4, overrides = {}) {
   const start = Math.max(0, Math.min(duration - 0.5, Number(currentTime.toFixed(2))));
+  // §1.4: aspect-aware defaults. Portrait callers signal it with
+  // overrides.isPortrait, overrides.orientation === 'portrait', or
+  // overrides.aspectRatio (a db.aspectRatios id, e.g. 'ig-reel'); those meta
+  // keys are stripped so they never land on the overlay itself. Portrait
+  // gets a tall box + a portrait layout; landscape keeps the old defaults.
+  // An explicit boxW/boxH/layout in overrides still wins (layout is then
+  // reflowed to its portrait/landscape counterpart when it is orientation-
+  // specific — e.g. a recipe's 'hero-3' becomes 'hero-stack' on 9:16).
+  const { isPortrait, orientation, aspectRatio, ...rest } = overrides || {};
+  const portrait =
+    isPortrait === true || orientation === 'portrait' || isPortraitAspect(aspectRatio);
+  const boxW = rest.boxW ?? (portrait ? 410 : 760);
+  const boxH = rest.boxH ?? (portrait ? 760 : 410);
+  const layout = resolveBentoLayoutForAspect(rest.layout || (portrait ? 'hero-stack' : 'hero-3'), portrait);
   return {
     id: makeId('bento'),
     type: 'bento',
     name: 'Animated Bento Grid',
-    layout: 'hero-3',
+    layout,
     title: 'Core Highlights',
     accentColor: '#09090B',
     theme: 'light',
@@ -1003,10 +1268,10 @@ export function createDefaultBentoOverlay(currentTime = 0.2, duration = 4, overr
     strokeColor: '#E4E4E7',
     cornerRadius: 12,
     matchCutZoom: false,
-    boxW: 760,
-    boxH: 410,
+    boxW,
+    boxH,
     x: 0,
-    y: 8,
+    y: portrait ? 0 : 8,
     scale: 1,
     opacity: 1,
     behind: false,
@@ -1014,7 +1279,10 @@ export function createDefaultBentoOverlay(currentTime = 0.2, duration = 4, overr
     shadow: false,
     startTime: start,
     duration: Math.max(1.2, Number((duration - start).toFixed(2))),
-    ...overrides,
+    ...rest,
+    layout,
+    boxW,
+    boxH,
   };
 }
 
@@ -1049,6 +1317,10 @@ export function createDefaultChartOverlay(currentTime = 0.25, duration = 4, over
 }
 
 export function applyDopPresetToSlide(slide, dopPresetId) {
+  // §5.13/§7 — an unknown id used to silently apply Dolly Zoom (the first
+  // preset) while the caller toasted the requested name. Return the slide
+  // unchanged instead; the caller guards and says so.
+  if (!DOP_PRESET_MAP[dopPresetId]) return slide;
   const dur = Math.max(1.8, slide.duration || 4.0);
   const clips = buildDopCameraClips(dopPresetId, dur, makeId);
   const firstFrom = clips[0]?.from || {};
@@ -1065,7 +1337,10 @@ export function applyDopPresetToSlide(slide, dopPresetId) {
       fov: firstFrom.fov ?? 34,
       handheld: firstFrom.handheld ?? 0,
     },
-    cameraAnimations: clips,
+    // §5.7: MERGE with existing camera clips — the preset wins only where it
+    // overlaps in time; hand-keyed clips outside its range survive.
+    // §5.13: slide.camera stays the FIRST clip's START pose (unchanged here).
+    cameraAnimations: mergeAnimationClips(slide.cameraAnimations || [], clips),
   };
 }
 
@@ -1073,10 +1348,19 @@ export function applyMotionRecipeToSlide(slide, recipeOrId, overrides = {}) {
   const recipe = typeof recipeOrId === 'string' ? MOTION_RECIPE_MAP[recipeOrId] : recipeOrId;
   if (!recipe) return slide;
 
-  const dur = Math.max(2.0, recipe.duration || slide.duration || 4.0);
-  const nextOverlays = (recipe.overlays || []).map((rawOv) => {
+  // §5.10: NEVER shrink the slide — the recipe may only extend it.
+  const dur = Math.max(slide.duration || 4.0, recipe.duration || 0, 2.0);
+  const recipeIsPortrait = recipe.aspectHint ? isPortraitAspect(recipe.aspectHint) : false;
+  // §5.10: the custom headline goes to the FIRST TEXT overlay, not the
+  // first overlay of any type (bento-match-cut-reel opens with a bento).
+  const firstTextIdx = (recipe.overlays || []).findIndex((o) => (o.type || 'text') === 'text');
+  const nextOverlays = (recipe.overlays || []).map((rawOv, idx) => {
     if (rawOv.type === 'bento') {
-      return createDefaultBentoOverlay(rawOv.startTime ?? 0.2, dur, rawOv);
+      return createDefaultBentoOverlay(rawOv.startTime ?? 0.2, dur, {
+        ...rawOv,
+        // A 9:16 recipe reflows its bento to a portrait layout/box.
+        ...(recipeIsPortrait ? { isPortrait: true } : {}),
+      });
     }
     if (rawOv.type === 'chart') {
       return createDefaultChartOverlay(rawOv.startTime ?? 0.25, dur, rawOv);
@@ -1087,10 +1371,16 @@ export function applyMotionRecipeToSlide(slide, recipeOrId, overrides = {}) {
     if (rawOv.type === 'svg') {
       return createDefaultSvgOverlay({ svgXml: rawOv.svgXml, name: rawOv.name }, rawOv.startTime ?? 0.2, dur, rawOv);
     }
-    const textVal = overrides.headline && rawOv === recipe.overlays[0] ? overrides.headline : rawOv.text;
-    return createDefaultTextOverlay(rawOv.startTime ?? 0.1, dur, {
+    const textVal = overrides.headline && idx === firstTextIdx ? overrides.headline : rawOv.text;
+    const textStart = rawOv.startTime ?? 0.1;
+    // §5.10: text lasts its recipe duration when given, otherwise the rest
+    // of the slide — capped at the SLIDE duration, not at the factory's
+    // 3.6s, so the headline no longer vanishes ~0.8s before the slide ends.
+    const textDur = Math.max(1.2, Math.min(rawOv.duration ?? dur - textStart, dur - textStart));
+    return createDefaultTextOverlay(textStart, dur, {
       ...rawOv,
       text: textVal,
+      duration: textDur,
       kineticPreset: rawOv.kineticPreset || 'mask-slice-up',
       kineticGranularity: rawOv.kineticGranularity || 'word',
       kineticOrder: rawOv.kineticOrder || 'forward',
@@ -1107,10 +1397,14 @@ export function applyMotionRecipeToSlide(slide, recipeOrId, overrides = {}) {
       ...(recipe.background || {}),
     },
     vfx: recipe.vfx ? { ...recipe.vfx } : { type: 'none', intensity: 0 },
+    // §5.10: only a recipe that explicitly ships spaceType3D may change it.
+    // The other 47 recipes leave the user's 3D text alone (was: forced off).
     spaceType3D: recipe.spaceType3D
       ? { ...(slide.spaceType3D || {}), ...recipe.spaceType3D }
-      : { ...(slide.spaceType3D || {}), enabled: false, style: 'none' },
-    overlays: nextOverlays,
+      : { ...(slide.spaceType3D || {}) },
+    // §5.6: MERGE — the recipe's overlays are appended to the user's
+    // existing layers instead of replacing them wholesale.
+    overlays: [...(slide.overlays || []), ...nextOverlays],
   });
 }
 
@@ -1208,9 +1502,9 @@ export function createDefaultMdtbmwRigOverlay(rigId = 'iso-keycap', currentTime 
  * 1-Click Automated 3-Slide Product Launch Demo Reel Generator.
  * Preserves the user's current screen image/video & brand label across all 3 choreographed slides!
  */
-export function generateAutoDemoReelSlides(currentSlide, projectName = 'LvnRotate') {
+export function generateAutoDemoReelSlides(currentSlide, projectName = 'DemoPage') {
   const srcDev = currentSlide?.devices?.[0] || createDefaultDeviceInstance('screenshot', 0);
-  const brand = (srcDev.screenBrandText || projectName || 'LvnRotate').trim().slice(0, 22) || 'LvnRotate';
+  const brand = (srcDev.screenBrandText || projectName || 'DemoPage').trim().slice(0, 22) || 'DemoPage';
   const sharedScreen = {
     customScreenUrl: srcDev.customScreenUrl || null,
     customScreenType: srcDev.customScreenType || null,
@@ -1446,7 +1740,7 @@ export function getInitialStore() {
   }
 
   // v5.0: Seed 100% Minimal Flat starter shot (Pure White, ZERO shadows, ZERO forced gradients, crisp hairline frame!)
-  const starterShot = createBlankShotProject({ systemId: 'minimal-flat', brandName: 'LvnRotate' });
+  const starterShot = createBlankShotProject({ systemId: 'minimal-flat', brandName: 'DemoPage' });
   starterShot.name = 'Minimal Product Shot';
   starterShot.slides[0].devices[0] = {
     ...createDefaultDeviceInstance('screenshot', 0, starterShot.designSystem),

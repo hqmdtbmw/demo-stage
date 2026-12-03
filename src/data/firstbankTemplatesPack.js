@@ -1,5 +1,5 @@
 /**
- * FirstBank 3D Presentation Complete Template Pack for Living Rotate (LvnRotate)
+ * FirstBank 3D Presentation Complete Template Pack for Living Rotate (DemoPage)
  * 1:1 Visual & Lighting Parity with the 1m 50s Broadcast Master:
  *   - Uses `firstbank-cinema` 5-Strip Softbox Studio Environment + Orbiting Key Specular + Gold Rim
  *   - Uses `firstbank-navy` (Pure Saturated Royal Navy, ZERO whitish haze) & `firstbank-porcelain` surfaces

@@ -1,5 +1,5 @@
 /**
- * LvnRotate v4.0 Deterministic Lottie / Bodymovin v5.9 JSON Exporter
+ * DemoPage v4.0 Deterministic Lottie / Bodymovin v5.9 JSON Exporter
  * Converts 2D kinetic text overlays, callouts, and animated chart layers into
  * a valid, lightweight (<15 KB) Lottie animation JSON embeddable in React, iOS,
  * Android, and Webflow apps with zero external runtime dependencies.
@@ -36,10 +36,10 @@ function makeAnimatedKeyframes(startFrame, endFrame, startVal, endVal) {
 }
 
 /**
- * Builds a valid Lottie v5.9 JSON object from an LvnRotate slide.
+ * Builds a valid Lottie v5.9 JSON object from an DemoPage slide.
  * Exported cleanly for both browser downloads and Node unit tests!
  */
-export function buildLottieJsonFromSlide(slide, { width = 1280, height = 720, fps = 30, name = 'LvnRotate Motion' } = {}) {
+export function buildLottieJsonFromSlide(slide, { width = 1280, height = 720, fps = 30, name = 'DemoPage Motion' } = {}) {
   const durationSec = Math.max(0.5, slide?.duration || 4.0);
   const totalFrames = Math.round(durationSec * fps);
   const scaleUnit = Math.min(width, height) / 1000;
@@ -98,7 +98,7 @@ export function buildLottieJsonFromSlide(slide, { width = 1280, height = 720, fp
                 s: {
                   s: fontSize,
                   f: family,
-                  t: String(ov.text || 'LvnRotate Kinetic'),
+                  t: String(ov.text || 'DemoPage Kinetic'),
                   j: ov.align === 'left' ? 0 : ov.align === 'right' ? 1 : 2,
                   tr: Math.round((ov.letterSpacing || 0) * 10),
                   lh: Math.round(fontSize * (ov.lineHeight || 1.15)),

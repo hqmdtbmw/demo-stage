@@ -12,6 +12,7 @@ import {
   VFX_PRESETS,
 } from '../data/shotsPresets';
 import { FONT_OPTIONS } from '../design-system/tokens';
+import { ALL_TEMPLATES } from '../data/templatesCatalog';
 import { DeviceSilhouette, Icon, LvnLogoMark } from '../design-system/components/Icons';
 import { ColorField, NumberField, ToggleSwitch } from '../design-system/components/StudioPrimitives';
 import StudioSelect from '../design-system/components/StudioSelect';
@@ -240,8 +241,8 @@ export default function ShotsLeftPanel({
           type="button"
           className="shots-pill-btn"
           style={{ padding: '0 9px' }}
-          title="Projects, 54 Templates, Assets & Settings"
-          aria-label="Open LvnRotate App Menu"
+          title={`Projects, ${ALL_TEMPLATES.length} Templates, Assets & Settings`}
+          aria-label="Open DemoPage App Menu"
           onClick={() => onOpenDrawer('projects')}
         >
           <Icon name="chevronRight" size={13} />
@@ -1300,7 +1301,7 @@ export default function ShotsLeftPanel({
                         className="insp-num-input"
                         style={{ textAlign: 'left', padding: '6px 9px' }}
                         placeholder="Screen brand label…"
-                        value={selectedDevice.screenBrandText ?? 'LvnRotate'}
+                        value={selectedDevice.screenBrandText ?? 'DemoPage'}
                         onChange={(e) => onUpdateDevice(selectedDevice.uid, { screenBrandText: e.target.value })}
                       />
                     )}
@@ -1978,12 +1979,36 @@ export default function ShotsLeftPanel({
                 /* Layer Motion Controls: Enter + Emphasis + Animate By + Timing */
                 <div className="shots-well">
                   <div className="shots-section-label">Enter Animation</div>
-                  <StudioSelect
-                    ariaLabel="Enter Animation"
-                    value={selectedOverlay.animation || 'fadeUp'}
-                    onChange={(val) => onUpdateOverlay(selectedOverlay.id, { animation: val })}
-                    options={TEXT_ENTER_ANIMATIONS.map((an) => ({ value: an.id, label: an.label }))}
-                  />
+                  {/* Plan 2: for kinetic text the entrance preset is a
+                      no-op — the kinetic engine owns the motion and the
+                      preset branch never runs — so the picker is disabled
+                      rather than letting the user pick a dead option. The
+                      kinetic entrance lives in Kinetic Motion (Style tab).
+                      Setting Kinetic Motion to None re-enables this picker
+                      (and picking an entrance then decomposes it into
+                      editable keyframes). */}
+                  {selectedOverlay.kineticPreset && selectedOverlay.kineticPreset !== 'none' ? (
+                    <div style={{ fontSize: 10.5, color: 'var(--primary-60)', lineHeight: 1.45 }}>
+                      Kinetic text drives its own entrance — change it in Kinetic Motion (Style tab), or set Kinetic
+                      Motion to Classic Flat to use an enter animation instead.
+                    </div>
+                  ) : (
+                    <StudioSelect
+                      ariaLabel="Enter Animation"
+                      value={selectedOverlay.animation || 'fadeUp'}
+                      onChange={(val) => onUpdateOverlay(selectedOverlay.id, { animation: val })}
+                      options={TEXT_ENTER_ANIMATIONS.map((an) => ({ value: an.id, label: an.label }))}
+                    />
+                  )}
+                  {/* Plan 2 editability rule: picking an entrance converts
+                      it to keyframe clips on the timeline — the preset
+                      itself holds no hidden values any more. */}
+                  {(selectedOverlay.animations || []).length > 0 && (
+                    <div style={{ fontSize: 10.5, color: 'var(--primary-60)', lineHeight: 1.45, marginTop: 2 }}>
+                      {(selectedOverlay.animations || []).length} keyframe clip{(selectedOverlay.animations || []).length > 1 ? 's' : ''} on
+                      this layer — click one on the timeline to change its from/to, easing and timing.
+                    </div>
+                  )}
 
                   <div className="shots-section-label" style={{ marginTop: 4 }}>Emphasis Loop</div>
                   <div className="shots-style-grid">

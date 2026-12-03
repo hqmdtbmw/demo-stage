@@ -11,8 +11,18 @@ import StudioSelect from '../design-system/components/StudioSelect';
 
 const FLAT_BG_SWATCHES = ['#FFFFFF', '#F7F6F2', '#F4F4F0', '#0A0A0B', '#090B10', '#FAFF00'];
 
+// §1.7 — the New Project dialog offered no aspect choice, so every project
+// started 4:3 and portrait had to be flipped after launch. Four ids from
+// db.aspectRatios; the default matches createBlankShotProject (screen-4-3).
+const KICKOFF_ASPECTS = [
+  { id: 'youtube-16-9', label: '16:9 Landscape', aspect: 16 / 9 },
+  { id: 'ig-reel', label: '9:16 Portrait', aspect: 9 / 16 },
+  { id: 'ig-post', label: '1:1 Square', aspect: 1 },
+  { id: 'screen-4-3', label: '4:3 Standard', aspect: 4 / 3 },
+];
+
 /**
- * LvnRotate v5.0 Clean Flat Per-Project Branding & Design System Kickoff Pop-Up
+ * DemoPage v5.0 Clean Flat Per-Project Branding & Design System Kickoff Pop-Up
  * Appears cleanly on first launch OR when starting a new project / customizing project style.
  * Tailors the entire studio (surfaces, shapes, SVG libraries, templates, animation defaults)
  * strictly to this project's brand & design system!
@@ -36,6 +46,7 @@ export default function ProjectKickoffModal({
   const [headingFont, setHeadingFont] = useState(initDs.typography?.headingFont || 'Geist');
   const [strictTailor, setStrictTailor] = useState(initDs.filterStrictMode !== false);
   const [selectedBrandKitId, setSelectedBrandKitId] = useState(initDs.brandKitId || null);
+  const [aspectId, setAspectId] = useState('screen-4-3');
 
   if (!open) return null;
 
@@ -94,7 +105,7 @@ export default function ProjectKickoffModal({
         headingFont,
       },
     });
-    onConfirm?.(built);
+    onConfirm?.(built, aspectId);
   };
 
   return (
@@ -283,6 +294,44 @@ export default function ProjectKickoffModal({
             </label>
           </div>
         </div>
+
+        {/* Step 4: Canvas Aspect — new projects only (edit-project keeps its
+            existing framing; reframing a live project is the flipper's job) */}
+        {mode !== 'edit-project' && (
+          <div>
+            <div className="shots-section-label" style={{ marginBottom: 6 }}>
+              4. Canvas Aspect
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {KICKOFF_ASPECTS.map((a) => {
+                const active = aspectId === a.id;
+                const w = Math.round(28 * Math.min(1, a.aspect));
+                const h = Math.round(28 * Math.min(1, 1 / a.aspect));
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className={`shots-pill-btn ${active ? 'active' : ''}`}
+                    style={{ height: 40, padding: '0 12px', gap: 8 }}
+                    onClick={() => setAspectId(a.id)}
+                  >
+                    <span
+                      style={{
+                        width: w,
+                        height: h,
+                        borderRadius: 3,
+                        background: 'var(--accent)',
+                        opacity: active ? 1 : 0.45,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span>{a.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Footer CTA */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingTop: 4 }}>

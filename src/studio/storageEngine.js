@@ -1,5 +1,5 @@
 /**
- * LvnRotate v3.0 Binary Media Vault (IndexedDB + Local Disk /api/media Mirror)
+ * DemoPage v3.0 Binary Media Vault (IndexedDB + Local Disk /api/media Mirror)
  * Eliminates the 5MB localStorage ceiling so large 4K screen recordings, webcam PiP,
  * MP3/WAV audio, custom fonts, and .glb 3D models persist reliably across reloads.
  */
@@ -162,11 +162,35 @@ export async function resolveVaultUrl(uri) {
   return null;
 }
 
+/**
+ * Synchronous vault:// resolution.
+ *
+ * The ONLY mechanism that works in a shipped (static) build is the IndexedDB
+ * blob URL: `/api/media` is Vite dev/preview middleware (vite.config.js) and
+ * does not exist in the static build — Vercel rewrites every path to
+ * index.html, so an `/api/media/<id>` URL there would hand callers an HTML
+ * page, not media. IndexedDB is async, so a blob URL cannot be minted
+ * synchronously for a URI that is not cached yet. This function therefore:
+ *   1. returns the cached blob URL when one exists (the normal case after
+ *      startup hydration via hydrateProjectMediaVault, which resolves every
+ *      vault:// URI the project knows about), and
+ *   2. on a cache miss, kicks off the async IndexedDB read right now so the
+ *      blob URL is cached for the next call/render — frame-loop callers
+ *      (compositor, threeEngine) re-call every frame and pick it up, and
+ *      React callers pick it up on the next render.
+ * In dev the Vite middleware serves /api/media, so the URL stays a valid
+ * synchronous fallback there. Outside dev this returns null ONLY until that
+ * first async read lands — never a dead /api/media URL.
+ */
 export function getResolvedVaultUrlSync(uri) {
   if (!uri) return null;
   if (!isVaultUri(uri)) return uri;
   const cached = runtimeObjectUrls.get(uri);
   if (cached) return cached;
+  // Cache miss: start the IndexedDB read now (fire-and-forget) so the blob
+  // URL is available on the next call. Do NOT return an /api/media URL
+  // outside dev — no server serves it in a shipped build.
+  void resolveVaultUrl(uri);
   return HAS_LOCAL_DISK_API ? `/api/media/${encodeURIComponent(extractVaultId(uri))}` : null;
 }
 

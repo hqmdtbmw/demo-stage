@@ -4,7 +4,7 @@ import { Icon } from './Icons';
 
 /**
  * Unified Monochrome Theme-Aware StudioSelect Dropdown
- * Replaces every native HTML <select> across LvnRotate with a tactile Shots-style
+ * Replaces every native HTML <select> across DemoPage with a tactile Shots-style
  * portal-positioned menu that renders crisply in both Dark & Light mode.
  */
 export default function StudioSelect({

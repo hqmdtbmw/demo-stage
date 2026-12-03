@@ -1,5 +1,5 @@
 /**
- * LvnRotate v5.0 Advanced Vector Shapes, Animated Clipping Masks & Minimal Surfaces Engine
+ * DemoPage v5.0 Advanced Vector Shapes, Animated Clipping Masks & Minimal Surfaces Engine
  * - 14 procedural clipping mask geometries (can wrap any uploaded image/video or standalone graphic)
  * - 20 motion-graphic feature shapes tailored across all 7 Design Systems
  * - Outline Draw, Ink Splash, Sharp Mechanical, Squash-Pop, Morph Breathe & Whiteboard Roughify
@@ -361,6 +361,8 @@ export function drawMotionShapeLayer({
   cx,
   cy,
   isTimeline,
+  animScale,
+  animAlpha,
   getCachedImageFn,
   slideBgHex = null,
 }) {
@@ -370,9 +372,18 @@ export function drawMotionShapeLayer({
   const speed = Math.max(0.2, ov.speed ?? 0.85);
   const rawP = isTimeline ? Math.max(0, Math.min(1, localT / speed)) : 1;
 
-  const baseScale = ov.scale ?? 1;
-  const bw = Math.max(36, (ov.boxW ?? 260) * scaleUnit * baseScale);
-  const bh = Math.max(28, (ov.boxH ?? 180) * scaleUnit * baseScale);
+  // Plan 2: animScale/animAlpha arrive from the compositor's clip evaluation
+  // (ov.scale x keyPose.scale); without them a scale/opacity keyframe on a
+  // shape was silently ignored. They already include ov.scale/ov.opacity,
+  // so they replace the static reads instead of multiplying them.
+  const baseScale = animScale ?? (ov.scale ?? 1);
+  // Engine fix (Plan 2 re-verification, 3 Dec 2026): the old 36/28px floors
+  // silently inflated every small shape (a boxW-22 flag dot specifies ~10
+  // canvas px, rendered floored to 36px ≈ 76 design px). bw/bh are never
+  // divisors in this renderer, so the only guard needed is against a
+  // zero/negative size; selection keeps its own hit slop in the compositor.
+  const bw = Math.max(1, (ov.boxW ?? 260) * scaleUnit * baseScale);
+  const bh = Math.max(1, (ov.boxH ?? 180) * scaleUnit * baseScale);
   const animStyle = ov.animStyle || 'outline-draw';
   let strokeCol = ov.strokeColor || '#09090B';
   if (ov.autoContrast !== false && slideBgHex && computeContrastRatio(strokeCol, slideBgHex) < 3.2) {
@@ -385,7 +396,7 @@ export function drawMotionShapeLayer({
 
   let sx = 1;
   let sy = 1;
-  let alpha = ov.opacity ?? 1;
+  let alpha = animAlpha ?? (ov.opacity ?? 1);
   let drawTrim = 1;
 
   if (isTimeline) {
@@ -551,7 +562,7 @@ export function drawMotionShapeLayer({
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
-      ctx.globalAlpha = (ov.opacity ?? 1) * (p === 0 ? 1 : 0.65);
+      ctx.globalAlpha = alpha * (p === 0 ? 1 : 0.65);
       ctx.stroke();
     }
   } else if (shapeId === 'ink-splash') {
@@ -582,9 +593,9 @@ export function drawMotionShapeLayer({
     ctx.lineTo(-hw * 0.1, -hh + bh * 0.82);
     if (fillOpacity > 0 && ov.fillColor !== 'transparent') {
       ctx.fillStyle = ov.fillColor;
-      ctx.globalAlpha = (ov.opacity ?? 1) * fillOpacity;
+      ctx.globalAlpha = alpha * fillOpacity;
       ctx.fill();
-      ctx.globalAlpha = ov.opacity ?? 1;
+      ctx.globalAlpha = alpha;
     }
     if (strokeW > 0) {
       applyStrokeDash(ctx, ov.borderStyle, ov.strokeWidth ?? 2, scaleUnit);
@@ -610,7 +621,7 @@ export function drawMotionShapeLayer({
     } else if (fillOpacity > 0 && ov.fillColor && ov.fillColor !== 'transparent') {
       ctx.save();
       ctx.fillStyle = ov.fillColor;
-      ctx.globalAlpha = (ov.opacity ?? 1) * fillOpacity;
+      ctx.globalAlpha = alpha * fillOpacity;
       ctx.fill();
       ctx.restore();
     }
@@ -634,7 +645,7 @@ export function drawMotionShapeLayer({
     if (animStyle === 'ink-splash' && isTimeline && rawP > 0.15 && rawP < 0.95) {
       const bp = (rawP - 0.15) / 0.8;
       ctx.fillStyle = strokeCol;
-      ctx.globalAlpha = (ov.opacity ?? 1) * (1 - bp);
+      ctx.globalAlpha = alpha * (1 - bp);
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2 + 0.4;
         const rad = Math.max(hw, hh) * (0.95 + bp * 0.42);

@@ -13,7 +13,7 @@ import { Icon } from '../design-system/components/Icons';
 import StudioSelect from '../design-system/components/StudioSelect';
 
 /**
- * LvnRotate v5.0 Unified Shapes, Clipping Masks, 200k+ SVG Icons,
+ * DemoPage v5.0 Unified Shapes, Clipping Masks, 200k+ SVG Icons,
  * Millions-Scale Hand-Drawn Characters & Saved Animations Browser!
  * Automatically prioritizes assets matching the project's active Design System.
  */

@@ -24,7 +24,7 @@ export default function StoryboardDirectorModal({
 }) {
   const [archetypeId, setArchetypeId] = useState('saas-launch');
   const [brandKitId, setBrandKitId] = useState(brandKits[0]?.id || '');
-  const [brandName, setBrandName] = useState(brandKits[0]?.brandName || projectName || 'LvnRotate');
+  const [brandName, setBrandName] = useState(brandKits[0]?.brandName || projectName || 'DemoPage');
   const [script, setScript] = useState(DIRECTOR_ARCHETYPES[0].defaultScript);
   const [includeCaptions, setIncludeCaptions] = useState(true);
   const [includeChapterHud, setIncludeChapterHud] = useState(false);

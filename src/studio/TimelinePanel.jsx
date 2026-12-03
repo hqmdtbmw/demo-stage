@@ -6,6 +6,12 @@ import { extractWaveformPeaks } from './soundEngine';
 
 const DEVICE_MAP = Object.fromEntries(db.devices.map((d) => [d.id, d]));
 
+// Timeline invariants (audit §3.2/§3.4): one minimum clip length and one
+// snap tolerance everywhere in the panel, matching the StudioView resolver
+// (0.2s min, 0.08s neighbour snap). Do not re-introduce per-track values.
+const MIN_CLIP_LEN = 0.2;
+const SNAP_TOL = 0.08;
+
 function AudioWaveformSvg({ peaks, muted }) {
   const bars = Array.isArray(peaks) && peaks.length > 0 ? peaks : Array.from({ length: 64 }, (_, i) => 0.25 + 0.55 * Math.abs(Math.sin(i * 0.55)));
   return (
@@ -40,6 +46,8 @@ export default function TimelinePanel({
   onChangeDuration,
   onAddCameraAnim,
   onAddDeviceAnim,
+  onAddDeviceKeyframe,
+  onAddCameraKeyframe,
   onAddFlyInOut,
   autoKeyEnabled = false,
   onToggleAutoKey,
@@ -69,10 +77,26 @@ export default function TimelinePanel({
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [tlCtxMenu, setTlCtxMenu] = useState(null);
   const [waveMap, setWaveMap] = useState({});
+  // Time (seconds) of the snap target the current drag snapped to, or null.
+  // Rendered as a visible snap line while a drag is snapping (§3.2).
+  const [snapIndicator, setSnapIndicator] = useState(null);
+  // Right gutter (px) reserved in the ruler so the last tick label clears the
+  // SFX/zoom controls; measured from the zoom box (§3.6). The lanes track
+  // gets the same width so ruler and lanes share one px-per-second scale.
+  const [rulerPad, setRulerPad] = useState(264);
+  // Width (px) of the timeline body's vertical scrollbar, if any (§3.7d).
+  // The ruler row is shortened by the same amount so ruler and lanes tracks
+  // measure from the same container width.
+  const [vScrollW, setVScrollW] = useState(0);
 
   const rulerTrackRef = useRef(null);
   const lanesScrollRef = useRef(null);
   const rulerScrollRef = useRef(null);
+  const zoomBoxRef = useRef(null);
+  const bodyRef = useRef(null);
+  // rAF throttle for clip drags (§3.3): at most one onMoveClipTiming per frame.
+  const dragRafRef = useRef(0);
+  const dragPendingRef = useRef(null);
 
   useEffect(() => {
     let alive = true;
@@ -87,8 +111,85 @@ export default function TimelinePanel({
     };
   }, [project.audioTracks]);
 
+  // Measure the zoom-box width (§3.6) and the body's vertical scrollbar
+  // width (§3.7d); both feed the shared ruler/lanes track geometry below.
+  // In headless Chromium scrollbars are overlays (0px) — the compensation is
+  // a no-op there and only engages in browsers with classic scrollbars.
+  useEffect(() => {
+    const zoomEl = zoomBoxRef.current;
+    const bodyEl = bodyRef.current;
+    const measureZoom = () => {
+      if (zoomEl) setRulerPad(Math.ceil(zoomEl.getBoundingClientRect().width) + 16);
+    };
+    const measureBody = () => {
+      if (bodyEl) setVScrollW(Math.max(0, bodyEl.offsetWidth - bodyEl.clientWidth));
+    };
+    measureZoom();
+    measureBody();
+    const ro = new ResizeObserver(() => {
+      measureZoom();
+      measureBody();
+    });
+    if (zoomEl) ro.observe(zoomEl);
+    if (bodyEl) ro.observe(bodyEl);
+    return () => ro.disconnect();
+  }, []);
+
   const duration = Math.max(1, project.duration || 4);
   const pct = (t) => `${Math.max(0, Math.min(100, (t / duration) * 100))}%`;
+
+  // Clamp one track's clips for RENDERING only (§3.1, §3.7a/c): drop
+  // zero/negative-length clips (no phantom bars), shift later clips right so
+  // no two bars ever overlap in the same lane, and drop anything that starts
+  // at or past the slide end (no piling at left:100% after a duration
+  // shrink). Lengths are preserved; only positions move. The stored data is
+  // untouched here — StudioView's resolver owns the data-side repair.
+  const clampTrackForRender = (clips) => {
+    const sorted = [...(clips || [])]
+      .filter((c) => (c.endTime - c.startTime) > 0)
+      .sort((a, b) => a.startTime - b.startTime || a.endTime - b.endTime);
+    const out = [];
+    let prevEnd = 0;
+    for (const c of sorted) {
+      const len = c.endTime - c.startTime;
+      const s = Math.max(c.startTime, prevEnd);
+      if (s >= duration) continue;
+      const e = Math.min(duration, s + len);
+      if (e - s <= 0) continue;
+      out.push({ clip: c, start: s, end: e });
+      prevEnd = e;
+    }
+    return out;
+  };
+
+  // Render-clamped entries for the track a drag meta belongs to, so drags
+  // start from the bar's displayed position and clamp against the displayed
+  // neighbours. Overlays each own a lane, so they have no neighbours.
+  const trackEntriesFor = (meta) => {
+    if (meta.kind === 'camera') return clampTrackForRender(project.cameraAnimations || []);
+    if (meta.kind === 'device') {
+      const dev = (project.devices || []).find((d) => d.uid === meta.deviceUid);
+      return clampTrackForRender(dev?.animations || []);
+    }
+    if (meta.kind === 'screenZoom') {
+      return clampTrackForRender(
+        (project.screenZooms || []).map((z) => ({ ...z, startTime: z.startTime || 0, endTime: z.endTime || 1.8 }))
+      );
+    }
+    // Plan 2: overlay keyframe clips drag against the neighbours in their
+    // own overlay's animations track.
+    if (meta.kind === 'overlayClip') {
+      const ov = (project.overlays || []).find((o) => o.id === meta.overlayId);
+      return clampTrackForRender(ov?.animations || []);
+    }
+    return [];
+  };
+
+  // Render-clamped tracks, computed once per render (§3.1).
+  const clampedCamera = clampTrackForRender(project.cameraAnimations || []);
+  const clampedZooms = clampTrackForRender(
+    (project.screenZooms || []).map((z) => ({ ...z, startTime: z.startTime || 0, endTime: z.endTime || 1.8 }))
+  );
 
   const syncScroll = (source) => {
     if (!lanesScrollRef.current || !rulerScrollRef.current) return;
@@ -143,34 +244,133 @@ export default function TimelinePanel({
     const startX = e.clientX;
     const origStart = meta.startTime;
     const origEnd = meta.endTime;
-    const origLen = origEnd - origStart;
+    const origLen = Math.max(MIN_CLIP_LEN, origEnd - origStart);
+    // Neighbours on this track (render-clamped, so they match the bars on
+    // screen). Overlays have no neighbours — each overlay owns its lane.
+    const entries = trackEntriesFor(meta);
+    const idx = entries.findIndex((en) => en.clip.id === meta.id);
+    const prev = idx > 0 ? entries[idx - 1] : null;
+    const next = idx >= 0 && idx < entries.length - 1 ? entries[idx + 1] : null;
 
-    const snapTime = (val) => {
-      if (!snapEnabled) return val;
-      const targets = [0, duration, currentTime, ...(project.markers || []).map((m) => m.time)];
-      const tol = Math.max(0.06, duration * 0.018);
+    // Snap one value to the nearest target within SNAP_TOL (0.08s, unified
+    // with the StudioView resolver — §3.2). Returns the snapped value, or
+    // null when nothing is in range.
+    const snapTo = (val, targets) => {
+      if (!snapEnabled) return null;
       for (const tg of targets) {
-        if (Math.abs(val - tg) <= tol) return tg;
+        if (tg == null || Number.isNaN(tg)) continue;
+        if (Math.abs(val - tg) <= SNAP_TOL) return tg;
       }
-      return val;
+      return null;
     };
 
-    const onMove = (ev) => {
-      const dxRatio = (ev.clientX - startX) / Math.max(1, rect.width);
+    const applyDrag = (clientX) => {
+      const dxRatio = (clientX - startX) / Math.max(1, rect.width);
       const dt = dxRatio * duration;
       let nextStart = origStart;
       let nextEnd = origEnd;
+      let snappedAt = null; // time where the snap line is drawn, if snapping
       if (edge === 'move') {
-        nextStart = snapTime(Math.max(0, Math.min(duration - origLen, origStart + dt)));
-        nextEnd = Math.min(duration, nextStart + origLen);
+        let s = Math.max(0, Math.min(duration - origLen, origStart + dt));
+        // Snap the START edge first (neighbour edges, 0, end, playhead,
+        // markers), then the END edge (so the dragged clip's end can snap
+        // flush against the next clip's start).
+        const startHit = snapTo(s, [
+          prev ? prev.end : null,
+          next ? next.start - origLen : null,
+          0,
+          duration - origLen,
+          currentTime,
+          ...(project.markers || []).map((m) => m.time),
+        ]);
+        if (startHit != null) {
+          s = startHit;
+          snappedAt = startHit;
+        } else {
+          const endHit = snapTo(s + origLen, [
+            next ? next.start : null,
+            duration,
+            currentTime,
+            ...(project.markers || []).map((m) => m.time),
+          ]);
+          if (endHit != null) {
+            s = endHit - origLen;
+            snappedAt = endHit;
+          }
+        }
+        // Collision clamp (§3.1): never overlap a neighbour — the dragged
+        // clip stops flush against it. Abutting clips stay legal.
+        if (origLen >= duration) {
+          s = 0;
+        } else {
+          const lo = prev ? prev.end : 0;
+          const hi = next ? next.start - origLen : duration - origLen;
+          s = Math.min(Math.max(s, lo), Math.max(lo, hi));
+        }
+        nextStart = s;
+        nextEnd = Math.min(duration, s + origLen);
       } else if (edge === 'left') {
-        nextStart = snapTime(Math.max(0, Math.min(origEnd - 0.15, origStart + dt)));
+        let s = Math.max(0, Math.min(origEnd - MIN_CLIP_LEN, origStart + dt));
+        const hit = snapTo(s, [
+          prev ? prev.end : null,
+          0,
+          currentTime,
+          ...(project.markers || []).map((m) => m.time),
+        ]);
+        if (hit != null) {
+          s = hit;
+          snappedAt = hit;
+        }
+        // Clamp to the previous clip's end; never below MIN_CLIP_LEN.
+        const lo = prev ? prev.end : 0;
+        s = Math.max(lo, Math.min(origEnd - MIN_CLIP_LEN, s));
+        nextStart = s;
+        nextEnd = origEnd;
       } else if (edge === 'right') {
-        nextEnd = snapTime(Math.max(origStart + 0.15, Math.min(duration, origEnd + dt)));
+        let en = Math.max(origStart + MIN_CLIP_LEN, Math.min(duration, origEnd + dt));
+        const hit = snapTo(en, [
+          next ? next.start : null,
+          duration,
+          currentTime,
+          ...(project.markers || []).map((m) => m.time),
+        ]);
+        if (hit != null) {
+          en = hit;
+          snappedAt = hit;
+        }
+        // Clamp to the next clip's start; never below MIN_CLIP_LEN.
+        const hi = next ? next.start : duration;
+        en = Math.min(hi, Math.max(origStart + MIN_CLIP_LEN, en));
+        nextStart = origStart;
+        nextEnd = en;
       }
+      setSnapIndicator(snappedAt);
       onMoveClipTiming(meta, Number(nextStart.toFixed(2)), Number(nextEnd.toFixed(2)), edge);
     };
+
+    // rAF throttle (§3.3): coalesce pointermoves to one update per frame.
+    // The final position is flushed on pointerup so the drop always lands.
+    const onMove = (ev) => {
+      dragPendingRef.current = ev.clientX;
+      if (dragRafRef.current) return;
+      dragRafRef.current = requestAnimationFrame(() => {
+        dragRafRef.current = 0;
+        const cx = dragPendingRef.current;
+        dragPendingRef.current = null;
+        if (cx != null) applyDrag(cx);
+      });
+    };
     const onUp = () => {
+      if (dragRafRef.current) {
+        cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = 0;
+      }
+      if (dragPendingRef.current != null) {
+        const cx = dragPendingRef.current;
+        dragPendingRef.current = null;
+        applyDrag(cx);
+      }
+      setSnapIndicator(null);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
     };
@@ -180,11 +380,20 @@ export default function TimelinePanel({
 
   const stepSec = zoom >= 1.8 ? 0.25 : duration <= 6 ? 0.5 : 1;
   const ticks = [];
-  for (let t = 0; t <= duration + 0.001; t += stepSec) {
-    ticks.push(Number(t.toFixed(2)));
+  for (let i = 0; i * stepSec <= duration + 0.001; i++) {
+    ticks.push(Number((i * stepSec).toFixed(2)));
+  }
+  // The loop above can stop short of the end (e.g. 4.2s with 0.5s steps
+  // stops at 4.0s) — always include the final tick (§3.6).
+  if (ticks.length === 0 || duration - ticks[ticks.length - 1] > 0.001) {
+    ticks.push(Number(duration.toFixed(2)));
   }
 
-  const innerTrackWidth = `${Math.round(zoom * 100)}%`;
+  // One shared track width for ruler and lanes (§3.6/§3.7d): the ruler's
+  // right gutter (zoom controls) is subtracted from BOTH, so a % on the
+  // ruler maps to the same pixels as the same % in the lanes, and the last
+  // tick label ends left of the SFX/zoom controls instead of under them.
+  const innerTrackWidth = `calc(${Math.round(zoom * 100)}% - ${rulerPad}px)`;
 
   return (
     <section
@@ -322,7 +531,10 @@ export default function TimelinePanel({
           </div>
         </div>
 
-        <div className="timeline-ruler-wrap" style={{ position: 'relative' }}>
+        <div
+          className="timeline-ruler-wrap"
+          style={{ position: 'relative', marginRight: vScrollW }}
+        >
           <div
             ref={rulerScrollRef}
             onScroll={() => syncScroll('ruler')}
@@ -396,11 +608,28 @@ export default function TimelinePanel({
                 />
               ))}
               <div className="timeline-playhead-head" style={{ left: pct(currentTime) }} />
+              {snapIndicator != null && (
+                <div
+                  className="timeline-snap-indicator"
+                  title={`Snapped to ${snapIndicator.toFixed(2)}s`}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 0,
+                    left: pct(snapIndicator),
+                    width: 2,
+                    marginLeft: -1,
+                    background: '#38bdf8',
+                    zIndex: 20,
+                    pointerEvents: 'none',
+                  }}
+                />
+              )}
             </div>
           </div>
 
           {/* Pro NLE Quick Tools + Zoom Pill (Right side of Ruler) */}
-          <div className="timeline-zoom-box" style={{ right: 12, gap: 4 }} onPointerDown={(e) => e.stopPropagation()}>
+          <div ref={zoomBoxRef} className="timeline-zoom-box" style={{ right: 12, gap: 4 }} onPointerDown={(e) => e.stopPropagation()}>
             <button
               type="button"
               className="icon-btn-xs"
@@ -464,7 +693,7 @@ export default function TimelinePanel({
       </div>
 
       {/* Tracks & Lanes */}
-      <div className="timeline-body">
+      <div className="timeline-body" ref={bodyRef}>
         <div className="timeline-tracks-labels">
           {/* Camera Track */}
           <div className="timeline-track-label-row" onClick={() => setCamExpanded((v) => !v)}>
@@ -502,7 +731,8 @@ export default function TimelinePanel({
                     title="Add device movement keyframe"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onAddDeviceAnim(dev.uid);
+                      if (onAddDeviceKeyframe) onAddDeviceKeyframe(dev.uid);
+                      else onAddDeviceAnim(dev.uid);
                     }}
                   >
                     <Icon name="plus" size={12} />
@@ -743,32 +973,57 @@ export default function TimelinePanel({
               gap: 4,
             }}
           >
-            <div className="timeline-playhead-line" style={{ left: pct(currentTime) }} />
+            {/* The playhead line is 1.5px wide with no CSS centring while the
+                head is centred (translateX(-50%)); shift the line half its
+                width left so head and line share one centre (§3.6). Both use
+                pct() — one shared px-per-second calculation. */}
+            <div className="timeline-playhead-line" style={{ left: pct(currentTime), transform: 'translateX(-0.75px)' }} />
+            {snapIndicator != null && (
+              <div
+                className="timeline-snap-indicator"
+                title={`Snapped to ${snapIndicator.toFixed(2)}s`}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  bottom: 0,
+                  left: pct(snapIndicator),
+                  width: 2,
+                  marginLeft: -1,
+                  background: '#38bdf8',
+                  zIndex: 20,
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
 
-            {/* Camera main lane */}
+            {/* Camera main lane — bars come from the render-clamped track
+                (§3.1): overlapping/preset clips are shifted, never stacked,
+                and zero-length clips render no bar. With no camera clips at
+                all, a non-interactive base-state bar spans the slide so the
+                stage content is represented (§3.7e). */}
             <div className="timeline-lane-row">
-              {(project.cameraAnimations || []).map((clip) => {
+              {clampedCamera.map(({ clip, start, end }) => {
                 const isSel = selectedAnimClip?.kind === 'camera' && selectedAnimClip.clip.id === clip.id;
                 return (
                   <div
                     key={clip.id}
                     className={`timeline-clip-bar ${isSel ? 'selected' : ''}`}
                     style={{
-                      left: pct(clip.startTime),
-                      width: pct(Math.max(0.15, clip.endTime - clip.startTime)),
+                      left: pct(start),
+                      width: pct(Math.max(MIN_CLIP_LEN, end - start)),
                     }}
                     onPointerDown={(e) => {
                       onSelectAnimClip({ kind: 'camera', clip });
-                      startDragClip(e, { kind: 'camera', id: clip.id, startTime: clip.startTime, endTime: clip.endTime }, 'move');
+                      startDragClip(e, { kind: 'camera', id: clip.id, startTime: start, endTime: end }, 'move');
                     }}
                   >
                     <span
                       className="timeline-clip-diamond"
-                      title="Jump to start keyframe / drag to retime"
+                      title="Drag to retime start"
                       onPointerDown={(e) => {
+                        e.stopPropagation();
                         onSelectAnimClip({ kind: 'camera', clip });
-                        onSeek(clip.startTime);
-                        startDragClip(e, { kind: 'camera', id: clip.id, startTime: clip.startTime, endTime: clip.endTime }, 'left');
+                        startDragClip(e, { kind: 'camera', id: clip.id, startTime: start, endTime: end }, 'left');
                       }}
                     />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '0 6px' }}>
@@ -776,28 +1031,49 @@ export default function TimelinePanel({
                     </span>
                     <span
                       className="timeline-clip-diamond"
-                      title="Jump to end keyframe / drag to retime"
+                      title="Drag to retime end"
                       onPointerDown={(e) => {
+                        e.stopPropagation();
                         onSelectAnimClip({ kind: 'camera', clip });
-                        onSeek(clip.endTime);
-                        startDragClip(e, { kind: 'camera', id: clip.id, startTime: clip.startTime, endTime: clip.endTime }, 'right');
+                        startDragClip(e, { kind: 'camera', id: clip.id, startTime: start, endTime: end }, 'right');
                       }}
                     />
                   </div>
                 );
               })}
+              {clampedCamera.length === 0 && (
+                <div
+                  className="timeline-clip-bar"
+                  title="Base camera pose — no camera motion clips yet. Add one with Fly In, + Next, or the Camera track."
+                  style={{
+                    left: '0%',
+                    width: '100%',
+                    pointerEvents: 'none',
+                    background: 'transparent',
+                    borderStyle: 'dashed',
+                    borderColor: 'var(--glass-rim-hard)',
+                    color: 'var(--primary-36)',
+                    justifyContent: 'center',
+                    cursor: 'default',
+                  }}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '0 6px' }}>
+                    Base camera pose — no motion clips yet
+                  </span>
+                </div>
+              )}
             </div>
 
             {camExpanded && (
               <>
                 <div className="timeline-lane-row">
-                  {(project.cameraAnimations || []).map((clip) => (
+                  {clampedCamera.map(({ clip, start, end }) => (
                     <div
                       key={clip.id + '-z'}
                       className="timeline-clip-bar"
                       style={{
-                        left: pct(clip.startTime),
-                        width: pct(Math.max(0.15, clip.endTime - clip.startTime)),
+                        left: pct(start),
+                        width: pct(Math.max(MIN_CLIP_LEN, end - start)),
                         background: 'transparent',
                         borderColor: '#3f3f4a',
                       }}
@@ -809,13 +1085,13 @@ export default function TimelinePanel({
                   ))}
                 </div>
                 <div className="timeline-lane-row">
-                  {(project.cameraAnimations || []).map((clip) => (
+                  {clampedCamera.map(({ clip, start, end }) => (
                     <div
                       key={clip.id + '-rot'}
                       className="timeline-clip-bar"
                       style={{
-                        left: pct(clip.startTime),
-                        width: pct(Math.max(0.15, clip.endTime - clip.startTime)),
+                        left: pct(start),
+                        width: pct(Math.max(MIN_CLIP_LEN, end - start)),
                         background: 'transparent',
                         borderColor: '#3f3f4a',
                       }}
@@ -829,37 +1105,42 @@ export default function TimelinePanel({
               </>
             )}
 
-            {/* Device lanes */}
+            {/* Device lanes — each clip renders ONCE, in the main row (§3.7b).
+                The expanded Screen/Movement sub-rows stay empty so the bar
+                is not duplicated; the row shells remain so labels stay
+                aligned with lanes. */}
             {project.devices.map((dev) => {
               const isExp = Boolean(expandedDevices[dev.uid]);
-              const renderDeviceBars = (suffix = '') =>
-                (dev.animations || []).map((clip) => {
+              const entries = clampTrackForRender(dev.animations || []);
+              const renderDeviceBars = () =>
+                entries.map(({ clip, start, end }) => {
                   const isSel = selectedAnimClip?.kind === 'device' && selectedAnimClip.clip.id === clip.id;
                   return (
                     <div
-                      key={clip.id + suffix}
+                      key={clip.id}
                       className={`timeline-clip-bar ${isSel ? 'selected' : ''}`}
                       style={{
-                        left: pct(clip.startTime),
-                        width: pct(Math.max(0.15, clip.endTime - clip.startTime)),
+                        left: pct(start),
+                        width: pct(Math.max(MIN_CLIP_LEN, end - start)),
                       }}
                       onPointerDown={(e) => {
                         onSelectAnimClip({ kind: 'device', deviceUid: dev.uid, clip });
                         startDragClip(
                           e,
-                          { kind: 'device', deviceUid: dev.uid, id: clip.id, startTime: clip.startTime, endTime: clip.endTime },
+                          { kind: 'device', deviceUid: dev.uid, id: clip.id, startTime: start, endTime: end },
                           'move'
                         );
                       }}
                     >
                       <span
                         className="timeline-clip-diamond"
+                        title="Drag to retime start"
                         onPointerDown={(e) => {
+                          e.stopPropagation();
                           onSelectAnimClip({ kind: 'device', deviceUid: dev.uid, clip });
-                          onSeek(clip.startTime);
                           startDragClip(
                             e,
-                            { kind: 'device', deviceUid: dev.uid, id: clip.id, startTime: clip.startTime, endTime: clip.endTime },
+                            { kind: 'device', deviceUid: dev.uid, id: clip.id, startTime: start, endTime: end },
                             'left'
                           );
                         }}
@@ -869,12 +1150,13 @@ export default function TimelinePanel({
                       </span>
                       <span
                         className="timeline-clip-diamond"
+                        title="Drag to retime end"
                         onPointerDown={(e) => {
+                          e.stopPropagation();
                           onSelectAnimClip({ kind: 'device', deviceUid: dev.uid, clip });
-                          onSeek(clip.endTime);
                           startDragClip(
                             e,
-                            { kind: 'device', deviceUid: dev.uid, id: clip.id, startTime: clip.startTime, endTime: clip.endTime },
+                            { kind: 'device', deviceUid: dev.uid, id: clip.id, startTime: start, endTime: end },
                             'right'
                           );
                         }}
@@ -889,35 +1171,38 @@ export default function TimelinePanel({
                   {isExp && (
                     <>
                       <div className="timeline-lane-row" />
-                      <div className="timeline-lane-row">{renderDeviceBars('-sub')}</div>
+                      <div className="timeline-lane-row" />
                     </>
                   )}
                 </React.Fragment>
               );
             })}
 
-            {/* Smart Zoom Lane (Cyan) */}
+            {/* Smart Zoom Lane (Cyan) — render-clamped like camera/device
+                (§3.1); minimum length unified to 0.2s (§3.4, was 0.25s). */}
             <div className="timeline-lane-row">
-              {(project.screenZooms || []).map((sz) => {
+              {clampedZooms.map(({ clip: sz, start, end }) => {
                 const isSel = selectedScreenZoomId === sz.id;
                 return (
                   <div
                     key={sz.id}
                     className={`timeline-clip-bar zoom-bar ${isSel ? 'selected' : ''}`}
                     style={{
-                      left: pct(sz.startTime || 0),
-                      width: pct(Math.max(0.25, (sz.endTime || 1.8) - (sz.startTime || 0))),
+                      left: pct(start),
+                      width: pct(Math.max(MIN_CLIP_LEN, end - start)),
                     }}
                     onPointerDown={(e) => {
                       onSelectScreenZoom?.(sz.id);
-                      startDragClip(e, { kind: 'screenZoom', id: sz.id, startTime: sz.startTime || 0, endTime: sz.endTime || 1.8 }, 'move');
+                      startDragClip(e, { kind: 'screenZoom', id: sz.id, startTime: start, endTime: end }, 'move');
                     }}
                   >
                     <span
                       className="timeline-clip-diamond"
+                      title="Drag to retime start"
                       onPointerDown={(e) => {
+                        e.stopPropagation();
                         onSelectScreenZoom?.(sz.id);
-                        startDragClip(e, { kind: 'screenZoom', id: sz.id, startTime: sz.startTime || 0, endTime: sz.endTime || 1.8 }, 'left');
+                        startDragClip(e, { kind: 'screenZoom', id: sz.id, startTime: start, endTime: end }, 'left');
                       }}
                     />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '0 6px' }}>
@@ -925,9 +1210,11 @@ export default function TimelinePanel({
                     </span>
                     <span
                       className="timeline-clip-diamond"
+                      title="Drag to retime end"
                       onPointerDown={(e) => {
+                        e.stopPropagation();
                         onSelectScreenZoom?.(sz.id);
-                        startDragClip(e, { kind: 'screenZoom', id: sz.id, startTime: sz.startTime || 0, endTime: sz.endTime || 1.8 }, 'right');
+                        startDragClip(e, { kind: 'screenZoom', id: sz.id, startTime: start, endTime: end }, 'right');
                       }}
                     />
                   </div>
@@ -935,9 +1222,15 @@ export default function TimelinePanel({
               })}
             </div>
 
-            {/* Overlay lanes */}
+            {/* Overlay lanes — one lane per overlay. The bar is clamped to
+                the slide (§3.7c: a duration shrink no longer piles it at
+                left:100%) and omitted entirely when it has no visible length
+                (§3.7a); the lane row itself always renders so labels stay
+                aligned with lanes. Minimum length unified to 0.2s (§3.4). */}
             {(project.overlays || []).map((ov) => {
+              const ovStart = Math.max(0, Math.min(duration, ov.startTime || 0));
               const ovEnd = Math.min(duration, (ov.startTime || 0) + (ov.duration || 1.5));
+              const ovVisible = ovEnd - ovStart > 0 && ovStart < duration;
               const isSel = selectedOverlayId === ov.id;
               const barKind =
                 ov.type === 'callout' || ov.type === 'captions'
@@ -959,28 +1252,35 @@ export default function TimelinePanel({
                         : ov.name || ov.label || ov.type;
               return (
                 <div key={ov.id} className="timeline-lane-row">
+                  {ovVisible && (
                   <div
                     className={`timeline-clip-bar ${barKind} ${isSel ? 'selected' : ''}`}
                     style={{
-                      left: pct(ov.startTime || 0),
-                      width: pct(Math.max(0.2, ovEnd - (ov.startTime || 0))),
+                      left: pct(ovStart),
+                      width: pct(Math.max(MIN_CLIP_LEN, ovEnd - ovStart)),
+                      // Plan 2: when the overlay owns keyframe clips, the
+                      // bar shrinks to make room for the keyframe strip
+                      // along its bottom edge.
+                      height: (ov.animations || []).length > 0 ? 17 : 26,
                     }}
                     onPointerDown={(e) => {
                       onSelectOverlay(ov.id);
                       startDragClip(
                         e,
-                        { kind: 'overlay', id: ov.id, startTime: ov.startTime || 0, endTime: ovEnd },
+                        { kind: 'overlay', id: ov.id, startTime: ovStart, endTime: ovEnd },
                         'move'
                       );
                     }}
                   >
                     <span
                       className="timeline-clip-diamond"
+                      title="Drag to retime start"
                       onPointerDown={(e) => {
+                        e.stopPropagation();
                         onSelectOverlay(ov.id);
                         startDragClip(
                           e,
-                          { kind: 'overlay', id: ov.id, startTime: ov.startTime || 0, endTime: ovEnd },
+                          { kind: 'overlay', id: ov.id, startTime: ovStart, endTime: ovEnd },
                           'left'
                         );
                       }}
@@ -990,16 +1290,55 @@ export default function TimelinePanel({
                     </span>
                     <span
                       className="timeline-clip-diamond"
+                      title="Drag to retime end"
                       onPointerDown={(e) => {
+                        e.stopPropagation();
                         onSelectOverlay(ov.id);
                         startDragClip(
                           e,
-                          { kind: 'overlay', id: ov.id, startTime: ov.startTime || 0, endTime: ovEnd },
+                          { kind: 'overlay', id: ov.id, startTime: ovStart, endTime: ovEnd },
                           'right'
                         );
                       }}
                     />
                   </div>
+                  )}
+                  {/* Plan 2: the overlay's keyframe clips (decomposed
+                      entrances, Auto-Key moves) as a strip along the
+                      bottom of its lane row — click to edit in the clip
+                      editor, drag to retime. */}
+                  {(ov.animations || []).map((clip) => {
+                    const cStart = Math.max(ovStart, clip.startTime);
+                    const cEnd = Math.min(ovEnd, clip.endTime);
+                    if (cEnd - cStart <= 0) return null;
+                    const isClipSel =
+                      selectedAnimClip?.kind === 'overlay' &&
+                      selectedAnimClip.overlayId === ov.id &&
+                      selectedAnimClip.clip.id === clip.id;
+                    return (
+                      <div
+                        key={clip.id}
+                        className={`timeline-clip-bar keyframe-bar ${isClipSel ? 'selected' : ''}`}
+                        title={`${clip.label || 'Keyframes'} · ${clip.startTime}s → ${clip.endTime}s — click to edit, drag to retime`}
+                        style={{
+                          left: pct(cStart),
+                          width: pct(Math.max(MIN_CLIP_LEN, cEnd - cStart)),
+                          top: 20,
+                          height: 8,
+                        }}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          onSelectOverlay(ov.id);
+                          onSelectAnimClip({ kind: 'overlay', overlayId: ov.id, clip });
+                          startDragClip(
+                            e,
+                            { kind: 'overlayClip', overlayId: ov.id, id: clip.id, startTime: clip.startTime, endTime: clip.endTime },
+                            'move'
+                          );
+                        }}
+                      />
+                    );
+                  })}
                 </div>
               );
             })}
@@ -1030,11 +1369,13 @@ export default function TimelinePanel({
 
       {tlCtxMenu && (
         <StudioContextMenu
-          position={tlCtxMenu}
-          header="Timeline"
+          open={Boolean(tlCtxMenu)}
+          x={tlCtxMenu.x}
+          y={tlCtxMenu.y}
+          title="Timeline"
           onClose={() => setTlCtxMenu(null)}
           items={[
-            { id: 'kf', icon: 'camera', label: 'Add Keyframe / Checkpoint', shortcut: '◆', onClick: () => onAddCameraAnim?.() },
+            { id: 'kf', icon: 'camera', label: 'Add Keyframe / Checkpoint', shortcut: '◆', onClick: () => (onAddCameraKeyframe ? onAddCameraKeyframe() : onAddCameraAnim?.()) },
             { id: 'dev-kf', icon: 'devices', label: 'Add Device Motion', onClick: () => selectedDeviceUid && onAddDeviceAnim?.(selectedDeviceUid) },
             { id: 'zoom', icon: 'loupe', label: 'Add Smart Zoom Here', onClick: () => onAddScreenZoom?.() },
             { id: 'text', icon: 'text', label: 'Add 2D Text Here', onClick: () => onAddTextOverlay?.() },

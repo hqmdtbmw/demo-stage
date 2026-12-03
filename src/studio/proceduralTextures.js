@@ -1,5 +1,5 @@
 /**
- * LvnRotate Procedural Studio Textures, Sample App Screens, Wallpapers & Color Extractor
+ * DemoPage Procedural Studio Textures, Sample App Screens, Wallpapers & Color Extractor
  * 100% local, zero external URLs — crisp 2D Canvas generation for screens & backgrounds.
  */
 
@@ -169,9 +169,13 @@ export function getWallpaperDataUrl(presetId, width = 280, height = 200) {
 export const SAMPLE_SCREENS = [
   { id: 'placeholder', name: 'Drop Zone Guide', category: 'Starter' },
   { id: 'fintech', name: 'LvnPay Mobile', category: 'Finance' },
+  { id: 'fintech-2975', name: 'LvnPay Mobile · $2,975', category: 'Finance' },
   { id: 'ai-studio', name: 'Pulse AI App', category: 'AI / SaaS' },
   { id: 'saas-dash', name: 'MetricOS Analytics', category: 'Dashboard' },
   { id: 'commerce', name: 'Aura Storefront', category: 'E-Commerce' },
+  { id: 'screen-off', name: 'Screen Off', category: 'System' },
+  { id: 'slate-gradient', name: 'Slate Gradient', category: 'System' },
+  { id: 'lock-green', name: 'Lock Screen · Green', category: 'System' },
   { id: 'launch-card', name: 'Minimal Brand Card', category: 'Brand' },
 ];
 
@@ -193,7 +197,7 @@ export function buildScreenCanvas(
   screenId,
   screenWidth = 1179,
   screenHeight = 2556,
-  customBrand = 'LvnRotate',
+  customBrand = 'DemoPage',
   rotateForLandscapeMesh = false
 ) {
   const isWide = rotateForLandscapeMesh ? screenWidth < screenHeight : screenWidth > screenHeight;
@@ -294,7 +298,13 @@ export function buildScreenCanvas(
       cw / 2,
       textY + fs * 4.95
     );
-  } else if (screenId === 'fintech') {
+  } else if (screenId === 'fintech' || screenId === 'fintech-2975') {
+    // 'fintech-2975' is the same LvnPay wallet layout with the balance
+    // the crypto-spot reference actually shows ($2,975 at S2 t=1.0,
+    // mid count-up $2,325 -> $3,000 — measured from ref frame 0030).
+    // The shared 'fintech' keeps its $84,290.50; it is used by many
+    // templates and must not change.
+    const balance = screenId === 'fintech-2975' ? '$2,975' : '$84,290.50';
     const bg = ctx.createLinearGradient(0, 0, cw, ch);
     bg.addColorStop(0, '#071318');
     bg.addColorStop(0.5, '#0b1e24');
@@ -315,7 +325,7 @@ export function buildScreenCanvas(
 
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 ${Math.round(cw * 0.105)}px Inter, sans-serif`;
-    ctx.fillText('$84,290.50', pad, ch * 0.185);
+    ctx.fillText(balance, pad, ch * 0.185);
 
     roundRect(ctx, pad, ch * 0.215, cw * 0.34, ch * 0.042, 99);
     ctx.fillStyle = 'rgba(18, 158, 105, 0.22)';
@@ -375,7 +385,7 @@ export function buildScreenCanvas(
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 ${Math.round(cw * 0.08)}px Archivo, Inter, sans-serif`;
-    ctx.fillText(customBrand && customBrand !== 'LvnRotate' ? customBrand : 'Pulse AI 4.0', cw / 2, ch * 0.56);
+    ctx.fillText(customBrand && customBrand !== 'DemoPage' ? customBrand : 'Pulse AI 4.0', cw / 2, ch * 0.56);
     ctx.fillStyle = '#c4b5fd';
     ctx.font = `500 ${Math.round(cw * 0.038)}px Inter, sans-serif`;
     ctx.fillText('Realtime spatial synthesis', cw / 2, ch * 0.62);
@@ -403,7 +413,7 @@ export function buildScreenCanvas(
       ctx.fillRect(0, 0, sideW, ch);
       ctx.fillStyle = '#ffffff';
       ctx.font = `700 ${Math.round(cw * 0.022)}px Inter, sans-serif`;
-      ctx.fillText(customBrand && customBrand !== 'LvnRotate' ? customBrand : 'MetricOS', 28, 48);
+      ctx.fillText(customBrand && customBrand !== 'DemoPage' ? customBrand : 'MetricOS', 28, 48);
       for (let i = 0; i < 5; i++) {
         roundRect(ctx, 20, 88 + i * 44, sideW - 40, 32, 8);
         ctx.fillStyle = i === 0 ? 'rgba(18,158,105,0.22)' : 'rgba(255,255,255,0.04)';
@@ -479,7 +489,7 @@ export function buildScreenCanvas(
 
     ctx.fillStyle = '#18181b';
     ctx.font = `700 ${Math.round(cw * 0.075)}px Playfair Display, Georgia, serif`;
-    ctx.fillText(customBrand && customBrand !== 'LvnRotate' ? customBrand : 'Nordic Edition 04', pad, ch * 0.7);
+    ctx.fillText(customBrand && customBrand !== 'DemoPage' ? customBrand : 'Nordic Edition 04', pad, ch * 0.7);
     ctx.fillStyle = '#52525b';
     ctx.font = `500 ${Math.round(cw * 0.04)}px Inter, sans-serif`;
     ctx.fillText('Crafted brushed titanium · $290', pad, ch * 0.76);
@@ -491,6 +501,104 @@ export function buildScreenCanvas(
     ctx.textAlign = 'center';
     ctx.font = `600 ${Math.round(cw * 0.042)}px Inter, sans-serif`;
     ctx.fillText('Add to Bag', cw / 2, ch * 0.878);
+  } else if (screenId === 'screen-off') {
+    // Plan 2 (HyperFrames clone, Scene 2): a phone with its screen off —
+    // near-black green with only a faint diagonal sheen, so the "lights up"
+    // cut to the lock screen reads as a real power-on.
+    const bg = ctx.createLinearGradient(0, 0, cw, ch);
+    bg.addColorStop(0, '#02201a');
+    bg.addColorStop(0.6, '#010a07');
+    bg.addColorStop(1, '#000000');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.save();
+    ctx.translate(cw * 0.5, ch * 0.5);
+    ctx.rotate(-0.6);
+    const sheen = ctx.createLinearGradient(-cw * 0.4, 0, cw * 0.4, 0);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0.05)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(-cw * 0.4, -ch, cw * 0.8, ch * 2);
+    ctx.restore();
+  } else if (screenId === 'slate-gradient') {
+    // Plan 2 (video #1 crypto spot, Scene 1): the phone screen is a bare
+    // vertical slate gradient — light grey at the top fading through
+    // mid-grey and dark teal to near-black at the bottom (measured from
+    // the reference frame: #ACACAC -> #6E7073 -> #576067 -> #112D3C ->
+    // #021324). No UI, no clock: the reference shows a plain gradient.
+    const bg = ctx.createLinearGradient(0, 0, 0, ch);
+    bg.addColorStop(0, '#ACACAC');
+    bg.addColorStop(0.3, '#6E7073');
+    bg.addColorStop(0.55, '#576067');
+    bg.addColorStop(0.75, '#112D3C');
+    bg.addColorStop(1, '#021324');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, cw, ch);
+  } else if (screenId === 'lock-green') {
+    // Plan 2 (HyperFrames clone, Scene 2): green gradient lock screen —
+    // date line, big time, one notification pill. Placeholder art, like the
+    // other presets; the user swaps in their own screenshot.
+    const bg = ctx.createLinearGradient(0, 0, 0, ch);
+    bg.addColorStop(0, '#58a27a');
+    bg.addColorStop(0.55, '#1d7a5c');
+    bg.addColorStop(1, '#0c4f40');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, cw, ch);
+    const glow = ctx.createRadialGradient(cw * 0.8, ch * 0.1, 10, cw * 0.8, ch * 0.1, cw * 0.75);
+    glow.addColorStop(0, 'rgba(255,255,255,0.16)');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, cw, ch);
+
+    // Dynamic Island
+    roundRect(ctx, cw * 0.34, ch * 0.028, cw * 0.32, ch * 0.016, 99);
+    ctx.fillStyle = '#000000';
+    ctx.fill();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.font = `600 ${Math.round(cw * 0.045)}px Inter, sans-serif`;
+    ctx.fillText('Tuesday, 1 December', cw / 2, ch * 0.13);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${Math.round(cw * 0.21)}px Inter, sans-serif`;
+    ctx.fillText('9:41', cw / 2, ch * 0.225);
+
+    // Notification pill
+    const nY = ch * 0.27;
+    const nH = ch * 0.075;
+    roundRect(ctx, cw * 0.06, nY, cw * 0.88, nH, 28);
+    ctx.fillStyle = 'rgba(255,255,255,0.94)';
+    ctx.fill();
+    const dotR = cw * 0.045;
+    const dotX = cw * 0.06 + cw * 0.055 + dotR;
+    const dotY = nY + nH * 0.32;
+    const dg = ctx.createLinearGradient(dotX - dotR, dotY - dotR, dotX + dotR, dotY + dotR);
+    dg.addColorStop(0, '#feda75');
+    dg.addColorStop(0.5, '#d62976');
+    dg.addColorStop(1, '#4f5bd5');
+    ctx.beginPath();
+    ctx.arc(dotX, dotY, dotR, 0, Math.PI * 2);
+    ctx.fillStyle = dg;
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#18181b';
+    ctx.font = `700 ${Math.round(cw * 0.038)}px Inter, sans-serif`;
+    ctx.fillText('DemoPage', dotX + dotR + cw * 0.03, nY + nH * 0.34);
+    ctx.fillStyle = '#71717a';
+    ctx.font = `500 ${Math.round(cw * 0.032)}px Inter, sans-serif`;
+    ctx.fillText('now', cw * 0.94 - cw * 0.09, nY + nH * 0.34);
+    ctx.fillStyle = '#3f3f46';
+    ctx.font = `500 ${Math.round(cw * 0.034)}px Inter, sans-serif`;
+    ctx.fillText('alex.makes commented: How did', dotX + dotR + cw * 0.03, nY + nH * 0.66);
+    ctx.fillText('you get that hook?', dotX + dotR + cw * 0.03, nY + nH * 0.88);
+
+    // Bottom hints (flashlight / camera dots)
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(cw * 0.12, ch * 0.94, cw * 0.028, 0, Math.PI * 2);
+    ctx.arc(cw * 0.88, ch * 0.94, cw * 0.028, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     // Minimal Brand Card
     const g = ctx.createLinearGradient(0, 0, cw, ch);

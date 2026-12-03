@@ -1,5 +1,5 @@
 /**
- * LvnRotate v6.0 — Ultra-Optimized, Model-Agnostic Gemini AI Motion Director
+ * DemoPage v6.0 — Ultra-Optimized, Model-Agnostic Gemini AI Motion Director
  *
  * Engineered to stretch a single Free-Tier Gemini API key to 500–1,000+ videos/day:
  *   1. Compact Micro-DSL JSON Protocol (~550–800 total tokens per video!)

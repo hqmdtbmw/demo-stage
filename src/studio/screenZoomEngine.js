@@ -1,5 +1,5 @@
 /**
- * LvnRotate v3.0 Screen-Space Smart Zoom Engine
+ * DemoPage v3.0 Screen-Space Smart Zoom Engine
  * Smoothly zooms & pans INSIDE the device screen texture itself (1.0x -> 3.0x)
  * using damped spring easing, independent of 3D camera movement.
  */

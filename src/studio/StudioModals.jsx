@@ -191,7 +191,7 @@ export function CommandPaletteModal({ commands, onClose }) {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search LvnRotate commands…"
+            placeholder="Search DemoPage commands…"
             style={{
               flex: 1,
               background: 'transparent',

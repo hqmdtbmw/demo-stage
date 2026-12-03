@@ -80,7 +80,7 @@ function writeStore(payload) {
   fs.writeFileSync(USER_STORE_PATH, JSON.stringify(payload, null, 2), 'utf8');
 }
 
-function attachLvnRotateMiddlewares(server) {
+function attachDemoPageMiddlewares(server) {
       // Binary local media vault endpoint (/api/media/:id)
       server.middlewares.use('/api/media', (req, res, next) => {
         fs.mkdirSync(MEDIA_DIR, { recursive: true });
@@ -382,10 +382,10 @@ function lvnRotateApiPlugin() {
   return {
     name: 'lvnrotate-local-api',
     configureServer(server) {
-      attachLvnRotateMiddlewares(server);
+      attachDemoPageMiddlewares(server);
     },
     configurePreviewServer(server) {
-      attachLvnRotateMiddlewares(server);
+      attachDemoPageMiddlewares(server);
     },
   };
 }

@@ -1,5 +1,5 @@
 /**
- * LvnRotate v4.0 Per-Glyph & Per-Word Kinetic Typography Engine
+ * DemoPage v4.0 Per-Glyph & Per-Word Kinetic Typography Engine
  * Replaces flat block text with 26 award-winning kinetic typography styles,
  * separate In / Loop / Out composable motion stacks, granular char/word/line stagger,
  * LRU glyph-width caching, and low-end GPU blur-skipping support.
@@ -149,6 +149,23 @@ export const KINETIC_TEXT_PRESETS = [
 
 export const KINETIC_PRESET_MAP = Object.fromEntries(KINETIC_TEXT_PRESETS.map((p) => [p.id, p]));
 
+// Unknown kinetic presets must NEVER silently become a different animation
+// (they used to fall back to Mask Slice Up). Resolve them to 'none' — plain
+// fade, no kinetic effect — and warn once per unknown name so a typo or a
+// stale preset id is visible instead of silently animating the wrong way.
+// Warn-once (module-level set) because this runs per glyph per frame.
+const warnedUnknownKineticPresets = new Set();
+export function resolveKnownKineticPreset(preset) {
+  if (KINETIC_PRESET_MAP[preset]) return preset;
+  if (!warnedUnknownKineticPresets.has(preset)) {
+    warnedUnknownKineticPresets.add(preset);
+    console.warn(
+      `[kineticText] Unknown kinetic preset "${preset}" — rendering with no kinetic effect (plain fade).`
+    );
+  }
+  return 'none';
+}
+
 const SCRAMBLE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#$%&*+<>';
 
 function seededUnit(idx) {
@@ -219,6 +236,10 @@ export function evaluateKineticUnitState({
   const unitStart = rank * maxSpread;
   const unitDur = Math.max(0.14, inDuration);
   const rawIn = Math.max(0, Math.min(1, (localT - unitStart) / unitDur));
+
+  // Unknown preset -> plain fade (see resolveKnownKineticPreset): the generic
+  // else branch below is that fade, never another named animation.
+  preset = resolveKnownKineticPreset(preset);
 
   let dx = 0;
   let dy = 0;
@@ -572,8 +593,10 @@ export function renderKineticTextOverlay({
   slideBgHex = '#FFFFFF',
   perfSkipBlur = false,
 }) {
-  const preset = ov.kineticPreset || 'mask-slice-up';
-  const presetMeta = KINETIC_PRESET_MAP[preset] || KINETIC_PRESET_MAP['mask-slice-up'];
+  // Unknown preset -> NO kinetic effect (plain fade), with a console warning
+  // — never silently substitute a different animation (used to be Mask Slice Up).
+  const preset = resolveKnownKineticPreset(ov.kineticPreset || 'mask-slice-up');
+  const presetMeta = KINETIC_PRESET_MAP[preset] || KINETIC_PRESET_MAP['none'];
   const start = ov.startTime ?? 0;
   const dur = Math.max(0.25, ov.duration ?? 4);
   const rawLocalT = isTimeline ? Math.max(0, time - start) : dur * 0.55;

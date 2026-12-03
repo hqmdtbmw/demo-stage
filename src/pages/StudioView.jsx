@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import db from '../data/db.json';
-import { ANIMATION_PRESETS } from '../data/templatesCatalog';
+import { ALL_TEMPLATES, ANIMATION_PRESETS } from '../data/templatesCatalog';
 import { pickRandomMotionRecipe } from '../data/motionRecipesCatalog';
 import { DOP_PRESET_MAP } from '../studio/dopCameraPresets';
 import { createPerfGovernor } from '../studio/perfGovernor';
@@ -39,6 +39,7 @@ import {
 import { saveCustomMotionAsset } from '../studio/svgLibraryEngine';
 import { evaluateDevicePose, LvnRotate3DEngine } from '../studio/threeEngine';
 import { evaluateAnimationTrack } from '../studio/easing';
+import { canDecomposeEntrance, decomposeEntrance } from '../studio/entranceDecompose';
 import {
   copySnapshotToClipboard,
   pickSupportedVideoMime,
@@ -170,7 +171,10 @@ function applyPoseMutationToTrack(basePose, clips, curT, updater, splitIfMidClip
     if (curT > c.startTime && curT < c.endTime) {
       const livePose = evaluateAnimationTrack(basePose, nextClips, curT);
       const updatedPose = updater(livePose);
-      if (splitIfMidClip && c.endTime - c.startTime >= 0.36) {
+      // Round the length first: binary floats make a true 0.36s clip read
+      // as 0.3599999999999999 and skip the split (same trap as §4.5's 0.2).
+      const clipLen = Math.round((c.endTime - c.startTime) * 100) / 100;
+      if (splitIfMidClip && clipLen >= 0.36) {
         const tSplit = Number(curT.toFixed(2));
         nextClips.splice(
           i,
@@ -196,6 +200,64 @@ function applyPoseMutationToTrack(basePose, clips, curT, updater, splitIfMidClip
   }
 
   return { nextBase: updater(basePose), nextClips };
+}
+
+// Trim / split existing clips around a new clip's window instead of deleting
+// them (audit §4.5, §4.6): inserting a fly-in/out or a new animation must
+// never silently delete the user's hand-keyed work. Clips fully inside the
+// window are removed (named, so the toast can say so); clips spanning the
+// window are split at the cut with their evaluated poses kept; clips
+// sticking into the window are trimmed to the edge (if <0.2s remains they
+// are removed, named). Returns { clips, trimmed, removed }.
+function trimClipsForWindow(clips, basePose, fs, fe) {
+  const minLen = 0.2;
+  const out = [];
+  const trimmed = [];
+  const removed = [];
+  for (const c of clips || []) {
+    const overlaps = c.startTime < fe && c.endTime > fs;
+    if (!overlaps) {
+      out.push(c);
+      continue;
+    }
+    const label = c.label || 'clip';
+    if (c.startTime >= fs && c.endTime <= fe) {
+      removed.push(label);
+      continue;
+    }
+    if (c.startTime < fs && c.endTime > fe) {
+      const poseAtFs = evaluateAnimationTrack(basePose, [c], fs);
+      const poseAtFe = evaluateAnimationTrack(basePose, [c], fe);
+      out.push({ ...cloneDeep(c), endTime: Number(fs.toFixed(2)), to: cloneDeep(poseAtFs) });
+      out.push({
+        ...cloneDeep(c),
+        id: makeId('split'),
+        label: `${label} (2)`,
+        startTime: Number(fe.toFixed(2)),
+        from: cloneDeep(poseAtFe),
+      });
+      trimmed.push(label);
+      continue;
+    }
+    if (c.startTime < fs) {
+      // Round the remainder to 2dp first: binary floats make 1.4 - 1.2
+      // equal 0.19999999999999996, which would wrongly fail a >= 0.2 check.
+      if (Number((fs - c.startTime).toFixed(2)) >= minLen) {
+        out.push({ ...c, endTime: Number(fs.toFixed(2)), to: cloneDeep(evaluateAnimationTrack(basePose, [c], fs)) });
+        trimmed.push(label);
+      } else {
+        removed.push(label);
+      }
+      continue;
+    }
+    if (Number((c.endTime - fe).toFixed(2)) >= minLen) {
+      out.push({ ...c, startTime: Number(fe.toFixed(2)), from: cloneDeep(evaluateAnimationTrack(basePose, [c], fe)) });
+      trimmed.push(label);
+    } else {
+      removed.push(label);
+    }
+  }
+  return { clips: out.sort((a, b) => a.startTime - b.startTime), trimmed, removed };
 }
 
 export default function StudioView({
@@ -271,6 +333,9 @@ export default function StudioView({
   const engineRef = useRef(null);
   const mediaCacheRef = useRef(new Map());
   const overlayBoundsRef = useRef(new Map());
+  // §2.4 — the hover hit test (raycast included) ran on EVERY pointermove;
+  // the cursor only needs to update when the pointer has actually moved.
+  const lastHoverHitRef = useRef({ x: -9999, y: -9999 });
   const cameraClipboardRef = useRef(null);
   const imageOverlayInputRef = useRef(null);
   const audioInputRef = useRef(null);
@@ -330,7 +395,17 @@ export default function StudioView({
   const onUpdateProjectRef = useRef(onUpdateProject);
   onUpdateProjectRef.current = onUpdateProject;
   const timeRef = useRef(currentTime);
-  timeRef.current = currentTime;
+  // Single playhead writer: the ref (the render loop's clock) and the
+  // state (the displayed time) must ALWAYS move together. The old code
+  // assigned timeRef.current = currentTime on every render, which raced
+  // with the loop: each render rewound the loop's advanced clock to the
+  // stale state value, so playback ran at ~0.5x even after the dt fix
+  // (and ~0.02s per 4 real seconds before it). The loop and every
+  // seek/jump now go through setPlayheadTime; nothing else writes the ref.
+  const setPlayheadTime = useCallback((t) => {
+    timeRef.current = t;
+    setCurrentTime(t); // NOTE: do NOT sed this to setPlayheadTime — it IS the setter
+  }, []);
   const playingRef = useRef(isPlaying);
   playingRef.current = isPlaying;
   const selDevRef = useRef(selectedDeviceUid);
@@ -429,13 +504,25 @@ export default function StudioView({
       const found = (activeSlide.cameraAnimations || []).find((c) => c.id === selectedAnimClip.clip.id);
       return found ? { kind: 'camera', clip: found } : null;
     }
+    // Plan 2 editability rule: overlay keyframe clips are first-class —
+    // the clip editor, timeline and split resolve them the same way as
+    // camera/device clips, so a decomposed entrance is editable in the UI.
+    if (selectedAnimClip.kind === 'overlay') {
+      const ov = (activeSlide.overlays || []).find((o) => o.id === selectedAnimClip.overlayId);
+      const found = ov?.animations?.find((c) => c.id === selectedAnimClip.clip.id);
+      return found ? { kind: 'overlay', overlayId: ov.id, clip: found } : null;
+    }
     const dev = activeSlide.devices.find((d) => d.uid === selectedAnimClip.deviceUid);
     const found = dev?.animations?.find((c) => c.id === selectedAnimClip.clip.id);
     return found ? { kind: 'device', deviceUid: dev.uid, clip: found } : null;
   }, [selectedAnimClip, activeSlide]);
 
   const liveSelectedOverlay = useMemo(
-    () => (activeSlide.overlays || []).find((o) => o.id === selectedOverlayId) || activeSlide.overlays?.[0] || null,
+    // §3.7 — no fallback to the first overlay: a stale id used to silently
+    // hand the inspector a different layer than the one the user believes
+    // is selected. A stale id is cleared by the validation effect below,
+    // so this is null until a real overlay is selected.
+    () => (activeSlide.overlays || []).find((o) => o.id === selectedOverlayId) || null,
     [activeSlide.overlays, selectedOverlayId]
   );
 
@@ -444,6 +531,15 @@ export default function StudioView({
       setSelectedDeviceUid(activeSlide.devices[0]?.uid || null);
     }
   }, [activeSlide.devices, selectedDeviceUid]);
+
+  // §3.7 — mirror the device validation: a deleted overlay's id must not
+  // linger as the selection (the old fallback masked it by handing the
+  // inspector the first overlay instead).
+  useEffect(() => {
+    if (selectedOverlayId && !(activeSlide.overlays || []).some((o) => o.id === selectedOverlayId)) {
+      setSelectedOverlayId(null);
+    }
+  }, [activeSlide.overlays, selectedOverlayId]);
 
   // Audio playback sync
   useEffect(() => {
@@ -557,7 +653,12 @@ export default function StudioView({
 
     const scheduleNext = () => {
       if (!disposed && !rafId) {
-        lastTs = performance.now();
+        // NOTE: do NOT reset lastTs here. lastTs is the timestamp of the
+        // last loop ENTRY (updated in loop); resetting it at schedule time
+        // would make dt measure only the rAF idle gap (~0ms headless) and
+        // silently drop the whole frame cost — playback froze at ~0.02s
+        // per 4 real seconds under software rendering for exactly this
+        // reason (see §3.6). dt is measured between loop entries instead.
         rafId = requestAnimationFrame(loop);
       }
     };
@@ -574,7 +675,18 @@ export default function StudioView({
       rafId = 0;
       if (disposed) return;
 
-      const dt = Math.max(0, Math.min(0.05, (now - lastTs) / 1000));
+      // Playhead delta: capped at 1.0s, NOT 0.05s. Two things conspired to
+      // freeze playback (~0.02s per 4 real seconds under headless
+      // SwiftShader, §3.6): (1) scheduleNext() used to reset lastTs to
+      // "now" at schedule time, so dt measured only the rAF idle gap
+      // (~0ms headless) and silently dropped the whole frame cost —
+      // lastTs is now updated only on loop entry, so dt is the true
+      // inter-frame wall time; (2) the old 0.05s cap meant the playhead
+      // could only advance 50ms per rendered frame even when a frame
+      // legitimately costs more. 1.0s still bounds the jump after a
+      // background-tab pause, but any machine that renders a frame within
+      // a second now plays at true wall-clock speed.
+      const dt = Math.max(0, Math.min(1.0, (now - lastTs) / 1000));
       lastTs = now;
 
       const proj = renderProjRef.current;
@@ -586,6 +698,10 @@ export default function StudioView({
       if (playingRef.current) {
         const prevT = t;
         t = t + dt;
+        // Keep the playhead at 2dp: repeated float addition (0.0167/frame)
+        // accumulates binary error (2.9600000381469727) that leaks into
+        // any display or clip time that doesn't round it first.
+        t = Math.round(t * 100) / 100;
         // Fire live procedural Auto-SFX Studio Foley when crossing event beats!
         if (autoSfxRef.current) {
           const evs = collectSlideAutoSfxEvents(proj, 0, playAllRef.current && slides.length > 1);
@@ -601,18 +717,15 @@ export default function StudioView({
           const nextSlide = slides[nextIdx];
           if (t >= dur) {
             t = 0;
-            timeRef.current = 0;
-            setCurrentTime(0);
+            setPlayheadTime(0);
             activeSlideIdRef.current = nextSlide.id;
             onUpdateProjectRef.current((p) => ({ ...p, activeSlideId: nextSlide.id }));
           } else {
-            timeRef.current = t;
-            setCurrentTime(t);
+            setPlayheadTime(t);
           }
         } else {
           if (t > dur) t = 0;
-          timeRef.current = t;
-          setCurrentTime(t);
+          setPlayheadTime(t);
         }
       }
 
@@ -650,7 +763,10 @@ export default function StudioView({
             const curIdx = Math.max(0, slides.findIndex((s) => s.id === activeSlideIdRef.current));
             const nextSlide = slides[(curIdx + 1) % slides.length];
             const tp = (t - (dur - transDur)) / Math.max(0.01, transDur);
-            renderTransitionedFrame({
+            // renderTransitionedFrame returns the last-known bounds mid-
+            // transition (never an empty Map) so layers stay hit-testable
+            // while the transition plays — do NOT wipe the ref here.
+            overlayBoundsRef.current = renderTransitionedFrame({
               targetCanvas: canvas,
               engine,
               fromSlide: proj,
@@ -664,7 +780,6 @@ export default function StudioView({
               mediaCache,
               isExport: false,
             });
-            overlayBoundsRef.current = new Map();
             transitioned = true;
           }
         }
@@ -749,9 +864,11 @@ export default function StudioView({
   }, []);
 
   // Unified Camera Live Mutation (records keyframe ONLY when Auto-Key is ON or updating an active keyframe!)
+  // forceRecord: pin the updater's pose as a keyframe at the playhead even
+  // with Auto-Key off (used by the timeline "+" / "Add Keyframe" actions).
   const updateCameraLive = useCallback(
-    (updater, { splitIfMidClip = true } = {}) => {
-      const autoRec = project.mode === 'timeline' && autoKeyEnabled && !isPlayingRef.current;
+    (updater, { splitIfMidClip = true, forceRecord = false } = {}) => {
+      const autoRec = forceRecord || (project.mode === 'timeline' && autoKeyEnabled && !playingRef.current);
       updateActiveSlide((s) => {
         const base = {
           posX: s.camera?.posX || 0,
@@ -775,13 +892,14 @@ export default function StudioView({
         return { ...s, camera: { ...s.camera, ...nextBase }, cameraAnimations: nextClips };
       });
     },
-    [project.mode, updateActiveSlide]
+    [project.mode, updateActiveSlide, autoKeyEnabled]
   );
 
   // Unified Device Live Pose Mutation (records keyframe ONLY when Auto-Key is ON or updating an active keyframe!)
+  // forceRecord: see updateCameraLive — pins a keyframe even with Auto-Key off.
   const updateDevicePoseLive = useCallback(
-    (uid, updater) => {
-      const autoRec = project.mode === 'timeline' && autoKeyEnabled && !isPlayingRef.current;
+    (uid, updater, { forceRecord = false } = {}) => {
+      const autoRec = forceRecord || (project.mode === 'timeline' && autoKeyEnabled && !playingRef.current);
       updateActiveSlide((s) => ({
         ...s,
         devices: s.devices.map((d) => {
@@ -810,7 +928,31 @@ export default function StudioView({
         }),
       }));
     },
-    [project.mode, updateActiveSlide]
+    [project.mode, updateActiveSlide, autoKeyEnabled]
+  );
+
+  // Unified Overlay Live Pose Mutation — same contract as updateDevicePoseLive:
+  // dragging an overlay records an "Overlay Move" keyframe ONLY when Auto-Key
+  // is ON in timeline mode (or forceRecord). With no clips and Auto-Key off
+  // this is exactly the old direct x/y write. Cursor overlays keep the direct
+  // path in the drag handler (their x/y + endX/endY pair does not fit the
+  // {x, y} keyframe model).
+  const updateOverlayPoseLive = useCallback(
+    (ovId, updater, { forceRecord = false } = {}) => {
+      const autoRec = forceRecord || (project.mode === 'timeline' && autoKeyEnabled && !playingRef.current);
+      updateActiveSlide((s) => ({
+        ...s,
+        overlays: s.overlays.map((o) => {
+          if (o.id !== ovId) return o;
+          const base = { x: o.x || 0, y: o.y || 0 };
+          const { nextBase, nextClips } = applyPoseMutationToTrack(
+            base, o.animations || [], timeRef.current, updater, true, autoRec, 'Overlay Move'
+          );
+          return { ...o, x: nextBase.x, y: nextBase.y, animations: nextClips };
+        }),
+      }));
+    },
+    [project.mode, updateActiveSlide, autoKeyEnabled]
   );
 
   const handleUpdateDevice = useCallback(
@@ -949,7 +1091,7 @@ export default function StudioView({
         const dur = Math.max(0.5, renderProjRef.current.duration || 4);
         const nextT = Number(Math.max(0, Math.min(dur, timeRef.current + delta)).toFixed(2));
         timeRef.current = nextT;
-        setCurrentTime(nextT);
+        setPlayheadTime(nextT);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
         if (selOvRef.current) {
           e.preventDefault();
@@ -1234,7 +1376,7 @@ export default function StudioView({
           setSelectedOverlayId(ov.id);
           setSelectedAnimClip(null);
           setActiveTab('text');
-          setCurrentTime(ov.startTime);
+          setPlayheadTime(ov.startTime);
           timeRef.current = ov.startTime;
           setIsPlaying(true);
           onNotify(`Created ${ov.name || ov.label || 'Drawn Motion'} — self-drawing!`);
@@ -1353,16 +1495,20 @@ export default function StudioView({
         const nextY = snapY ? 0 : Number(rawY.toFixed(1));
         snapGuidesRef.current = snapX || snapY ? { snapX, snapY } : null;
 
-        updateActiveSlide((s) => ({
-          ...s,
-          overlays: s.overlays.map((o) =>
-            o.id === ovId
-              ? o.type === 'cursor'
-                ? { ...o, x: nextX, y: nextY, endX: nextX, endY: nextY }
-                : { ...o, x: nextX, y: nextY }
-              : o
-          ),
-        }));
+        if (origOv?.type === 'cursor') {
+          // Cursor overlays carry an x/y -> endX/endY pair; keep the direct
+          // write (no keyframe model for them).
+          updateActiveSlide((s) => ({
+            ...s,
+            overlays: s.overlays.map((o) =>
+              o.id === ovId ? { ...o, x: nextX, y: nextY, endX: nextX, endY: nextY } : o
+            ),
+          }));
+        } else {
+          // Records an "Overlay Move" keyframe when Auto-Key is on; otherwise
+          // a plain x/y write, exactly as before.
+          updateOverlayPoseLive(ovId, () => ({ x: nextX, y: nextY }));
+        }
       };
       const onUp = () => {
         snapGuidesRef.current = null;
@@ -1416,11 +1562,16 @@ export default function StudioView({
     }
 
     // 5. Outside Object Container / Empty Canvas -> Smooth 3D Orbital Rotation!
+    // §2.2 — one drag must not spin the phone edge-on: the Select-mode orbit
+    // is a fallback gesture, so its rotY is bounded to ±60° from where the
+    // gesture started (the dedicated Orbit tool (E) and layouts keep full
+    // range). The Reset Camera button in the tools bar is the way back.
     const originX = e.clientX;
     const originY = e.clientY;
     let lastX = e.clientX;
     let lastY = e.clientY;
     let hasOrbited = false;
+    const orbitStartRotY = liveCamera.rotY || 0;
     setStageCursorMode('orbiting');
     const onMove = (ev) => {
       if (!hasOrbited) {
@@ -1435,11 +1586,15 @@ export default function StudioView({
       lastX = ev.clientX;
       lastY = ev.clientY;
       if (Math.abs(dx) + Math.abs(dy) < 0.5) return;
-      updateCameraLive((cam) => ({
-        ...cam,
-        rotY: Number(((cam.rotY || 0) + dx * 0.45).toFixed(1)),
-        rotX: Number(Math.max(-85, Math.min(85, (cam.rotX || 0) + dy * 0.45)).toFixed(1)),
-      }));
+      updateCameraLive((cam) => {
+        const nextRotY = (cam.rotY || 0) + dx * 0.45;
+        const clampedRotY = Math.max(orbitStartRotY - 60, Math.min(orbitStartRotY + 60, nextRotY));
+        return {
+          ...cam,
+          rotY: Number(clampedRotY.toFixed(1)),
+          rotX: Number(Math.max(-85, Math.min(85, (cam.rotX || 0) + dy * 0.45)).toFixed(1)),
+        };
+      });
     };
     const onUp = () => {
       setStageCursorMode('orbit');
@@ -1453,6 +1608,12 @@ export default function StudioView({
   // Hover cursor feedback: Move inside node, Orbit Grab outside container!
   const handleStagePointerMove = (e) => {
     if (canvasToolRef.current !== 'select' || !gesturesOnRef.current) return;
+    // §2.4 — the hover hit test (raycast included) does not need to run on
+    // every pixel: skip it until the pointer has moved 6px since the last
+    // test. The cursor cannot meaningfully change inside 6px.
+    const lastHover = lastHoverHitRef.current;
+    if (Math.hypot(e.clientX - lastHover.x, e.clientY - lastHover.y) < 6) return;
+    lastHoverHitRef.current = { x: e.clientX, y: e.clientY };
     const canvas = displayCanvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
@@ -1592,8 +1753,7 @@ export default function StudioView({
     setContextMenu((cm) => (cm.open ? { ...cm, open: false } : cm));
     setIsPlaying(false);
     setPlayAllSlides(false);
-    setCurrentTime(0);
-    timeRef.current = 0;
+    setPlayheadTime(0);
     dirtyRef.current = true;
     wakeRenderRef.current?.();
     onNotify('Reset slide cleanly');
@@ -1645,7 +1805,7 @@ export default function StudioView({
       setSelectedOverlayId(newOv.id);
       setActiveTab('text');
       if (project.autoSfx !== false) playSfxPreview('mdtbmw-keycap', 0.42);
-      setCurrentTime(startAt);
+      setPlayheadTime(startAt);
       timeRef.current = startAt;
       setIsPlaying(true);
       dirtyRef.current = true;
@@ -1689,7 +1849,7 @@ export default function StudioView({
       setSelectedAnimClip(null);
       setSelectedDeviceUid(generated.slides[0]?.devices?.[0]?.uid || null);
       setSelectedOverlayId(generated.slides[0]?.overlays?.[0]?.id || null);
-      setCurrentTime(0);
+      setPlayheadTime(0);
       timeRef.current = 0;
       setPlayAllSlides(generated.slides.length > 1);
       setIsPlaying(true);
@@ -1765,7 +1925,7 @@ export default function StudioView({
       slides: [...p.slides, newSlide],
       activeSlideId: newSlide.id,
     }));
-    setCurrentTime(0);
+    setPlayheadTime(0);
     setSelectedAnimClip(null);
     setSelectedOverlayId(newSlide.overlays?.[0]?.id || null);
     onNotify(`Added ${newSlide.title} (${activeDesignSystem.name})`);
@@ -1810,7 +1970,7 @@ export default function StudioView({
     setSelectedAnimClip(null);
     setSelectedDeviceUid(reelSlides[0].devices[0]?.uid || null);
     setSelectedOverlayId(reelSlides[0].overlays[0]?.id || null);
-    setCurrentTime(0);
+    setPlayheadTime(0);
     timeRef.current = 0;
     setPlayAllSlides(true);
     setIsPlaying(true);
@@ -1829,7 +1989,7 @@ export default function StudioView({
     } else {
       if (project.mode !== 'timeline') onUpdateProject((p) => ({ ...p, mode: 'timeline' }));
       setPlayAllSlides(true);
-      setCurrentTime(0);
+      setPlayheadTime(0);
       timeRef.current = 0;
       setIsPlaying(true);
     }
@@ -1854,31 +2014,81 @@ export default function StudioView({
   };
 
   const handleApplyDeviceLayout = (mode) => {
+    // §1.3 — the layout must fit the stage: the visible half-width at the
+    // devices' depth is tan(fov/2) x posZ x aspect. A layout wider than
+    // that is compressed to fit (proportions kept) instead of running
+    // off-frame. A single device on the circle is centred, not flung to
+    // x=-1.91. And the poses go through applyPoseMutationToTrack (one
+    // undo entry for the whole layout), so in timeline mode with Auto-Key
+    // ON the layout is recorded as keyframe clips instead of being
+    // invisible wherever animation clips cover the playhead.
+    const camPosZ = liveCamera.posZ || 9.6;
+    const halfW = Math.tan(((liveCamera.fov || 35) * Math.PI) / 360) * camPosZ * aspectRatioNum * 0.92;
+    const autoRec = project.mode === 'timeline' && autoKeyEnabled && !playingRef.current;
+    // Only the fields a layout actually defines are overridden — centerH
+    // keeps each device's z-depth and tilt, the circle defines all four.
+    const poseTo = (target) => (p) => ({
+      ...p,
+      x: target.x ?? p.x,
+      y: target.y ?? p.y,
+      z: target.z ?? p.z,
+      ry: target.ry ?? p.ry,
+    });
     updateActiveSlide((s) => {
       const n = s.devices.length;
       const specs = s.devices.map((d) => db.devices.find((sp) => sp.id === d.deviceId) || db.devices[0]);
+      let targets;
       if (mode === 'centerH') {
         const gap = 0.85;
         const widths = specs.map((sp) => sp.bodyW || 2.4);
         const totalW = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, n - 1);
-        let cursor = -totalW / 2;
-        return {
-          ...s,
-          devices: s.devices.map((d, i) => {
-            const cx = Number((cursor + widths[i] / 2).toFixed(2));
-            cursor += widths[i] + gap;
-            return { ...d, position: { ...d.position, x: cx, y: 0 } };
-          }),
-        };
+        const fit = Math.min(1, (halfW * 2) / Math.max(0.01, totalW));
+        let cursor = (-totalW / 2) * fit;
+        targets = s.devices.map((d, i) => {
+          const cx = Number((cursor + (widths[i] / 2) * fit).toFixed(2));
+          cursor += (widths[i] + gap) * fit;
+          return { x: cx, y: 0 };
+        });
+      } else if (n === 1) {
+        targets = [{ x: 0, y: 0, z: 0, ry: 0 }];
+      } else {
+        const maxHalf = Math.max(0.5, ...specs.map((sp) => (sp.bodyW || 2.4) / 2));
+        const arcX = Math.sin(0.45) * 4.4;
+        const fit = Math.min(1, halfW / Math.max(0.01, arcX + maxHalf));
+        const radius = 4.4 * fit;
+        targets = s.devices.map((d, i) => {
+          const angle = (i / Math.max(1, n - 1) - 0.5) * 0.9;
+          return {
+            x: Number((Math.sin(angle) * radius).toFixed(2)),
+            y: 0,
+            z: Number(((Math.cos(angle) - 1) * 2.0 * fit).toFixed(2)),
+            ry: -Math.round((angle * 180) / Math.PI),
+          };
+        });
       }
       return {
         ...s,
         devices: s.devices.map((d, i) => {
-          const angle = (i / Math.max(1, n - 1) - 0.5) * 0.9;
+          const base = {
+            x: d.position?.x || 0,
+            y: d.position?.y || 0,
+            z: d.position?.z || 0,
+            rx: d.rotation?.x || 0,
+            ry: d.rotation?.y || 0,
+            rz: d.rotation?.z || 0,
+            sx: d.scale?.x ?? 1,
+            sy: d.scale?.y ?? 1,
+            sz: d.scale?.z ?? 1,
+            lidAngle: d.lidAngle ?? 108,
+          };
+          const { nextBase, nextClips } = applyPoseMutationToTrack(base, d.animations || [], timeRef.current, poseTo(targets[i]), true, autoRec, '3D Move');
           return {
             ...d,
-            position: { x: Math.sin(angle) * 4.4, y: 0, z: (Math.cos(angle) - 1) * 2.0 },
-            rotation: { ...d.rotation, y: -Math.round((angle * 180) / Math.PI) },
+            position: { x: nextBase.x, y: nextBase.y, z: nextBase.z },
+            rotation: { x: nextBase.rx, y: nextBase.ry, z: nextBase.rz },
+            scale: { x: nextBase.sx, y: nextBase.sy, z: nextBase.sz },
+            lidAngle: nextBase.lidAngle,
+            animations: nextClips,
           };
         }),
       };
@@ -1886,18 +2096,43 @@ export default function StudioView({
   };
 
   // Animation & Timeline Helpers
+  // §5.1/§5.4/§5.5 — the right panel finally knows the selection, so a
+  // Motion preset targets the selected device (its clip is built by the
+  // store's buildDeviceMotionClip) as well as the camera. Unknown ids are
+  // refused with a truthful toast instead of `Applied "undefined"`. A
+  // still preset (no camera clips) sets the static pose and stays put —
+  // it does not flip to Timeline and pretend to play.
   const handleApplyAnimationPreset = (presetId) => {
     const preset = ANIMATION_PRESETS.find((a) => a.id === presetId);
+    if (!preset) {
+      onNotify(`Unknown animation preset "${presetId}" — nothing applied.`);
+      return;
+    }
+    const targetUid = selectedDeviceUid || null;
+    const targetName = targetUid
+      ? db.devices.find((d) => d.id === selectedDevice?.deviceId)?.name || 'selected device'
+      : null;
+    const isStill = (preset.cameraAnimations || []).length === 0 && !preset.deviceLidAnimation;
     onUpdateProject((p) => ({
       ...p,
-      mode: 'timeline',
-      slides: p.slides.map((s) => (s.id === p.activeSlideId ? applyAnimationPresetToSlide(s, presetId) : s)),
+      mode: isStill ? p.mode : 'timeline',
+      slides: p.slides.map((s) =>
+        s.id === p.activeSlideId ? applyAnimationPresetToSlide(s, presetId, { targetDeviceUid: targetUid }) : s
+      ),
     }));
     setSelectedAnimClip(null);
-    setCurrentTime(0);
+    if (isStill) {
+      onNotify(`Set "${preset.name}" — static pose, no motion clips.`);
+      return;
+    }
+    setPlayheadTime(0);
     timeRef.current = 0;
     setIsPlaying(true);
-    onNotify(`Applied "${preset?.name}" — playing in Timeline Mode!`);
+    onNotify(
+      targetName
+        ? `Applied "${preset.name}" to ${targetName} + camera — playing in Timeline Mode!`
+        : `Applied "${preset.name}" to the camera — select a device to animate it too. Playing in Timeline Mode!`
+    );
   };
 
   const handleAddCameraAnim = (sequential = false) => {
@@ -1917,11 +2152,39 @@ export default function StudioView({
       from: basePose,
       to: { ...basePose, rotY: Number(((basePose.rotY || 0) + 28).toFixed(1)), posZ: Number(Math.max(5.5, (basePose.posZ || 9.6) - 1.2).toFixed(2)) },
     };
-    updateActiveSlide((s) => ({ ...s, duration: nextDur, cameraAnimations: [...(s.cameraAnimations || []), newClip] }));
+    // Non-sequential Add must not pile a clip on top of existing ones (§4.6):
+    // trim/split the overlapped clips around the new clip instead of leaving
+    // an overlap that never plays. Sequential adds start at lastEnd by
+    // construction, so they never overlap.
+    let kept = existing;
+    let note = '';
+    if (!sequential && existing.length > 0) {
+      const camBase = {
+        posX: activeSlide.camera?.posX || 0,
+        posY: activeSlide.camera?.posY || 0,
+        posZ: activeSlide.camera?.posZ || 9.6,
+        rotX: activeSlide.camera?.rotX || 0,
+        rotY: activeSlide.camera?.rotY || 0,
+        rotZ: activeSlide.camera?.rotZ || 0,
+        fov: activeSlide.camera?.fov ?? 34,
+        handheld: activeSlide.camera?.handheld ?? 0,
+      };
+      const res = trimClipsForWindow(existing, camBase, start, end);
+      kept = res.clips;
+      note = [
+        ...res.trimmed.map((l) => `trimmed "${l}"`),
+        ...res.removed.map((l) => `removed "${l}" (fully covered)`),
+      ].join(', ');
+    }
+    updateActiveSlide((s) => ({ ...s, duration: nextDur, cameraAnimations: [...kept, newClip] }));
     setSelectedAnimClip({ kind: 'camera', clip: newClip });
-    setCurrentTime(end);
+    setPlayheadTime(end);
     timeRef.current = end;
-    onNotify(`Added sequential animation (${start}s → ${end}s)`);
+    onNotify(
+      sequential
+        ? `Added sequential animation (${start}s → ${end}s)${note ? ` (${note})` : ''}`
+        : `Added Camera Move (${start}s → ${end}s)${note ? ` (${note})` : ''}`
+    );
   };
 
   const handleAddDeviceAnim = (deviceUid, sequential = false) => {
@@ -1943,22 +2206,132 @@ export default function StudioView({
       from: { ...poseNow },
       to: { ...poseNow, ry: Number(((poseNow.ry || 0) + 32).toFixed(1)) },
     };
+    // Non-sequential Add must not pile a clip on top of existing ones (§4.6)
+    // — trim/split the overlapped clips around the new one (see camera Add).
+    let kept = existing;
+    let note = '';
+    if (!sequential && existing.length > 0) {
+      const devBase = {
+        x: dev.position?.x || 0,
+        y: dev.position?.y || 0,
+        z: dev.position?.z || 0,
+        rx: dev.rotation?.x || 0,
+        ry: dev.rotation?.y || 0,
+        rz: dev.rotation?.z || 0,
+        sx: dev.scale?.x ?? 1,
+        sy: dev.scale?.y ?? 1,
+        sz: dev.scale?.z ?? 1,
+        lidAngle: dev.lidAngle ?? 108,
+      };
+      const res = trimClipsForWindow(existing, devBase, start, end);
+      kept = res.clips;
+      note = [
+        ...res.trimmed.map((l) => `trimmed "${l}"`),
+        ...res.removed.map((l) => `removed "${l}" (fully covered)`),
+      ].join(', ');
+    }
     updateActiveSlide((s) => ({
       ...s,
       duration: nextDur,
-      devices: s.devices.map((d) => (d.uid === deviceUid ? { ...d, animations: [...existing, newClip] } : d)),
+      devices: s.devices.map((d) => (d.uid === deviceUid ? { ...d, animations: [...kept, newClip] } : d)),
     }));
     setSelectedAnimClip({ kind: 'device', deviceUid, clip: newClip });
-    setCurrentTime(end);
+    setPlayheadTime(end);
     timeRef.current = end;
-    onNotify(`Added next 3D animation (${start}s → ${end}s)`);
+    onNotify(
+      sequential
+        ? `Added next 3D animation (${start}s → ${end}s)${note ? ` (${note})` : ''}`
+        : `Added Spin / Tilt (${start}s → ${end}s)${note ? ` (${note})` : ''}`
+    );
   };
+
+  // "+" on a device track / "Add Keyframe": pin the device's CURRENT pose as
+  // a keyframe at the playhead — no new spin/tilt clip, playhead stays put.
+  // (Previously this button called handleAddDeviceAnim and added a 1.4s
+  // "Spin / Tilt" clip instead — audit §4.3.)
+  const handleAddDeviceKeyframe = (deviceUid) => {
+    const dev = activeSlide.devices.find((d) => d.uid === deviceUid);
+    if (!dev) return;
+    const poseNow = evaluateDevicePose(dev, timeRef.current);
+    updateDevicePoseLive(deviceUid, () => cloneDeep(poseNow), { forceRecord: true });
+    onNotify(`Keyframe added at ${Number(timeRef.current.toFixed(2))}s`);
+  };
+
+  // Timeline context menu "Add Keyframe / Checkpoint": same pinning, for the camera.
+  const handleAddCameraKeyframe = () => {
+    const poseNow = { ...liveCamera };
+    updateCameraLive(() => cloneDeep(poseNow), { forceRecord: true });
+    onNotify(`Camera keyframe added at ${Number(timeRef.current.toFixed(2))}s`);
+  };
+
+  // Plan 2 editability rule: picking an entrance preset decomposes it into
+  // explicit keyframe clips (see entranceDecompose.js) instead of storing a
+  // baked preset. Both patch sites (left panel + transform overlay) go
+  // through here so no entrance can sneak in baked. Two triggers:
+  // (a) the patch itself picks an entrance; (b) the patch turns kinetic
+  // off — a stored entrance was dormant while kinetic owned the motion,
+  // and turning kinetic off would make it live, so it decomposes on the
+  // spot instead of sitting baked. A new entrance replaces any previous
+  // decomposed entrance clips ('Enter · …'); template clips keep their
+  // own labels and stay put (the user deletes them explicitly).
+  const handleUpdateOverlay = useCallback(
+    (id, patch) => {
+      const ov = (activeSlide.overlays || []).find((o) => o.id === id);
+      const canvas = displayCanvasRef.current;
+      const stage = canvas
+        ? { w: canvas.width || 1280, h: canvas.height || 720 }
+        : { w: 1280, h: 720 };
+      const entranceToDecompose =
+        patch && typeof patch.animation === 'string' && canDecomposeEntrance(patch.animation)
+          ? patch.animation
+          : patch && patch.kineticPreset === 'none' && ov && canDecomposeEntrance(ov.animation)
+            ? ov.animation
+            : null;
+      if (ov && entranceToDecompose) {
+        const decomposed = decomposeEntrance({ ...ov, ...patch }, stage);
+        if (decomposed) {
+          updateActiveSlide((s) => ({
+            ...s,
+            overlays: (s.overlays || []).map((o) =>
+              o.id === id
+                ? {
+                    ...o,
+                    ...patch,
+                    animation: 'none',
+                    animations: [
+                      ...(o.animations || []).filter((c) => !(c.label || '').startsWith('Enter · ')),
+                      ...decomposed.clips,
+                    ],
+                  }
+                : o
+            ),
+          }));
+          onNotify(`Entrance "${entranceToDecompose}" is now editable keyframes — open the clip on the timeline to change it`);
+          return;
+        }
+      }
+      updateActiveSlide((s) => ({
+        ...s,
+        overlays: (s.overlays || []).map((o) => (o.id === id ? { ...o, ...patch } : o)),
+      }));
+    },
+    [activeSlide, updateActiveSlide, onNotify]
+  );
 
   const handleUpdateAnimClip = (sel, patch) => {
     if (sel.kind === 'camera') {
       updateActiveSlide((s) => ({
         ...s,
         cameraAnimations: (s.cameraAnimations || []).map((c) => (c.id === sel.clip.id ? { ...c, ...patch } : c)),
+      }));
+    } else if (sel.kind === 'overlay') {
+      updateActiveSlide((s) => ({
+        ...s,
+        overlays: (s.overlays || []).map((o) =>
+          o.id === sel.overlayId
+            ? { ...o, animations: (o.animations || []).map((c) => (c.id === sel.clip.id ? { ...c, ...patch } : c)) }
+            : o
+        ),
       }));
     } else {
       updateActiveSlide((s) => ({
@@ -1992,12 +2365,35 @@ export default function StudioView({
       from: flyFrom,
       to: flyTo,
     };
-    const nextAnims = [...existing.filter((c) => !(c.startTime < end && c.endTime > start)), clip].sort((a, b) => a.startTime - b.startTime);
+    // Never silently delete overlapping clips (audit §4.5): trim/split them
+    // around the fly window instead, and name what changed in the toast.
+    const basePose = {
+      x: dev.position?.x || 0,
+      y: dev.position?.y || 0,
+      z: dev.position?.z || 0,
+      rx: dev.rotation?.x || 0,
+      ry: dev.rotation?.y || 0,
+      rz: dev.rotation?.z || 0,
+      sx: dev.scale?.x ?? 1,
+      sy: dev.scale?.y ?? 1,
+      sz: dev.scale?.z ?? 1,
+      lidAngle: dev.lidAngle ?? 108,
+    };
+    const { clips: kept, trimmed, removed } = trimClipsForWindow(existing, basePose, start, end);
+    const nextAnims = [...kept, clip].sort((a, b) => a.startTime - b.startTime);
     handleUpdateDevice(dev.uid, { animations: nextAnims });
     setSelectedAnimClip({ kind: 'device', deviceUid: dev.uid, clip });
-    setCurrentTime(isIn ? 0 : end);
+    setPlayheadTime(isIn ? 0 : end);
     timeRef.current = isIn ? 0 : end;
-    onNotify(isIn ? 'Added Fly In (0s → 1.2s) — click Play to preview!' : `Added Fly Out (${start}s → ${end}s)!`);
+    const note = [
+      ...trimmed.map((l) => `trimmed "${l}"`),
+      ...removed.map((l) => `removed "${l}" (fully covered)`),
+    ].join(', ');
+    onNotify(
+      isIn
+        ? `Added Fly In (0s → 1.2s) — click Play to preview!${note ? ` (${note})` : ''}`
+        : `Added Fly Out (${start}s → ${end}s)!${note ? ` (${note})` : ''}`
+    );
   };
 
   const resolveTrackCollisions = (clips, movedId, rawStart, rawEnd, edge, slideDur) => {
@@ -2045,8 +2441,29 @@ export default function StudioView({
         const w = reSorted[i].endTime - reSorted[i].startTime;
         const shiftedStart = Number(reSorted[i - 1].endTime.toFixed(2));
         reSorted[i].startTime = shiftedStart;
-        reSorted[i].endTime = Number(Math.min(slideDur, shiftedStart + w).toFixed(2));
+        reSorted[i].endTime = Number((shiftedStart + w).toFixed(2));
       }
+    }
+    // Preserve trailing lengths: if the ripple pushed the last clip past
+    // the slide end, pull the moved clip (and the chain with it) left so
+    // the last clip ends exactly at slideDur — instead of squashing the
+    // tail clip's length away (the old behaviour). Only when there is
+    // genuinely no room (the moved clip is already flush against its
+    // predecessor) does the last clip get squashed, as a last resort.
+    const lastClip = reSorted[reSorted.length - 1];
+    if (lastClip && lastClip.endTime > slideDur) {
+      const overflow = lastClip.endTime - slideDur;
+      const movedIdx = reSorted.findIndex((c) => c.id === movedId);
+      const floor = movedIdx > 0 ? reSorted[movedIdx - 1].endTime : 0;
+      const shift = Math.max(0, Math.min(overflow, reSorted[movedIdx].startTime - floor));
+      if (shift > 0) {
+        for (let i = movedIdx; i < reSorted.length; i++) {
+          reSorted[i].startTime = Number((reSorted[i].startTime - shift).toFixed(2));
+          reSorted[i].endTime = Number((reSorted[i].endTime - shift).toFixed(2));
+        }
+      }
+      const tail = reSorted[reSorted.length - 1];
+      if (tail.endTime > slideDur) tail.endTime = slideDur;
     }
     return reSorted;
   };
@@ -2067,25 +2484,134 @@ export default function StudioView({
         ),
       }));
     } else if (meta.kind === 'overlay') {
-      updateActiveSlide((s) => ({
-        ...s,
-        overlays: (s.overlays || []).map((o) =>
-          o.id === meta.id ? { ...o, startTime: nextStart, duration: Math.max(0.2, Number((nextEnd - nextStart).toFixed(2))) } : o
-        ),
-      }));
+      // Overlays are parallel layers (they may overlap each other in time),
+      // so there is no neighbour collision to resolve — but the drag must
+      // still be clamped inside the slide, or a resize/drag can push an
+      // overlay's window past the end where it is invisible yet stored.
+      updateActiveSlide((s) => {
+        const dur = s.duration || 4;
+        return {
+          ...s,
+          overlays: (s.overlays || []).map((o) => {
+            if (o.id !== meta.id) return o;
+            const start = Math.max(0, Math.min(dur - 0.2, nextStart));
+            const len = Math.max(0.2, Math.min(dur - start, nextEnd - nextStart));
+            return { ...o, startTime: Number(start.toFixed(2)), duration: Number(len.toFixed(2)) };
+          }),
+        };
+      });
+    } else if (meta.kind === 'overlayClip') {
+      // Plan 2: overlay keyframe clips live inside their overlay's window
+      // — clamp the drag to that window first, then resolve neighbours
+      // inside the overlay's own track (same helper as camera/device).
+      updateActiveSlide((s) => {
+        const ov = (s.overlays || []).find((o) => o.id === meta.overlayId);
+        const spanStart = ov ? ov.startTime || 0 : 0;
+        const spanEnd = ov ? spanStart + (ov.duration || 0) : s.duration || 4;
+        let start = nextStart;
+        let end = nextEnd;
+        if (edge === 'move') {
+          const len = Math.max(0.2, end - start);
+          start = Math.max(spanStart, Math.min(spanEnd - len, start));
+          end = start + len;
+        } else if (edge === 'left') {
+          start = Math.max(spanStart, Math.min(end - 0.2, start));
+        } else {
+          end = Math.min(spanEnd, Math.max(start + 0.2, end));
+        }
+        return {
+          ...s,
+          overlays: (s.overlays || []).map((o) =>
+            o.id === meta.overlayId
+              ? { ...o, animations: resolveTrackCollisions(o.animations || [], meta.id, start, end, edge, s.duration || 4) }
+              : o
+          ),
+        };
+      });
     } else if (meta.kind === 'screenZoom') {
+      // Smart Zooms share one lane, so they get the same collision
+      // resolution as camera/device clips (0.2s minimum — the old branch
+      // re-floored to 0.25s, which is why the panel sent 0.2s and the
+      // stored zoom came back 0.25s).
       updateActiveSlide((s) => ({
         ...s,
-        screenZooms: (s.screenZooms || []).map((z) =>
-          z.id === meta.id ? { ...z, startTime: nextStart, endTime: Math.max(nextStart + 0.25, nextEnd) } : z
-        ),
+        screenZooms: resolveTrackCollisions(s.screenZooms || [], meta.id, nextStart, nextEnd, edge, s.duration || 4),
       }));
     }
+  };
+
+  // Shrinking the slide must also shrink the data: clips/zooms past the new
+  // end are dropped (named in the toast), the rest are clamped to the new
+  // end. The old handler only set `duration`, so out-of-range clips stayed
+  // in data — invisible in the panel (render-clamped) but still seen by
+  // playback/easing. Overlays are never dropped (they are content): only
+  // their duration is clamped when they start inside the slide.
+  const handleChangeDuration = (dur) => {
+    const nextDur = Math.max(0.5, Number(dur) || 4);
+    const clampTrack = (clips) => {
+      const next = [];
+      let dropped = 0;
+      for (const c of clips || []) {
+        if (c.startTime >= nextDur) { dropped++; continue; }
+        const end = Math.min(c.endTime, nextDur);
+        if (Number((end - c.startTime).toFixed(2)) < 0.2) { dropped++; continue; }
+        next.push({ ...c, endTime: Number(end.toFixed(2)) });
+      }
+      return { next, dropped };
+    };
+    const cam = clampTrack(activeSlide.cameraAnimations);
+    const zooms = clampTrack(activeSlide.screenZooms);
+    let dropped = cam.dropped + zooms.dropped;
+    const devices = (activeSlide.devices || []).map((d) => {
+      const r = clampTrack(d.animations);
+      dropped += r.dropped;
+      return { ...d, animations: r.next };
+    });
+    const overlays = (activeSlide.overlays || []).map((o) => {
+      const start = o.startTime ?? 0;
+      if (start >= nextDur) return o;
+      const len = Math.max(0.2, Math.min(o.duration ?? 3, nextDur - start));
+      return { ...o, duration: Number(len.toFixed(2)) };
+    });
+    updateActiveSlide((s) => ({
+      ...s,
+      duration: nextDur,
+      cameraAnimations: cam.next,
+      // Merge by id against the fresh slide so a device/overlay added
+      // between render and update is never lost.
+      devices: (s.devices || []).map((d) => {
+        const computed = devices.find((x) => x.uid === d.uid);
+        return computed ? { ...d, animations: computed.animations } : d;
+      }),
+      screenZooms: zooms.next,
+      overlays: (s.overlays || []).map((o) => {
+        const computed = overlays.find((x) => x.id === o.id);
+        return computed ? { ...o, duration: computed.duration } : o;
+      }),
+    }));
+    if (dropped > 0) onNotify(`Shortened slide to ${nextDur}s — removed ${dropped} clip${dropped === 1 ? '' : 's'} past the new end`);
   };
 
   // Pro NLE Timeline Actions (Smart Zoom, Razor Split, Beat Markers, Capture Auto-Beautify, 11 Pro Demo Layers)
   const handleAddScreenZoom = (overrides = {}) => {
     const sz = createDefaultScreenZoom(currentTime, activeSlide.duration, overrides);
+    // Don't blind-append on top of an existing zoom: if the new zoom
+    // overlaps one, start it right after the last overlapping zoom (the
+    // panel's render clamp used to hide the duplicate, but the data still
+    // overlapped and the overlapped zoom never played). If there is no
+    // room left in the slide, keep the playhead position — the panel
+    // renders it clamped and the drag resolver handles it from there.
+    const existing = activeSlide.screenZooms || [];
+    const overlapping = existing.filter((z) => z.startTime < sz.endTime && z.endTime > sz.startTime);
+    if (overlapping.length > 0) {
+      const after = Math.max(...overlapping.map((z) => z.endTime));
+      const dur = activeSlide.duration || 4;
+      const len = sz.endTime - sz.startTime;
+      if (after + 0.2 <= dur) {
+        sz.startTime = Number(after.toFixed(2));
+        sz.endTime = Number(Math.min(dur, after + len).toFixed(2));
+      }
+    }
     updateActiveSlide((s) => ({ ...s, screenZooms: [...(s.screenZooms || []), sz] }));
     setSelectedScreenZoomId(sz.id);
     setSelectedAnimClip(null);
@@ -2111,6 +2637,89 @@ export default function StudioView({
           ),
         }));
         onNotify(`Split camera clip at ${t}s`);
+        return;
+      }
+    }
+    if (liveSelectedAnimClip?.kind === 'device') {
+      const dev = activeSlide.devices.find((d) => d.uid === liveSelectedAnimClip.deviceUid);
+      const c = liveSelectedAnimClip.clip;
+      if (dev && c && t > c.startTime + 0.15 && t < c.endTime - 0.15) {
+        const midPose = evaluateDevicePose(dev, t);
+        updateActiveSlide((s) => ({
+          ...s,
+          devices: s.devices.map((d) =>
+            d.uid !== dev.uid
+              ? d
+              : {
+                  ...d,
+                  animations: (d.animations || []).flatMap((item) =>
+                    item.id === c.id
+                      ? [
+                          { ...item, endTime: t, to: { ...midPose } },
+                          { ...cloneDeep(item), id: makeId('dev'), label: `${item.label || 'Move'} (2)`, startTime: t, from: { ...midPose } },
+                        ]
+                      : [item]
+                  ),
+                }
+          ),
+        }));
+        onNotify(`Split device clip at ${t}s`);
+        return;
+      }
+    }
+    if (selectedScreenZoomId) {
+      const z = (activeSlide.screenZooms || []).find((x) => x.id === selectedScreenZoomId);
+      if (z && t > z.startTime + 0.15 && t < z.endTime - 0.15) {
+        updateActiveSlide((s) => ({
+          ...s,
+          screenZooms: (s.screenZooms || []).flatMap((item) =>
+            item.id === z.id
+              ? [
+                  { ...item, endTime: t },
+                  { ...cloneDeep(item), id: makeId('zoom'), startTime: t },
+                ]
+              : [item]
+          ),
+        }));
+        onNotify(`Split Smart Zoom at ${t}s`);
+        return;
+      }
+    }
+    // Plan 2: overlay keyframe clips split like camera/device clips — the
+    // mid pose is the evaluated track pose at the playhead, restricted to
+    // the keys the clip owns.
+    if (liveSelectedAnimClip?.kind === 'overlay') {
+      const ov = activeSlide.overlays.find((o) => o.id === liveSelectedAnimClip.overlayId);
+      const c = liveSelectedAnimClip.clip;
+      if (ov && c && t > c.startTime + 0.15 && t < c.endTime - 0.15) {
+        const pose = evaluateAnimationTrack(
+          { x: ov.x || 0, y: ov.y || 0, scale: ov.scale ?? 1, opacity: ov.opacity ?? 1, blur: ov.blur || 0 },
+          ov.animations || [],
+          t
+        );
+        const midPose = {};
+        for (const k of ['x', 'y', 'scale', 'opacity', 'blur']) {
+          if (c.from?.[k] !== undefined || c.to?.[k] !== undefined) midPose[k] = Number(pose[k].toFixed(2));
+        }
+        updateActiveSlide((s) => ({
+          ...s,
+          overlays: s.overlays.map((o) =>
+            o.id !== ov.id
+              ? o
+              : {
+                  ...o,
+                  animations: (o.animations || []).flatMap((item) =>
+                    item.id === c.id
+                      ? [
+                          { ...item, endTime: t, to: { ...midPose } },
+                          { ...cloneDeep(item), id: makeId('ov'), label: `${item.label || 'Move'} (2)`, startTime: t, from: { ...midPose } },
+                        ]
+                      : [item]
+                  ),
+                }
+          ),
+        }));
+        onNotify(`Split layer clip at ${t}s`);
         return;
       }
     }
@@ -2165,7 +2774,12 @@ export default function StudioView({
     else if (layerType === 'captions') ov = createDefaultCaptionsOverlay(overrides.text || 'Build stunning product demos locally in seconds.', dur, overrides);
     else if (layerType === 'chapter') ov = createDefaultChapterOverlay(t, dur, overrides);
     else if (layerType === 'webcam') ov = createDefaultWebcamOverlay(overrides.videoUrl || null, dur, overrides);
-    else if (layerType === 'bento') ov = createDefaultBentoOverlay(t, dur, overrides);
+    else if (layerType === 'bento')
+      // §1.4 — a UI-added bento in a 9:16 project must be STORED as a
+      // portrait bento (tall box + portrait layout), not as the 760x410
+      // hero-3 the renderer then has to reflow. The aspect id is passed
+      // through so the stored box and the Width/Height sliders agree.
+      ov = createDefaultBentoOverlay(t, dur, { ...overrides, aspectRatio: project.aspectRatio });
     else if (layerType === 'chart') ov = createDefaultChartOverlay(t, dur, overrides);
     if (!ov) return;
     updateActiveSlide((s) => ({ ...s, overlays: [...(s.overlays || []), ov] }));
@@ -2176,17 +2790,64 @@ export default function StudioView({
     onNotify(`Added ${ov.name || layerType} layer`);
   };
 
+  // §1.2 — changing the canvas aspect re-fits the camera so the framing
+  // survives the flip. The visible width at distance d is proportional to
+  // d x aspect, so to keep the same horizontal framing posZ scales by
+  // oldAspect / newAspect (16:9 -> 9:16 is x3.16). Applied to EVERY slide's
+  // base camera AND its cameraAnimation clips (their from/to posZ), or a
+  // clip would snap the camera back to the old framing when it plays.
+  // Device/overlay positions need no change: overlay x/y are stage %, and
+  // device x stays in frame once the horizontal width is preserved.
+  // The Custom Size inputs do NOT call this — they fire per keystroke while
+  // the user is typing a number; a preset/flip refits instead.
+  const handleChangeAspect = (nextArId) => {
+    const nextSpec = ASPECT_MAP[nextArId] || db.aspectRatios[0];
+    const nextAspect = nextSpec.width / nextSpec.height;
+    const scale = aspectRatioNum / nextAspect;
+    if (!Number.isFinite(scale) || Math.abs(scale - 1) < 0.001) {
+      onUpdateProject((p) => ({ ...p, aspectRatio: nextArId }));
+      return;
+    }
+    const refitSlide = (s) => {
+      const cam = s.camera || {};
+      const basePosZ = cam.posZ || 9.6;
+      const scalePosZ = (v) => Number(((v ?? basePosZ) * scale).toFixed(2));
+      return {
+        ...s,
+        camera: { ...cam, posZ: scalePosZ(basePosZ) },
+        cameraAnimations: (s.cameraAnimations || []).map((c) => ({
+          ...c,
+          from: c.from ? { ...c.from, posZ: scalePosZ(c.from.posZ) } : c.from,
+          to: c.to ? { ...c.to, posZ: scalePosZ(c.to.posZ) } : c.to,
+        })),
+      };
+    };
+    onUpdateProject((p) => ({
+      ...p,
+      aspectRatio: nextArId,
+      slides: p.slides.map(refitSlide),
+    }));
+  };
+
   const handleApplyMotionRecipe = (recipe, overrides = {}) => {
-    if (!recipe) return;
+    // §7 — an unknown recipe was a silent no-op (the store returns the
+    // slide unchanged). Say so instead of toasting success.
+    if (!recipe || !recipe.id) {
+      onNotify('Unknown motion recipe — nothing applied.');
+      return;
+    }
     setLastRecipeId(recipe.id);
     onUpdateProject((p) => ({
       ...p,
       mode: 'timeline',
-      aspectRatio: recipe.aspectHint || p.aspectRatio,
+      // §1.5 — a recipe must NOT silently reframe the project: the old
+      // `aspectRatio: recipe.aspectHint || p.aspectRatio` flipped five
+      // recipes to 9:16 without asking. The recipe's motion now applies to
+      // the canvas the user already has (aspectHint is ignored).
       slides: p.slides.map((s) => (s.id === p.activeSlideId ? applyMotionRecipeToSlide(s, recipe, overrides) : s)),
     }));
     setSelectedAnimClip(null);
-    setCurrentTime(0);
+    setPlayheadTime(0);
     timeRef.current = 0;
     setIsPlaying(true);
     onNotify(`Applied Recipe: ${recipe.name} — playing!`);
@@ -2198,16 +2859,26 @@ export default function StudioView({
   };
 
   const handleApplyDopPreset = (dopPresetId) => {
+    // §7 — an unknown id used to silently apply Dolly Zoom while toasting
+    // the requested name. Refuse it instead (the store also returns the
+    // slide unchanged for an unknown id).
     const meta = DOP_PRESET_MAP[dopPresetId];
+    if (!meta) {
+      onNotify(`Unknown DoP preset "${dopPresetId}" — nothing applied.`);
+      return;
+    }
     onUpdateProject((p) => ({
       ...p,
       mode: 'timeline',
       slides: p.slides.map((s) => (s.id === p.activeSlideId ? applyDopPresetToSlide(s, dopPresetId) : s)),
     }));
-    setCurrentTime(0);
+    setPlayheadTime(0);
     timeRef.current = 0;
     setIsPlaying(true);
-    onNotify(`DoP Optics: ${meta?.name || dopPresetId} (${meta?.lens || '35mm'})`);
+    // §5.3 — DoP is a camera language by construction (dolly, crane,
+    // orbit): it moves the camera around the selected device, never the
+    // device itself. The toast says so instead of implying otherwise.
+    onNotify(`DoP Optics: ${meta.name} (${meta.lens || '35mm'}) — camera move around the subject`);
   };
 
   const handleCaptureComplete = (result, mode) => {
@@ -2253,7 +2924,7 @@ export default function StudioView({
         };
       }),
     }));
-    setCurrentTime(0);
+    setPlayheadTime(0);
     onNotify(
       mode === 'voiceover'
         ? `Added ${recDur}s Voiceover track to timeline!`
@@ -2312,7 +2983,7 @@ export default function StudioView({
     setSelectedOverlayId(ov.id);
     setSelectedAnimClip(null);
     setActiveTab('text');
-    setCurrentTime(ov.startTime);
+    setPlayheadTime(ov.startTime);
     timeRef.current = ov.startTime;
     setIsPlaying(true);
     onNotify(`Added animated ${ov.name} (zero shadow)`);
@@ -2346,7 +3017,7 @@ export default function StudioView({
     setSelectedOverlayId(ov.id);
     setSelectedAnimClip(null);
     setActiveTab('text');
-    setCurrentTime(ov.startTime);
+    setPlayheadTime(ov.startTime);
     timeRef.current = ov.startTime;
     setIsPlaying(true);
     onNotify(`Animating SVG "${ov.name}" (${ov.animStyle})`);
@@ -2367,7 +3038,7 @@ export default function StudioView({
     }));
     setSelectedOverlayId(copy.id);
     setActiveTab('text');
-    setCurrentTime(copy.startTime);
+    setPlayheadTime(copy.startTime);
     timeRef.current = copy.startTime;
     setIsPlaying(true);
     onNotify(`Inserted saved animation "${savedItem.name}"`);
@@ -2405,7 +3076,7 @@ export default function StudioView({
           : s
       ),
     }));
-    setCurrentTime(latestPath.startTime || 0);
+    setPlayheadTime(latestPath.startTime || 0);
     timeRef.current = latestPath.startTime || 0;
     setIsPlaying(true);
     onNotify('Attached layer to drawn motion path — playing!');
@@ -2522,7 +3193,7 @@ export default function StudioView({
       format,
     });
     const safeName = (project.name || 'lvnrotate-shot').replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
-    triggerBlobDownload(snap.dataUrl, `LvnRotate-${safeName}.${snap.ext}`);
+    triggerBlobDownload(snap.dataUrl, `DemoPage-${safeName}.${snap.ext}`);
     onAddAsset({
       id: makeId('exp'),
       name: `${project.name}.${snap.ext}`,
@@ -2565,7 +3236,7 @@ export default function StudioView({
           onProgress: (p) => setExportProgress(p),
           signal: controller.signal,
         });
-        triggerBlobDownload(res.blob, `LvnRotate-${safeName}-alpha.${res.ext}`);
+        triggerBlobDownload(res.blob, `DemoPage-${safeName}-alpha.${res.ext}`);
         onNotify(`Exported ${res.label} (${w}×${h})`);
       } catch (err) {
         if (err?.name !== 'AbortError') onNotify(`Alpha export error: ${err?.message || ''}`);
@@ -2594,7 +3265,7 @@ export default function StudioView({
           onProgress: (p) => setExportProgress(p),
           signal: controller.signal,
         });
-        triggerBlobDownload(res.blob, `LvnRotate-${safeName}-png-sequence.zip`);
+        triggerBlobDownload(res.blob, `DemoPage-${safeName}-png-sequence.zip`);
         onNotify(`Exported ${res.label} (${w}×${h})`);
       } catch (err) {
         if (err?.name !== 'AbortError') onNotify(`Sequence error: ${err?.message || ''}`);
@@ -2626,7 +3297,7 @@ export default function StudioView({
         onProgress: (p) => setExportProgress(p),
         signal: controller.signal,
       });
-      triggerBlobDownload(result.blob, `LvnRotate-${safeName}${exportFullReel ? '-full-reel' : ''}.${result.ext}`);
+      triggerBlobDownload(result.blob, `DemoPage-${safeName}${exportFullReel ? '-full-reel' : ''}.${result.ext}`);
       const thumb = renderSnapshotDataUrl({
         engine: engineRef.current,
         project: { ...renderProject, mode: 'timeline' },
@@ -2672,7 +3343,7 @@ export default function StudioView({
         onProgress: (p) => setExportProgress(p),
         signal: controller.signal,
       });
-      triggerBlobDownload(res.blob, `LvnRotate-${safeName}.gif`);
+      triggerBlobDownload(res.blob, `DemoPage-${safeName}.gif`);
       onNotify(`Exported Animated GIF (${res.width}×${res.height} @ ${fps}fps)!`);
     } catch (err) {
       if (err?.name !== 'AbortError') onNotify(`GIF error: ${err?.message || ''}`);
@@ -2707,7 +3378,7 @@ export default function StudioView({
         onProgress: (p) => setExportProgress(p),
         signal: controller.signal,
       });
-      triggerBlobDownload(res.blob, `LvnRotate-${safeName}-social-batch.zip`);
+      triggerBlobDownload(res.blob, `DemoPage-${safeName}-social-batch.zip`);
       onNotify(`Exported ${res.label} (.ZIP) with Auto-Reframe!`);
     } catch (err) {
       if (err?.name !== 'AbortError') onNotify(`Batch error: ${err?.message || ''}`);
@@ -2728,7 +3399,7 @@ export default function StudioView({
       width: aspectSpec.width,
       height: aspectSpec.height,
       mediaCache: mediaCacheRef.current,
-      title: project.name || 'LvnRotate Showcase',
+      title: project.name || 'DemoPage Showcase',
     });
     const safeName = (project.name || 'lvnrotate').replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
     triggerBlobDownload(res.blob, `${safeName}-3d-widget.html`);
@@ -2741,7 +3412,7 @@ export default function StudioView({
       width: aspectSpec.width,
       height: aspectSpec.height,
       fps: 30,
-      name: project.name || 'LvnRotate Motion',
+      name: project.name || 'DemoPage Motion',
     });
     const safeName = (project.name || 'lvnrotate-motion').replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
     triggerBlobDownload(blob, `${safeName}-lottie.json`);
@@ -2770,7 +3441,7 @@ export default function StudioView({
     { id: 'cmd-auto', label: 'Quick 1-Click 3-Slide Auto-Demo Reel', icon: 'sparkles', run: handleGenerateAutoDemoReel },
     { id: 'cmd-theme', label: resolvedTheme === 'light' ? 'Switch to Dark Studio Mode' : 'Switch to Light Studio Mode', icon: resolvedTheme === 'light' ? 'moon' : 'sun', run: onToggleQuickTheme },
     { id: 'cmd-brand', label: 'Open Brand Kit Vault (Colors, URLs, Custom Fonts)', icon: 'palette', run: () => onOpenDrawer('brandkits') },
-    { id: 'cmd-tpl', label: 'Browse 54 Ready-Made Templates', icon: 'grid', run: () => onOpenDrawer('templates') },
+    { id: 'cmd-tpl', label: `Browse ${ALL_TEMPLATES.length} Ready-Made Templates`, icon: 'grid', run: () => onOpenDrawer('templates') },
     { id: 'cmd-mode', label: project.mode === 'timeline' ? 'Switch to Mockup Mode' : 'Switch to 3D Timeline Mode', icon: 'video', run: () => onUpdateProject((p) => ({ ...p, mode: p.mode === 'timeline' ? 'mockup' : 'timeline' })) },
     { id: 'cmd-sz', label: 'Add Screen-Space Smart Zoom (2.0×)', icon: 'loupe', run: () => handleAddScreenZoom() },
     { id: 'cmd-cap', label: 'Add Kinetic Word-Synced Captions', icon: 'captions', run: () => handleAddDemoLayer('captions') },
@@ -2806,7 +3477,7 @@ export default function StudioView({
         }}
       />
 
-      {/* TOP 3-COLUMN LvnRotate WORKSPACE */}
+      {/* TOP 3-COLUMN DemoPage WORKSPACE */}
       <div className="shots-top-workspace" data-mobile-sheet={mobileSheet || ''}>
         {mobileSheet && (
           <div
@@ -2894,17 +3565,12 @@ export default function StudioView({
                   if (timeRef.current < st || timeRef.current > en) {
                     const visT = Number(Math.min(en - 0.05, st + Math.min(0.6, (target.duration ?? 2) * 0.45)).toFixed(2));
                     timeRef.current = Math.max(0, visT);
-                    setCurrentTime(Math.max(0, visT));
+                    setPlayheadTime(Math.max(0, visT));
                   }
                 }
               }
             }}
-            onUpdateOverlay={(id, patch) =>
-              updateActiveSlide((s) => ({
-                ...s,
-                overlays: (s.overlays || []).map((o) => (o.id === id ? { ...o, ...patch } : o)),
-              }))
-            }
+            onUpdateOverlay={handleUpdateOverlay}
             onReorderOverlay={handleReorderOverlay}
             onLayerContextMenu={(e, ov) =>
               setContextMenu({ open: true, x: e.clientX, y: e.clientY, targetKind: 'overlay', targetId: ov.id })
@@ -3160,12 +3826,7 @@ export default function StudioView({
                 stageZoom={stageZoom}
                 multiSelectedIds={multiSelectedIds}
                 hasDrawnPaths={(activeSlide.overlays || []).some((o) => o.type === 'drawn')}
-                onUpdateOverlay={(id, patch) =>
-                  updateActiveSlide((s) => ({
-                    ...s,
-                    overlays: (s.overlays || []).map((o) => (o.id === id ? { ...o, ...patch } : o)),
-                  }))
-                }
+                onUpdateOverlay={handleUpdateOverlay}
                 onUpdateDevicePoseLive={updateDevicePoseLive}
                 onDuplicateOverlay={(id) => {
                   const src = (activeSlide.overlays || []).find((o) => o.id === id);
@@ -3213,10 +3874,59 @@ export default function StudioView({
             ))}
           </div>
 
+          {/* §2.2 Reset Camera / Reset Pose + rotation readout — the reset used
+              to live only in the command palette, so a spun camera had no
+              visible way back. Reset Camera restores the default framing
+              (the same values as the palette's Reset 3D Camera Angle);
+              Reset Pose centres the selected device. Both go through the
+              live updaters, so in timeline mode with Auto-Key ON they
+              record as keyframes like any other pose change. The readout
+              shows the live rotation whenever the camera is off-default. */}
+          <div
+            className="stage-canvas-tools-bar"
+            role="toolbar"
+            aria-label="Camera Reset"
+            style={{ marginTop: 6 }}
+          >
+            <button
+              type="button"
+              className={`stage-tool-btn ${(liveCamera.rotX || liveCamera.rotY || liveCamera.rotZ) ? 'active' : ''}`}
+              title={`Reset Camera — restore the default framing (posZ 9.6, no rotation). Current: rotY ${Math.round(liveCamera.rotY || 0)}°, rotX ${Math.round(liveCamera.rotX || 0)}°`}
+              onClick={() => {
+                updateCameraLive((c) => ({ ...c, posX: 0, posY: 0, posZ: 9.6, rotX: 0, rotY: 0, rotZ: 0 }));
+                onNotify('Camera reset to default framing');
+              }}
+            >
+              <span>⟲ Camera</span>
+            </button>
+            {selectedDeviceUid && (
+              <button
+                type="button"
+                className="stage-tool-btn"
+                title="Reset Pose — centre the selected device (position + rotation back to 0)"
+                onClick={() => {
+                  updateDevicePoseLive(selectedDeviceUid, (pose) => ({ ...pose, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 }));
+                  onNotify('Device pose reset to centre');
+                }}
+              >
+                <span>⟲ Pose</span>
+              </button>
+            )}
+            {(liveCamera.rotX || liveCamera.rotY || liveCamera.rotZ) ? (
+              <span
+                style={{ fontSize: 11, fontWeight: 700, color: 'var(--primary-60)', padding: '0 4px', whiteSpace: 'nowrap' }}
+                title="Current camera rotation — Reset Camera restores 0°"
+              >
+                ↻ Y {Math.round(liveCamera.rotY || 0)}° · X {Math.round(liveCamera.rotX || 0)}°
+              </span>
+            ) : null}
+          </div>
+
           {/* Stage Viewport Zoom Indicator Pill (Hover Target Zoom — Zero Webpage Zoom!) */}
           <div className="stage-zoom-pill" aria-label="Stage Viewport Zoom">
             <button
               type="button"
+              className="btn-text"
               style={{ fontSize: 13, fontWeight: 700, padding: '0 2px' }}
               title="Zoom Out Stage"
               onClick={() => setStageZoom((z) => clampStageZoom(z * 0.85))}
@@ -3225,6 +3935,7 @@ export default function StudioView({
             </button>
             <button
               type="button"
+              className="btn-text"
               title="Reset Stage Zoom & Pan (0)"
               onClick={() => {
                 setStageZoom(1);
@@ -3235,6 +3946,7 @@ export default function StudioView({
             </button>
             <button
               type="button"
+              className="btn-text"
               style={{ fontSize: 13, fontWeight: 700, padding: '0 2px' }}
               title="Zoom In Stage"
               onClick={() => setStageZoom((z) => clampStageZoom(z * 1.18))}
@@ -3257,7 +3969,25 @@ export default function StudioView({
             <Icon name="devices" size={16} />
           </button>
 
-          {/* SIGNATURE LvnRotate FLOATING ISLAND DOCK: Aspect Ratio | Orientation Swap | Slides Strip | + | Mockup ↔ Timeline Mode */}
+          {/* §2.4 — when gestures are off the stage is intentionally dead, and
+              it must SAY so on the canvas (not just on the FAB): otherwise a
+              dead canvas reads as broken. Clicking the badge re-enables. */}
+          {!gesturesOn && (
+            <button
+              type="button"
+              className="stage-tool-btn"
+              style={{ position: 'absolute', right: 12, bottom: 64, zIndex: 5, height: 30, padding: '0 12px' }}
+              title="Canvas gestures are paused — click to re-enable dragging and orbiting"
+              onClick={() => {
+                setGesturesOn(true);
+                onNotify('Canvas gestures enabled — drag to orbit 3D');
+              }}
+            >
+              <span>⏸ Gestures paused — click to enable</span>
+            </button>
+          )}
+
+          {/* SIGNATURE DemoPage FLOATING ISLAND DOCK: Aspect Ratio | Orientation Swap | Slides Strip | + | Mockup ↔ Timeline Mode */}
           <div className="shots-island-dock">
             {/* Mobile Quick Customize / Animate Drawer Toggles (visible cleanly on <=960px mobile screens!) */}
             <button
@@ -3290,7 +4020,7 @@ export default function StudioView({
               onClick={() => {
                 const isPortrait = aspectSpec.height > aspectSpec.width;
                 const nextAr = isPortrait ? 'youtube-16-9' : 'ig-reel';
-                onUpdateProject((p) => ({ ...p, aspectRatio: nextAr }));
+                handleChangeAspect(nextAr);
                 onNotify(isPortrait ? 'Switched to Landscape (16:9)' : 'Switched to Portrait (9:16)');
               }}
             >
@@ -3341,7 +4071,7 @@ export default function StudioView({
                       type="button"
                       className={`dash-filter-btn ${project.aspectRatio === ar.id ? 'active' : ''}`}
                       onClick={() => {
-                        onUpdateProject((p) => ({ ...p, aspectRatio: ar.id }));
+                        handleChangeAspect(ar.id);
                         setAspectOpen(false);
                       }}
                     >
@@ -3417,6 +4147,7 @@ export default function StudioView({
                   <div className="shots-section-label">Add a Slide ({activeDesignSystem.name})</div>
                   <button type="button" className="dash-filter-btn" onClick={() => handleAddSlide('blank')}>
                     <span>Blank Flat Slide</span>
+                    <span style={{ fontSize: 10, color: 'var(--primary-36)' }}>No device</span>
                   </button>
                   <button type="button" className="dash-filter-btn" onClick={() => handleAddSlide('from-template')}>
                     <span>Add from Template…</span>
@@ -3490,6 +4221,10 @@ export default function StudioView({
             liveCamera={liveCamera}
             currentTime={currentTime}
             selectedAnimClip={liveSelectedAnimClip}
+            selectedDeviceUid={selectedDeviceUid}
+            selectedOverlayId={selectedOverlayId}
+            selectedDeviceName={db.devices.find((d) => d.id === selectedDevice?.deviceId)?.name || null}
+            selectedOverlayName={liveSelectedOverlay?.name || liveSelectedOverlay?.text?.slice(0, 24) || null}
             performanceMode={performanceMode}
             focusMode={focusMode}
             resolvedTheme={resolvedTheme}
@@ -3581,6 +4316,26 @@ export default function StudioView({
             onCaptureClipPose={(sel, which) => {
               if (sel.kind === 'camera') {
                 handleUpdateAnimClip(sel, { [which]: { ...liveCamera } });
+              } else if (sel.kind === 'overlay') {
+                // Capture the pose actually on screen at the playhead, but
+                // only the keys this clip already owns — capturing a scale
+                // the clip never keyed would silently pin the layer's
+                // static scale into the clip.
+                const ov = activeSlide.overlays.find((o) => o.id === sel.overlayId);
+                if (ov) {
+                  const pose = evaluateAnimationTrack(
+                    { x: ov.x || 0, y: ov.y || 0, scale: ov.scale ?? 1, opacity: ov.opacity ?? 1, blur: ov.blur || 0 },
+                    ov.animations || [],
+                    currentTime
+                  );
+                  const captured = {};
+                  for (const k of ['x', 'y', 'scale', 'opacity', 'blur']) {
+                    if (sel.clip.from?.[k] !== undefined || sel.clip.to?.[k] !== undefined) {
+                      captured[k] = Number(pose[k].toFixed(2));
+                    }
+                  }
+                  handleUpdateAnimClip(sel, { [which]: { ...(sel.clip[which] || {}), ...captured } });
+                }
               } else {
                 const dev = activeSlide.devices.find((d) => d.uid === sel.deviceUid);
                 if (dev) handleUpdateAnimClip(sel, { [which]: evaluateDevicePose(dev, currentTime) });
@@ -3590,6 +4345,13 @@ export default function StudioView({
             onDeleteAnimClip={(sel) => {
               if (sel.kind === 'camera') {
                 updateActiveSlide((s) => ({ ...s, cameraAnimations: (s.cameraAnimations || []).filter((c) => c.id !== sel.clip.id) }));
+              } else if (sel.kind === 'overlay') {
+                updateActiveSlide((s) => ({
+                  ...s,
+                  overlays: (s.overlays || []).map((o) =>
+                    o.id === sel.overlayId ? { ...o, animations: (o.animations || []).filter((c) => c.id !== sel.clip.id) } : o
+                  ),
+                }));
               } else {
                 updateActiveSlide((s) => ({
                   ...s,
@@ -3616,7 +4378,7 @@ export default function StudioView({
         )}
       </div>
 
-      {/* UNIFIED LvnRotate-STYLED BOTTOM 3D TIMELINE (Timeline Mode!) */}
+      {/* UNIFIED DemoPage-STYLED BOTTOM 3D TIMELINE (Timeline Mode!) */}
       {project.mode === 'timeline' && !focusMode && (
         <TimelinePanel
           project={activeSlide}
@@ -3644,11 +4406,13 @@ export default function StudioView({
           onSeek={(t) => {
             setIsPlaying(false);
             setPlayAllSlides(false);
-            setCurrentTime(t);
+            setPlayheadTime(t);
           }}
-          onChangeDuration={(dur) => updateActiveSlide((s) => ({ ...s, duration: dur }))}
+          onChangeDuration={handleChangeDuration}
           onAddCameraAnim={handleAddCameraAnim}
           onAddDeviceAnim={handleAddDeviceAnim}
+          onAddDeviceKeyframe={handleAddDeviceKeyframe}
+          onAddCameraKeyframe={handleAddCameraKeyframe}
           onAddFlyInOut={handleAddFlyInOut}
           autoKeyEnabled={autoKeyEnabled}
           onToggleAutoKey={() => {
@@ -3784,7 +4548,7 @@ export default function StudioView({
               setSelectedAnimClip(null);
               setSelectedDeviceUid(generated.slides[0]?.devices?.[0]?.uid || null);
               setSelectedOverlayId(generated.slides[0]?.overlays?.[0]?.id || null);
-              setCurrentTime(0);
+              setPlayheadTime(0);
               timeRef.current = 0;
               setPlayAllSlides(true);
               setIsPlaying(true);

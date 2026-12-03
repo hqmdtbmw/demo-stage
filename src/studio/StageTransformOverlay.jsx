@@ -40,7 +40,7 @@ export function computeProportionalCornerRatio(origW, origH, dx, dy, signX, sign
 }
 
 /**
- * LvnRotate v6.1 Monochrome Direct-Manipulation Transform Overlay
+ * DemoPage v6.1 Monochrome Direct-Manipulation Transform Overlay
  * - 100% aspect-locked proportional corner scaling (zero distortion on images/SVGs/text/3D devices)
  * - Clean Figma/Canva wrap-width side bars on Text overlays
  * - Monochrome high-contrast selection frame that pops cleanly on BOTH white & black canvases

@@ -1,5 +1,5 @@
 /**
- * LvnRotate v3.0 Procedural Studio Foley SFX, Music Bed Synthesizer, Waveform Analyzer & Offline DSP Mixer
+ * DemoPage v3.0 Procedural Studio Foley SFX, Music Bed Synthesizer, Waveform Analyzer & Offline DSP Mixer
  * 100% local Web Audio synthesis — zero copyright risk, zero external audio assets.
  */
 

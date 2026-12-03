@@ -1,5 +1,5 @@
 /**
- * LvnRotate v4.0 Single-Pass Lightweight GLSL Shader Backdrop Engine
+ * DemoPage v4.0 Single-Pass Lightweight GLSL Shader Backdrop Engine
  * Renders 8 procedural GPU-accelerated animated backdrops in <1.5ms/frame even on
  * integrated laptops, with automatic 0.5x fill-rate scaling on eco/balanced tiers
  * and seamless Canvas2D fallback if WebGL is unavailable.

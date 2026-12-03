@@ -168,14 +168,20 @@
   --glass-rim: rgba(255, 255, 255, 0.09);
   --glass-rim-hard: rgba(255, 255, 255, 0.28);
   --glass-border: rgba(255, 255, 255, 0.09);
-  --accent-grad: #ffffff;
-  --slide-accent: #fafafa;
-  --mockup-accent: #fafafa;
-  --text-accent: #fafafa;
-  --audio-accent: #fafafa;
+  /* One accent: the five *-accent vars below are aliases of --accent (§6.8).
+     --accent is also the var ShotsRightPanel.jsx already uses for badges. */
+  --accent: #fafafa;
+  --accent-grad: var(--accent);
+  --slide-accent: var(--accent);
+  --mockup-accent: var(--accent);
+  --text-accent: var(--accent);
+  --audio-accent: var(--accent);
   --success: #22c55e;
   --danger: #ef4444;
-  --playhead: #ef4444;
+  --playhead: var(--danger); /* alias of --danger (§6.8) */
+  /* Ink for content sitting on a dark chip in both themes (layout captions,
+     clip diamonds, rec dot) — stays white in the light theme too. */
+  --inverse-ink: #ffffff;
   --blur: blur(16px);
   --font-ui: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, monospace;
@@ -187,6 +193,27 @@
   --clip-bg: #272730;
   --clip-border: rgba(255, 255, 255, 0.16);
   --clip-ink: #fafafa;
+  /* Timeline clip-bar family (§6.8) — named so the merged bar rules below
+     carry no hardcoded hex. Light-theme values live in the light block. */
+  --clip-overlay-bg: #2e2e38;
+  --clip-overlay-bg-selected: #3b3b47;
+  --clip-callout-bg: #363640;
+  --clip-callout-bg-selected: #444452;
+  --clip-cursor-bg: #42424d;
+  --clip-cursor-bg-selected: #525260;
+  --clip-zoom-bg: #1c1c24;
+  --clip-zoom-bg-selected: #272733;
+  /* Button type scale (§6.6) — button-role text only. 10.5/11.5px one-offs
+     map to the nearest step (sm/md); 9px maps to xs. */
+  --fs-btn-xs: 10px;
+  --fs-btn-sm: 11px;
+  --fs-btn-md: 12px;
+  --fs-btn-lg: 12.5px;
+  /* One disabled opacity for every button variant (§6.5). */
+  --btn-disabled-opacity: 0.4;
+  /* Focus ring (§6.1): follows --primary, so it reads on both themes
+     (near-white on dark panels, near-black on light panels). */
+  --focus-ring: var(--primary);
 }
 
 :root[data-theme='light'] {
@@ -216,11 +243,12 @@
   --glass-rim: rgba(255, 255, 255, 1);
   --glass-rim-hard: rgba(9, 9, 11, 0.3);
   --glass-border: rgba(9, 9, 11, 0.09);
-  --accent-grad: #09090b;
-  --slide-accent: #09090b;
-  --mockup-accent: #09090b;
-  --text-accent: #09090b;
-  --audio-accent: #09090b;
+  --accent: #09090b;
+  --accent-grad: var(--accent);
+  --slide-accent: var(--accent);
+  --mockup-accent: var(--accent);
+  --text-accent: var(--accent);
+  --audio-accent: var(--accent);
   --timeline-track-alt: #f7f8fb;
   --timeline-ruler-bg: #f3f4f8;
   --checker-a: #e8eaef;
@@ -326,6 +354,33 @@ button {
   background: transparent;
 }
 
+/* Keyboard focus indication (§6.1) — the app previously had zero
+   :focus-visible rules, so keyboard users could not see focus at all.
+   One 2px ring on every interactive element; --focus-ring follows
+   --primary so it contrasts in both themes. Mouse users are unaffected:
+   :focus-visible does not fire for mouse-click focus on buttons. */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* Inputs that set outline: none need the ring re-asserted at
+   equal-or-higher specificity. */
+.insp-num-input:focus-visible,
+.insp-hex-input:focus-visible,
+.studio-select-search:focus-visible,
+.shots-title-pill input:focus-visible,
+.tl-time-pill input:focus-visible,
+.dash-search-bar input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+/* One disabled opacity for every button variant (§6.5). Specific
+   :disabled rules below all use the same var; this is the fallback. */
+button:disabled {
+  opacity: var(--btn-disabled-opacity);
+  cursor: not-allowed;
+}
+
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
@@ -407,12 +462,12 @@ button {
   gap: 5px;
   height: 32px;
   padding: 0 11px;
-  border-radius: var(--r-control);
+  border-radius: var(--r-pill);
   background: var(--btn-bg);
   border: 1px solid var(--glass-border);
   box-shadow: var(--btn-shadow);
   color: var(--primary);
-  font-size: 12px;
+  font-size: var(--fs-btn-md);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -436,14 +491,14 @@ button {
   transform: scale(0.975);
 }
 .shots-pill-btn:disabled {
-  opacity: 0.35;
+  opacity: var(--btn-disabled-opacity);
   cursor: not-allowed;
   transform: none;
 }
 .shots-pill-btn.active,
 .shots-pill-btn.active > span {
   background: var(--primary);
-  color: var(--secondary) !important;
+  color: var(--secondary);
   border-color: var(--primary);
   box-shadow: var(--btn-cta-shadow);
 }
@@ -451,22 +506,133 @@ button {
   width: 32px;
   padding: 0;
 }
-.shots-pill-btn.accent-grad {
-  background: var(--btn-cta-bg);
-  color: var(--btn-cta-ink);
-  border: 1px solid var(--btn-cta-bg);
-  box-shadow: var(--btn-cta-shadow);
-  font-weight: 700;
-}
-.shots-pill-btn.accent-grad:hover {
-  filter: brightness(0.94);
-}
+/* One CTA look, two names: .accent-grad and .cta-white were byte-identical
+   except cta-white had no :hover (§6.4). Both now share one rule and the
+   same hover. */
+.shots-pill-btn.accent-grad,
 .shots-pill-btn.cta-white {
   background: var(--btn-cta-bg);
   color: var(--btn-cta-ink);
-  font-weight: 700;
   border: 1px solid var(--btn-cta-bg);
   box-shadow: var(--btn-cta-shadow);
+  font-weight: 700;
+}
+.shots-pill-btn.accent-grad:hover,
+.shots-pill-btn.cta-white:hover {
+  filter: brightness(0.94);
+}
+/* Named pill heights (§6.4): canonical height is 32px (the base rule).
+   Inline height overrides elsewhere should migrate to these variants. */
+.shots-pill-btn.size-24 { height: 24px; }
+.shots-pill-btn.size-26 { height: 26px; }
+.shots-pill-btn.size-28 { height: 28px; }
+.shots-pill-btn.size-30 { height: 30px; }
+.shots-pill-btn.size-34 { height: 34px; }
+
+/* ================= BUTTON PRIMITIVE (.btn) — StudioPrimitives <Button> =================
+   The single canonical button for new work (§6.3). Existing code keeps its
+   own classes; new panels should use <Button variant size> instead of raw
+   <button> + inline styles. Same look as .shots-pill-btn: fully rounded
+   (var(--r-pill)), 32px md / 28px sm, no visual redesign. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-btn-md);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, transform 0.1s ease, filter 0.14s ease;
+}
+.btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-btn-sm); }
+.btn-md { height: 32px; }
+.btn-primary {
+  background: var(--btn-cta-bg);
+  color: var(--btn-cta-ink);
+  border: 1px solid var(--btn-cta-bg);
+  box-shadow: var(--btn-cta-shadow);
+  font-weight: 700;
+}
+.btn-primary:hover { filter: brightness(0.94); }
+.btn-secondary {
+  background: var(--btn-bg);
+  color: var(--primary);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--btn-shadow);
+}
+.btn-secondary:hover { background: var(--btn-hover); border-color: var(--glass-rim-hard); }
+.btn-ghost {
+  background: transparent;
+  color: var(--primary);
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+.btn-ghost:hover { background: var(--panel-hover); }
+.btn-danger {
+  background: var(--danger);
+  color: var(--inverse-ink);
+  border: 1px solid var(--danger);
+  box-shadow: var(--btn-shadow);
+  font-weight: 700;
+}
+.btn-danger:hover { filter: brightness(0.94); }
+.btn:active { transform: scale(0.975); }
+.btn:disabled {
+  opacity: var(--btn-disabled-opacity);
+  cursor: not-allowed;
+  transform: none;
+  filter: none;
+}
+
+/* Bare text / link-style buttons (§6.7). The global reset leaves bare
+   <button>s as unstyled text; adopt .btn-text for the stage zoom − / 100% / +
+   controls and link-style buttons (CSS only — no JSX changed here). */
+.btn-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: var(--r-control);
+  color: var(--primary);
+  font-size: var(--fs-btn-sm);
+  font-weight: 600;
+  background: transparent;
+}
+.btn-text:hover { background: var(--panel-hover); }
+.btn-text:active { transform: scale(0.975); }
+.btn-text:disabled { opacity: var(--btn-disabled-opacity); cursor: not-allowed; }
+
+/* Icon-only buttons, three sizes (§6.6). Existing classes map onto them:
+   .tl-icon-btn and .icon-btn-xs are 28px (md), .layer-mini-btn is 24px
+   (sm), .shots-pill-btn.icon-only is 32px (lg). The 38px gestures FAB
+   is a deliberate exception (floating action button, not a toolbar icon). */
+.icon-btn-sm, .icon-btn-md, .icon-btn-lg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 9px;
+  color: var(--primary);
+  background: var(--btn-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--btn-shadow);
+  transition: background 0.13s ease, transform 0.1s ease;
+}
+.icon-btn-sm { width: 24px; height: 24px; }
+.icon-btn-md { width: 28px; height: 28px; }
+.icon-btn-lg { width: 32px; height: 32px; }
+.icon-btn-sm:hover, .icon-btn-md:hover, .icon-btn-lg:hover { background: var(--btn-hover); }
+.icon-btn-sm:active, .icon-btn-md:active, .icon-btn-lg:active { transform: scale(0.975); }
+.icon-btn-sm:disabled, .icon-btn-md:disabled, .icon-btn-lg:disabled {
+  opacity: var(--btn-disabled-opacity);
+  cursor: not-allowed;
+  transform: none;
 }
 
 /* Category Tab Switcher (Slide | Mockup | Layers | Audio) */
@@ -497,7 +663,7 @@ button {
   height: 44px;
   border-radius: var(--r-control);
   color: var(--primary-60);
-  font-size: 10.5px;
+  font-size: var(--fs-btn-sm);
   font-weight: 600;
   transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
@@ -519,7 +685,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11.5px;
+  font-size: var(--fs-btn-md);
   font-weight: 600;
   color: var(--primary-60);
   margin-bottom: 6px;
@@ -552,7 +718,7 @@ button {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: var(--fs-btn-md);
   font-weight: 600;
   color: var(--primary-60);
   transition: background 0.13s ease, color 0.13s ease, box-shadow 0.13s ease;
@@ -602,7 +768,7 @@ button {
 .shots-slider-text {
   position: relative;
   z-index: 2;
-  font-size: 11.5px;
+  font-size: var(--fs-btn-md);
   font-weight: 500;
   color: var(--primary-60);
   pointer-events: none;
@@ -610,7 +776,7 @@ button {
 .shots-slider-val {
   position: relative;
   z-index: 2;
-  font-size: 11.5px;
+  font-size: var(--fs-btn-md);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--primary);
@@ -630,7 +796,7 @@ button {
   gap: 4px;
   padding: 0;
   color: var(--primary-60);
-  font-size: 10px;
+  font-size: var(--fs-btn-xs);
   font-weight: 500;
 }
 .shots-style-thumb {
@@ -674,7 +840,7 @@ button {
   background: var(--panel-dim);
   border: 1px solid var(--glass-border);
   color: var(--primary-60);
-  font-size: 11px;
+  font-size: var(--fs-btn-sm);
   font-weight: 600;
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
@@ -786,9 +952,9 @@ button {
   padding: 2px 6px;
   border-radius: 5px;
   background: rgba(12, 12, 16, 0.80);
-  font-size: 10px;
+  font-size: var(--fs-btn-xs);
   font-weight: 600;
-  color: #ffffff;
+  color: var(--inverse-ink);
 }
 
 /* Pagination Pill (1 2 3) */
@@ -806,9 +972,13 @@ button {
   width: 24px;
   height: 24px;
   border-radius: 99px;
-  font-size: 11px;
+  font-size: var(--fs-btn-sm);
   font-weight: 700;
   color: var(--primary-60);
+}
+.shots-page-btn:hover {
+  background: var(--panel-hover);
+  color: var(--primary);
 }
 .shots-page-btn.active {
   background: var(--panel-active);
@@ -892,7 +1062,7 @@ button {
   background: transparent;
   border: none;
   outline: none;
-  font-size: 12.5px;
+  font-size: var(--fs-btn-lg);
   font-weight: 600;
   color: var(--primary);
   width: 100%;
@@ -975,7 +1145,7 @@ button {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: var(--fs-btn-sm);
   font-weight: 600;
   color: var(--primary-60);
   transition: background 0.12s ease, color 0.12s ease;
@@ -989,8 +1159,8 @@ button {
   color: var(--secondary);
 }
 .stage-tool-btn.recording {
-  background: #ef4444;
-  color: #ffffff;
+  background: var(--danger);
+  color: var(--inverse-ink);
 }
 
 /* Stage Viewport Zoom Pill (Bottom-Right beside Gestures FAB) */
@@ -1007,7 +1177,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--fs-btn-md);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--primary);
@@ -1080,9 +1250,9 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
+  font-size: var(--fs-btn-xs);
   font-weight: 700;
-  color: #fff;
+  color: var(--inverse-ink);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
 .dock-slide-thumb.active {
@@ -1100,12 +1270,15 @@ button {
   border: 1px solid var(--glass-border);
   box-shadow: var(--btn-shadow);
   color: var(--primary);
-  font-size: 12.5px;
+  font-size: var(--fs-btn-lg);
   font-weight: 600;
   transition: background 0.14s ease, transform 0.1s ease;
 }
 .dock-mode-btn:hover {
   background: var(--btn-hover);
+}
+.dock-mode-btn:active {
+  transform: scale(0.975);
 }
 .dock-mode-btn.timeline-on {
   background: var(--btn-cta-bg);
@@ -1176,8 +1349,8 @@ button {
   display: none;
 }
 .tl-icon-btn {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   border-radius: 9px;
   display: inline-flex;
@@ -1191,6 +1364,9 @@ button {
 }
 .tl-icon-btn:hover {
   background: var(--btn-hover);
+}
+.tl-icon-btn:active {
+  transform: scale(0.975);
 }
 .tl-icon-btn.playing {
   background: var(--btn-cta-bg);
@@ -1206,7 +1382,7 @@ button {
   border-radius: 8px;
   background: var(--panel-dim);
   border: 1px solid var(--glass-border);
-  font-size: 11px;
+  font-size: var(--fs-btn-sm);
   font-variant-numeric: tabular-nums;
   color: var(--primary);
   flex-shrink: 0;
@@ -1217,7 +1393,7 @@ button {
   border: none;
   outline: none;
   text-align: right;
-  font-size: 11px;
+  font-size: var(--fs-btn-sm);
   font-variant-numeric: tabular-nums;
   -moz-appearance: textfield;
   appearance: textfield;
@@ -1286,7 +1462,7 @@ button {
   gap: 6px;
   padding: 0 8px;
   border-radius: 9px;
-  font-size: 11.5px;
+  font-size: var(--fs-btn-md);
   font-weight: 600;
   color: var(--primary-60);
   white-space: nowrap;
@@ -1305,7 +1481,7 @@ button {
 }
 .timeline-track-label-row.sub {
   padding-left: 24px;
-  font-size: 11px;
+  font-size: var(--fs-btn-sm);
   font-weight: 500;
   color: var(--primary-36);
 }
@@ -1342,7 +1518,7 @@ button {
   gap: 4px;
   padding: 0 6px;
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--fs-btn-sm);
   font-weight: 600;
   color: var(--clip-ink);
   min-width: 22px;
@@ -1362,31 +1538,67 @@ button {
   box-shadow: 0 0 0 1.5px var(--primary);
   border-color: var(--primary);
 }
+/* One definition per clip-bar type (§6.9) — merged from the two duplicate
+   blocks. Winning values kept: .zoom-bar border 0.32 (the later block's
+   value), plus the .selected variants that only the later block had. */
 .timeline-clip-bar.overlay-bar {
-  background: #2e2e38;
+  background: var(--clip-overlay-bg);
   border-color: rgba(255, 255, 255, 0.22);
 }
 .timeline-clip-bar.overlay-bar.selected {
-  background: #3b3b47;
+  background: var(--clip-overlay-bg-selected);
   border-color: var(--primary);
 }
+/* Plan 2: overlay keyframe clips (decomposed entrances, Auto-Key moves) —
+   a thin amber strip along the bottom of the overlay's lane row. Amber so
+   it reads as "keyframes" at a glance, distinct from every lane colour. */
+.timeline-clip-bar.keyframe-bar {
+  background: rgba(245, 158, 11, 0.35);
+  border-color: rgba(245, 158, 11, 0.75);
+  border-radius: 4px;
+  padding: 0;
+  min-width: 8px;
+}
+.timeline-clip-bar.keyframe-bar:hover {
+  filter: brightness(1.25);
+}
+.timeline-clip-bar.keyframe-bar.selected {
+  background: rgba(245, 158, 11, 0.6);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1.5px var(--primary);
+}
 .timeline-clip-bar.callout-bar {
-  background: #363640;
+  background: var(--clip-callout-bg);
   border-color: rgba(255, 255, 255, 0.24);
+  color: var(--inverse-ink);
+}
+.timeline-clip-bar.callout-bar.selected {
+  background: var(--clip-callout-bg-selected);
+  border-color: var(--primary);
 }
 .timeline-clip-bar.cursor-bar {
-  background: #42424d;
+  background: var(--clip-cursor-bg);
   border-color: rgba(255, 255, 255, 0.26);
+  color: var(--inverse-ink);
+}
+.timeline-clip-bar.cursor-bar.selected {
+  background: var(--clip-cursor-bg-selected);
+  border-color: var(--primary);
 }
 .timeline-clip-bar.zoom-bar {
-  background: #1c1c24;
-  border-color: rgba(255, 255, 255, 0.3);
+  background: var(--clip-zoom-bg);
+  border-color: rgba(255, 255, 255, 0.32);
+  color: var(--inverse-ink);
+}
+.timeline-clip-bar.zoom-bar.selected {
+  background: var(--clip-zoom-bg-selected);
+  border-color: var(--primary);
 }
 .timeline-clip-diamond {
   width: 9px;
   height: 9px;
-  background: #ffffff;
-  border: 1.5px solid #09090b;
+  background: var(--inverse-ink);
+  border: 1.5px solid var(--btn-cta-ink);
   transform: rotate(45deg);
   flex-shrink: 0;
   cursor: ew-resize;
@@ -1425,7 +1637,7 @@ button {
   padding: 5px 10px;
   border-radius: 9px;
   color: var(--primary-60);
-  font-size: 11.5px;
+  font-size: var(--fs-btn-md);
   font-weight: 600;
   margin-top: 3px;
   width: fit-content;
@@ -1443,11 +1655,11 @@ button {
   gap: 8px;
 }
 .insp-label {
-  font-size: 11.5px;
+  font-size: var(--fs-btn-md);
   color: var(--primary-60);
 }
 .insp-sub-label {
-  font-size: 10px;
+  font-size: var(--fs-btn-xs);
   color: var(--primary-36);
   text-align: center;
   margin-top: 2px;
@@ -1469,24 +1681,13 @@ button {
   border-radius: 9px;
   padding: 6px 6px;
   text-align: center;
-  font-size: 11.5px;
+  font-size: var(--fs-btn-md);
   font-variant-numeric: tabular-nums;
   color: var(--primary);
   outline: none;
 }
 .insp-num-input:focus {
   border-color: var(--mockup-accent);
-}
-.insp-select {
-  width: 100%;
-  background: var(--panel-dim);
-  border: 1px solid var(--glass-border);
-  border-radius: 10px;
-  padding: 7px 10px;
-  color: var(--primary);
-  font-size: 12px;
-  font-weight: 500;
-  outline: none;
 }
 .insp-textarea {
   width: 100%;
@@ -1533,7 +1734,7 @@ button {
   border: none;
   outline: none;
   color: var(--primary);
-  font-size: 11.5px;
+  font-size: var(--fs-btn-md);
   font-family: var(--font-mono);
 }
 
@@ -1580,7 +1781,11 @@ button {
   align-items: center;
   gap: 2px;
   color: var(--primary-60);
-  font-size: 9px;
+  font-size: var(--fs-btn-xs);
+}
+.easing-tile:hover {
+  background: var(--panel-hover);
+  color: var(--primary);
 }
 .easing-tile.active {
   background: var(--panel-active);
@@ -1608,7 +1813,7 @@ button {
   padding: 7px 10px;
   border-radius: 10px;
   color: var(--primary-60);
-  font-size: 12.5px;
+  font-size: var(--fs-btn-lg);
   font-weight: 500;
   text-align: left;
 }
@@ -1623,8 +1828,8 @@ button {
 }
 
 .icon-btn-xs {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
@@ -1674,7 +1879,7 @@ button {
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--fs-btn-sm);
   font-weight: 600;
   color: var(--primary-60);
 }
@@ -1720,11 +1925,15 @@ button {
 .dash-tab-pill {
   padding: 5px 12px;
   border-radius: 99px;
-  font-size: 12px;
+  font-size: var(--fs-btn-md);
   font-weight: 600;
   color: var(--primary-60);
   background: var(--panel-dim);
   border: 1px solid var(--glass-border);
+}
+.dash-tab-pill:hover {
+  background: var(--panel-hover);
+  color: var(--primary);
 }
 .dash-tab-pill.active {
   background: var(--primary);
@@ -1766,7 +1975,7 @@ button {
   gap: 6px;
 }
 .dash-card-title {
-  font-size: 12.5px;
+  font-size: var(--fs-btn-lg);
   font-weight: 600;
   color: var(--primary);
   white-space: nowrap;
@@ -1774,7 +1983,7 @@ button {
   text-overflow: ellipsis;
 }
 .dash-card-sub {
-  font-size: 11px;
+  font-size: var(--fs-btn-sm);
   color: var(--primary-60);
 }
 .dash-device-card {
@@ -1847,45 +2056,13 @@ button {
   background: var(--modal);
   border: 1px solid var(--glass-border);
   color: var(--primary);
-  font-size: 12.5px;
+  font-size: var(--fs-btn-lg);
   font-weight: 600;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
   z-index: 160;
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-/* Quick 1-Click Device Switcher Bar */
-.shots-quick-device-bar {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.2fr) 30px;
-  gap: 3px;
-  margin-bottom: 6px;
-}
-.shots-qd-chip {
-  height: 26px;
-  padding: 0 2px;
-  border-radius: 8px;
-  background: var(--panel-dim);
-  border: 1px solid var(--glass-border);
-  color: var(--primary-60);
-  font-size: 10px;
-  font-weight: 600;
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
-}
-.shots-qd-chip:hover {
-  background: var(--panel-active);
-  color: var(--primary);
-}
-.shots-qd-chip.active {
-  background: var(--primary);
-  color: var(--panel);
-  border-color: var(--primary);
 }
 
 /* Compact 5-Dot Orbit D-Pad inside 3D Camera Well */
@@ -1895,35 +2072,6 @@ button {
   gap: 3px;
   justify-content: center;
   padding: 2px 0;
-}
-
-/* Monochrome Timeline Clip Bar Variants */
-.timeline-clip-bar.callout-bar {
-  background: #363640;
-  border-color: rgba(255, 255, 255, 0.24);
-  color: #ffffff;
-}
-.timeline-clip-bar.callout-bar.selected {
-  background: #444452;
-  border-color: var(--primary);
-}
-.timeline-clip-bar.cursor-bar {
-  background: #42424d;
-  border-color: rgba(255, 255, 255, 0.26);
-  color: #ffffff;
-}
-.timeline-clip-bar.cursor-bar.selected {
-  background: #525260;
-  border-color: var(--primary);
-}
-.timeline-clip-bar.zoom-bar {
-  background: #1c1c24;
-  border-color: rgba(255, 255, 255, 0.32);
-  color: #ffffff;
-}
-.timeline-clip-bar.zoom-bar.selected {
-  background: #272733;
-  border-color: var(--primary);
 }
 
 /* Timeline Beat Marker Flag */
@@ -1976,8 +2124,8 @@ button {
   width: 10px;
   height: 10px;
   border-radius: 99px;
-  background: #ef4444;
-  box-shadow: 0 0 10px rgba(239, 68, 68, 0.85);
+  background: var(--danger);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--danger) 85%, transparent);
   animation: lvnRecPulse 1.1s ease-in-out infinite;
 }
 @keyframes lvnRecPulse {
@@ -2010,7 +2158,7 @@ button {
 
 /* Active Card Monochrome Selection Ring */
 .director-card-active {
-  border-color: var(--primary) !important;
+  border-color: var(--primary);
   box-shadow: 0 0 0 1.5px var(--primary);
 }
 
@@ -2028,7 +2176,7 @@ button {
   border: 1px solid var(--glass-border);
   box-shadow: var(--btn-shadow);
   color: var(--primary);
-  font-size: 12px;
+  font-size: var(--fs-btn-md);
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -2089,7 +2237,7 @@ button {
   background: var(--panel-dim);
   border: 1px solid var(--glass-border);
   color: var(--primary);
-  font-size: 11.5px;
+  font-size: var(--fs-btn-md);
   outline: none;
   margin-bottom: 2px;
 }
@@ -2112,7 +2260,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fs-btn-md);
   font-weight: 500;
   color: var(--primary-60);
   text-align: left;
@@ -2148,7 +2296,7 @@ button {
 }
 .studio-ctx-header {
   padding: 4px 9px 5px;
-  font-size: 10px;
+  font-size: var(--fs-btn-xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -2168,7 +2316,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--fs-btn-md);
   font-weight: 500;
   color: var(--primary);
   text-align: left;
@@ -2179,14 +2327,14 @@ button {
   background: var(--panel-hover);
 }
 .studio-ctx-item:disabled {
-  opacity: 0.34;
+  opacity: var(--btn-disabled-opacity);
   cursor: not-allowed;
 }
 .studio-ctx-item.danger {
   color: var(--danger);
 }
 .studio-ctx-item.danger:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.12);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 .studio-ctx-left {
   display: inline-flex;
@@ -2195,7 +2343,7 @@ button {
   min-width: 0;
 }
 .studio-ctx-kbd {
-  font-size: 10px;
+  font-size: var(--fs-btn-xs);
   font-family: var(--font-mono);
   color: var(--primary-36);
   flex-shrink: 0;
@@ -2211,7 +2359,7 @@ button {
   background: var(--btn-bg);
   border: 1px solid var(--glass-border);
   color: var(--primary-60);
-  font-size: 11.5px;
+  font-size: var(--fs-btn-md);
   font-weight: 500;
   cursor: pointer;
   transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
@@ -2235,8 +2383,8 @@ button {
   flex-shrink: 0;
 }
 .layer-mini-btn {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border-radius: 6px;
   display: inline-flex;
   align-items: center;
@@ -2253,7 +2401,7 @@ button {
   align-items: center;
   gap: 6px;
   padding: 2px 4px;
-  font-size: 9.5px;
+  font-size: var(--fs-btn-xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -2269,7 +2417,7 @@ button {
 
 /* ================= MOBILE RESPONSIVE STUDIO & SLIDE-OVER INSPECTORS ================= */
 .mobile-only-btn {
-  display: none !important;
+  display: none;
 }
 .mobile-sheet-scrim {
   display: none;
@@ -2281,7 +2429,7 @@ button {
     gap: 4px;
   }
   .mobile-only-btn {
-    display: inline-flex !important;
+    display: inline-flex;
   }
   .shots-top-workspace {
     position: relative;
@@ -2289,11 +2437,11 @@ button {
   .shots-top-workspace > aside,
   .shots-top-workspace > .shots-left-panel,
   .shots-top-workspace > .shots-right-panel {
-    position: fixed !important;
+    position: fixed;
     top: 6px;
     bottom: 66px;
-    width: min(340px, 88vw) !important;
-    max-width: 88vw !important;
+    width: min(340px, 88vw);
+    max-width: 88vw;
     z-index: 60;
     transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
     pointer-events: none;

@@ -1,5 +1,5 @@
 /**
- * LvnRotate v5.0 Hover-Target Pinch/Wheel Zoom & Infinite Stage Viewport Controller
+ * DemoPage v5.0 Hover-Target Pinch/Wheel Zoom & Infinite Stage Viewport Controller
  * - Uses native `{ passive: false }` listeners so finger pinch / Ctrl+Wheel NEVER zooms the webpage!
  * - Context-aware target resolution:
  *     1. Hovering a 2D Overlay (Text, Shape, SVG, Bento, Chart, Logo) -> scales that exact element!

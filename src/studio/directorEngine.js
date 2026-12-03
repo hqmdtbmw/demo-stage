@@ -1,5 +1,5 @@
 /**
- * LvnRotate v3.0 Script-to-Storyboard Director Engine
+ * DemoPage v3.0 Script-to-Storyboard Director Engine
  * Turns a plain-English product script + optional screenshots/videos + Brand Kit
  * into a fully timed, choreographed multi-slide demo film with 3D camera sweeps,
  * Smart Zooms, Cursor Clicks, Metric Cards, Keystroke HUDs, Word-Synced Captions, and Transitions!
@@ -96,7 +96,7 @@ export function estimateBeatDuration(text) {
 export function buildDirectorStoryboard({
   archetypeId = 'saas-launch',
   script = '',
-  brandName = 'LvnRotate',
+  brandName = 'DemoPage',
   brandKit = null,
   mediaItems = [],
   includeCaptions = true,
@@ -105,7 +105,7 @@ export function buildDirectorStoryboard({
 }) {
   const arch = DIRECTOR_ARCHETYPES.find((a) => a.id === archetypeId) || DIRECTOR_ARCHETYPES[0];
   const beats = splitScriptIntoBeats(script || arch.defaultScript);
-  const brand = (brandKit?.brandName || brandName || 'LvnRotate').trim();
+  const brand = (brandKit?.brandName || brandName || 'DemoPage').trim();
   const accent = brandKit?.primaryColor || '#ff0065';
   const metricAccent = brandKit?.accentColor || '#129e69';
   const fontFam = brandKit?.customFontName || brandKit?.fontFamily || 'Archivo';

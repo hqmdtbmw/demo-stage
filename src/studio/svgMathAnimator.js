@@ -1,5 +1,5 @@
 /**
- * LvnRotate v5.0 Mathematical SVG Geometry Analyzer & 10-Mode Auto-Animator
+ * DemoPage v5.0 Mathematical SVG Geometry Analyzer & 10-Mode Auto-Animator
  * Parses ANY raw <svg> markup (Iconify, DiceBear characters, uploaded SVGs, built-in doodles)
  * into normalized 128-point Arc-Length Parameterized Sub-Paths, computes centroids & spatial
  * part clusters (head/torso/detail), optionally roughifies crisp icons into hand-drawn ink,
@@ -15,9 +15,20 @@ function isComplexHierarchicalSvg(svgXml = '') {
   return /<g\b[^>]*transform=/i.test(svgXml) || /<(?:mask|clipPath|use|linearGradient|radialGradient)\b/i.test(svgXml);
 }
 
+// Cheap deterministic hash of a whole SVG string (djb2). The raster cache
+// key used to be `${length}::${first 120 chars}`, which COLLIDES for SVGs
+// that differ only past char 120 — e.g. S4's three gradient backgrounds
+// (same length, same prefix, different stop colours) all rendered as
+// whichever loaded first. The full-string hash makes the key exact.
+function hashSvgXml(svgXml = '') {
+  let h = 5381;
+  for (let i = 0; i < svgXml.length; i++) h = ((h << 5) + h + svgXml.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
 function getTransparentSvgRaster(svgXml = '', inkColor = null) {
   if (typeof Image === 'undefined' || !svgXml) return null;
-  const key = `${inkColor || 'orig'}::${svgXml.length}::${svgXml.slice(0, 120)}`;
+  const key = `${inkColor || 'orig'}::${svgXml.length}::${hashSvgXml(svgXml)}`;
   let rec = svgRasterCache.get(key);
   if (!rec) {
     // Strip opaque full-canvas background rects & inject currentColor if requested
@@ -327,6 +338,14 @@ export function analyzeSvgGeometry(svgXml = '') {
     const attrs = m[2] || '';
     const fill = parseAttr(attrs, 'fill') ?? rootFill ?? 'none';
     const stroke = parseAttr(attrs, 'stroke') ?? rootStroke ?? (fill === 'none' ? 'currentColor' : 'none');
+    // Per-element opacity (fill-opacity / stroke-opacity / opacity) — the
+    // math path previously ignored these, so faint clouds and stars in
+    // procedural SVGs (e.g. earthBgSvg) rendered solid. `opacity` scales
+    // both fill and stroke, matching the SVG spec and the raster path.
+    const opNum = (v) => { const n = parseFloat(v ?? '1'); return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 1; };
+    const elOpacity = opNum(parseAttr(attrs, 'opacity'));
+    const fillOpacity = opNum(parseAttr(attrs, 'fill-opacity')) * elOpacity;
+    const strokeOpacity = opNum(parseAttr(attrs, 'stroke-opacity')) * elOpacity;
 
     let subs = [];
     if (tag === 'path') {
@@ -395,6 +414,8 @@ export function analyzeSvgGeometry(svgXml = '') {
         closed: sub.closed,
         fill,
         stroke,
+        fillOpacity,
+        strokeOpacity,
         bounds: { minX, minY, maxX, maxY, cx, cy, w: maxX - minX, h: maxY - minY },
       });
     }
@@ -555,11 +576,25 @@ export function renderAnimatedSvgLayer({
   cx,
   cy,
   isTimeline,
+  animScale,
+  animAlpha,
   slideBgHex = null,
 }) {
-  const baseScale = ov.scale ?? 1;
-  const bw = Math.max(40, (ov.boxW ?? 240) * scaleUnit * baseScale);
-  const bh = Math.max(40, (ov.boxH ?? 240) * scaleUnit * baseScale);
+  // Plan 2: animScale/animAlpha arrive from the compositor's clip evaluation
+  // (ov.scale x keyPose.scale); without them a scale/opacity keyframe on an
+  // SVG was silently ignored. They already include ov.scale/ov.opacity.
+  const baseScale = animScale ?? (ov.scale ?? 1);
+  const effAlpha = animAlpha ?? (ov.opacity ?? 1);
+  // Engine fix (Plan 2 re-verification, 3 Dec 2026): the old 40px floor
+  // silently inflated every small SVG to ~85 design px (a boxW-30 mark
+  // specifies 14.3 canvas px at 838px stage, rendered floored to 40px),
+  // voiding template sizes — Island S1's mark fix (60→30) was invisible
+  // because of it. The floor guards nothing in the render math (bw/bh are
+  // never divisors here; the raster path already guards with
+  // Math.max(1, img.naturalWidth)), so the only guard needed is against a
+  // zero/negative size. Selection keeps its own hit slop in the compositor.
+  const bw = Math.max(1, (ov.boxW ?? 240) * scaleUnit * baseScale);
+  const bh = Math.max(1, (ov.boxH ?? 240) * scaleUnit * baseScale);
 
   const start = ov.startTime ?? 0;
   const dur = Math.max(0.25, ov.duration ?? 4);
@@ -595,7 +630,7 @@ export function renderAnimatedSvgLayer({
     ctx.translate(cx + gm.dx * scaleUnit, cy + gm.dy * scaleUnit);
     if (rotRad || gm.rot) ctx.rotate(rotRad + gm.rot);
     ctx.scale(gm.sx, gm.sy);
-    ctx.globalAlpha = Math.max(0, Math.min(1, (ov.opacity ?? 1) * gm.alpha));
+    ctx.globalAlpha = Math.max(0, Math.min(1, effAlpha * gm.alpha));
     if (ov.shadow === true) {
       ctx.shadowColor = 'rgba(0,0,0,0.22)';
       ctx.shadowBlur = 16 * scaleUnit;
@@ -630,7 +665,7 @@ export function renderAnimatedSvgLayer({
   ctx.save();
   ctx.translate(cx, cy);
   if (rotRad) ctx.rotate(rotRad);
-  ctx.globalAlpha = Math.max(0, Math.min(1, ov.opacity ?? 1));
+  ctx.globalAlpha = Math.max(0, Math.min(1, effAlpha));
 
   // STRICT ZERO-SHADOW DEFAULT: shadow ONLY when ov.shadow === true
   if (ov.shadow === true) {
@@ -700,7 +735,10 @@ export function renderAnimatedSvgLayer({
     if (pm.rot) ctx.rotate(pm.rot);
     ctx.scale(pm.sx, pm.sy);
     ctx.translate(-pivotX, -pivotY);
-    ctx.globalAlpha = Math.max(0, Math.min(1, (ov.opacity ?? 1) * pm.alpha));
+    // Per-part alpha: the overlay/clip alpha times the element's own
+    // fill-opacity (for the fill) / stroke-opacity (for the stroke).
+    const partAlpha = Math.max(0, Math.min(1, effAlpha * pm.alpha));
+    ctx.globalAlpha = partAlpha * (part.fillOpacity ?? 1);
 
     const resolveCol = (c) => {
       if (!c || c === 'none' || c === 'transparent') return null;
@@ -724,6 +762,7 @@ export function renderAnimatedSvgLayer({
     }
 
     ctx.strokeStyle = strokeCol;
+    ctx.globalAlpha = partAlpha * (part.strokeOpacity ?? 1);
     ctx.lineWidth = baseStrokeW;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -772,7 +811,7 @@ export function renderAnimatedSvgLayer({
   if (animStyle === 'outline-splash' && globalMotion.splashP > 0 && isTimeline) {
     const sp = globalMotion.splashP;
     ctx.fillStyle = accentInk;
-    ctx.globalAlpha = (ov.opacity ?? 1) * (1 - sp);
+    ctx.globalAlpha = effAlpha * (1 - sp);
     const rcx = vb.x + vb.w / 2;
     const rcy = vb.y + vb.h / 2;
     for (let i = 0; i < 10; i++) {

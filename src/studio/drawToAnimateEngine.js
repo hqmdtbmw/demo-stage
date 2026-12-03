@@ -1,5 +1,5 @@
 /**
- * LvnRotate v5.0 Draw-to-Animate Unistroke Engine & Live Performance Motion Recorder
+ * DemoPage v5.0 Draw-to-Animate Unistroke Engine & Live Performance Motion Recorder
  * - Douglas-Peucker simplification & geometric primitive classifier (circle, rect, line, arrow, freehand)
  * - Outputs BOTH hand-drawn raw sketch AND clean snapped vector for 1-click toggle
  * - Arc-length trim-path animation + Attach-Item-to-Drawn-Path motion evaluation
@@ -307,6 +307,8 @@ export function drawDrawnMotionLayer({
   cx,
   cy,
   isTimeline,
+  animScale,
+  animAlpha,
 }) {
   const pts = ov.snapClean ? ov.snappedPoints : ov.rawPoints;
   if (!Array.isArray(pts) || pts.length < 2) {
@@ -320,7 +322,8 @@ export function drawDrawnMotionLayer({
   const rawP = isTimeline ? Math.max(0, Math.min(1, localT / speed)) : 1;
   const trimP = evalEasing('outCubic', rawP);
 
-  const sc = ov.scale ?? 1;
+  // Plan 2: clip scale/opacity arrive from the compositor (see drawBentoGridLayer).
+  const sc = animScale ?? (ov.scale ?? 1);
   const rotRad = ((ov.rotation || 0) * Math.PI) / 180;
   const strokeCol = ov.strokeColor || '#09090B';
   const strokeW = Math.max(1.5, (ov.strokeWidth ?? 3) * scaleUnit);
@@ -351,7 +354,7 @@ export function drawDrawnMotionLayer({
     const ps = 1 + Math.sin(localT * 4.2) * 0.045;
     ctx.scale(ps, ps);
   }
-  ctx.globalAlpha = Math.max(0, Math.min(1, ov.opacity ?? 1));
+  ctx.globalAlpha = Math.max(0, Math.min(1, animAlpha ?? (ov.opacity ?? 1)));
   if (ov.shadow === true) {
     ctx.shadowColor = 'rgba(0,0,0,0.22)';
     ctx.shadowBlur = 12 * scaleUnit;

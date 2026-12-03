@@ -50,7 +50,7 @@ function createBrowserChromeTexture(styleId, urlText = 'lvnrotate.app') {
     ctx.fill();
     ctx.fillStyle = st.dark ? '#e4e4ec' : '#18181b';
     ctx.font = '600 22px Inter, sans-serif';
-    ctx.fillText((urlText || 'LvnRotate').slice(0, 22), 174, 58);
+    ctx.fillText((urlText || 'DemoPage').slice(0, 22), 174, 58);
 
     // URL pill on right
     ctx.fillStyle = st.dark ? '#121216' : '#e4e4e7';
@@ -374,7 +374,7 @@ function buildDeviceRig(deviceSpec, devState, screenTexture) {
   let screenMesh = null;
 
   if (deviceSpec.isScreenshot) {
-    // LvnRotate Adaptive Screenshot Frame with 10 Glass / Liquid / Metal / Bezel / Inset / Border Styles!
+    // DemoPage Adaptive Screenshot Frame with 10 Glass / Liquid / Metal / Bezel / Inset / Border Styles!
     const st = SCREENSHOT_STYLE_MAP[devState.screenshotStyle] || SCREENSHOT_STYLE_MAP.default;
     const pad = st.pad || 0;
     const outerW = w + pad * 2;
@@ -444,7 +444,7 @@ function buildDeviceRig(deviceSpec, devState, screenTexture) {
   }
 
   if (deviceSpec.isBrowser) {
-    // LvnRotate Safari / Chrome / Arc Light & Dark 3D Browser Window with Live URL Bar!
+    // DemoPage Safari / Chrome / Arc Light & Dark 3D Browser Window with Live URL Bar!
     const bStyle = BROWSER_STYLE_MAP[devState.browserStyle] || BROWSER_STYLE_MAP['safari-light'];
     const chromeH = 0.44 * (devState.windowScale || 1.0);
     const outerShape = createRoundedRectShape(w, h, r);
@@ -1012,7 +1012,7 @@ export class LvnRotate3DEngine {
 
     // 2. Procedural built-in screen
     const preset = devState.screenPreset || 'placeholder';
-    const brandText = devState.screenBrandText || 'LvnRotate';
+    const brandText = devState.screenBrandText || 'DemoPage';
     const rotateLand = Boolean(devState.landscape);
     const key = `proc:${preset}:${spec.screenW}x${spec.screenH}:${brandText}:${rotateLand ? 'L' : 'P'}`;
     if (mediaCache.has(key)) {
@@ -1121,6 +1121,13 @@ export class LvnRotate3DEngine {
           depthWrite: false,
         });
         const shadowMesh = new THREE.Mesh(new THREE.PlaneGeometry(spec.bodyW * 2.1, spec.bodyH * 1.45), shMat);
+        // §2.2 — the shadow plane is 2.1x x 1.45x the device and lives in the
+        // device's wrapper (which carries the device uid), so the raycaster
+        // resolved nearly the whole stage to "device": dragging "empty
+        // canvas" grabbed the device instead of orbiting, and the 2-zone
+        // pointer router had no empty zone to orbit from. A shadow is a
+        // visual effect, not a grab target — it must never raycast.
+        shadowMesh.raycast = () => {};
         wrapper.add(shadowMesh);
 
         // Subtle selection outline frame
@@ -1128,6 +1135,12 @@ export class LvnRotate3DEngine {
         const outlineMat = new THREE.LineBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.65 });
         const outlineMesh = new THREE.LineSegments(outlineGeom, outlineMat);
         outlineMesh.visible = false;
+        // §2.2 — same phantom-hit trap as the shadow plane: THREE's raycaster
+        // ignores `visible`, and Line raycasts use a 1-unit threshold, so
+        // this invisible outline's effective hit area is the device box
+        // grown by 1 unit on every side — nearly the whole stage. It must
+        // never raycast; the device's own meshes are the grab target.
+        outlineMesh.raycast = () => {};
         rig.root.add(outlineMesh);
 
         this.stageGroup.add(wrapper);

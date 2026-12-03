@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from './Icons';
 
 /**
- * Unified Monochrome Right-Click Context Menu for LvnRotate Stage & Layers
+ * Unified Monochrome Right-Click Context Menu for DemoPage Stage & Layers
  * Portal-rendered with automatic viewport clamping, keyboard dismissal, and shortcut badges.
  */
 export default function StudioContextMenu({ open, x = 0, y = 0, title, items = [], onClose }) {

@@ -1,5 +1,5 @@
 /**
- * LvnRotate v6.1 WCAG 2.1 Local Pixel Auto-Contrast & Smart Brand Ink Solver
+ * DemoPage v6.1 WCAG 2.1 Local Pixel Auto-Contrast & Smart Brand Ink Solver
  * Samples the actual backdrop color/pixels beneath any newly placed Text, Shape,
  * SVG, or Card and automatically chooses the highest-contrast Project Brand color
  * (guaranteeing CR >= 4.5:1) so elements NEVER disappear against bad-contrast backgrounds.

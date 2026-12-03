@@ -1,5 +1,5 @@
 ﻿/**
- * LvnRotate v6.0 — MDTBMW Parametric 60fps Motion Rig Renderer (18 Live Rigs)
+ * DemoPage v6.0 — MDTBMW Parametric 60fps Motion Rig Renderer (18 Live Rigs)
  * Renders Digital CTRL hand-inked isometric vector rigs, paper-edge traces,
  * blueprint chapter cards, social keycap cascades, and contextual smoked-glass/hollow
  * overlays directly on Canvas2D at 60fps with zero external dependencies.

@@ -1,5 +1,5 @@
 /**
- * LvnRotate v4.0 Cinema Director-of-Photography (DoP) Camera Optics Engine
+ * DemoPage v4.0 Cinema Director-of-Photography (DoP) Camera Optics Engine
  * Real optical focal-length FOV animation (18mm–135mm), physical Dolly Zoom (Vertigo)
  * trigonometric subject-lock compensation, Bullet Time 180°, Crash Zoom, Whip Pan,
  * FPV Drone Dive, Push Through Glass, Crane/Jib, Robot Arm, and organic Handheld micro-shake.

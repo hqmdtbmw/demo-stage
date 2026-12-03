@@ -1,5 +1,5 @@
 /**
- * LvnRotate v3.0 Native Local Demo Capture Engine
+ * DemoPage v3.0 Native Local Demo Capture Engine
  * Records Screen / App Window / Browser Tab + Independent Webcam Presenter PiP + Microphone Voiceover
  * with live RMS metering, VAD speech segmentation, and zoom-beat markers — saved straight to Binary Media Vault.
  */

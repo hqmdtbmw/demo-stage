@@ -1,8 +1,20 @@
 /**
- * LvnRotate v3.0 Deterministic Media Clock
+ * DemoPage v3.0 Deterministic Media Clock
  * Synchronizes uploaded screen videos & webcam PiP tracks tightly to the timeline playhead
  * for accurate scrubbing, playback speed/trim/freeze-frame, and frame-locked offline export.
  */
+
+// Single drift-correction threshold for every video track in this file
+// (background, device screens, webcam overlays — playing and paused alike).
+// 0.25s is the canonical value: it is the one this file's own sync doc
+// comment states ("correcting drift > 0.25s") and the one the background
+// branch already used. The 0.28s device/webcam values were unexplained drift
+// from it, and the 0.04s paused/scrub tolerance forced a seek on ~every scrub
+// tick (about one frame at 24fps) for no visible gain. Frame-accurate work
+// still goes through the exactSeek path, which does not use this threshold.
+// Exported so the timeline panel can import the same value instead of
+// inventing its own tolerance.
+export const MEDIA_CLOCK_DRIFT_THRESHOLD_S = 0.25;
 
 export function computeTargetVideoTime(slideTime, opts = {}, videoDuration = 60) {
   const safeDur = Number.isFinite(videoDuration) && videoDuration > 0.05 ? videoDuration : 60;
@@ -59,7 +71,7 @@ function seekVideoExact(video, targetTime, timeoutMs = 420) {
 
 /**
  * Syncs all active device screen videos & webcam overlay videos for a given slide timestamp.
- * - `isPlaying && !exactSeek`: keeps video smoothly playing at matching playbackRate, correcting drift > 0.25s.
+ * - `isPlaying && !exactSeek`: keeps video smoothly playing at matching playbackRate, correcting drift > MEDIA_CLOCK_DRIFT_THRESHOLD_S.
  * - `!isPlaying && !exactSeek`: pauses video and seeks smoothly during interactive scrubbing.
  * - `exactSeek === true`: deterministic offline frame-locked seek awaiting `seeked` before rendering.
  */
@@ -77,13 +89,13 @@ export async function syncSlideVideosToClock(slide, slideTime, mediaCache, { isP
         if (!bgVid.paused) bgVid.pause();
         tasks.push(seekVideoExact(bgVid, targetT));
       } else if (isPlaying) {
-        if (Math.abs(bgVid.currentTime - targetT) > 0.25 && !bgVid.seeking) {
+        if (Math.abs(bgVid.currentTime - targetT) > MEDIA_CLOCK_DRIFT_THRESHOLD_S && !bgVid.seeking) {
           try { bgVid.currentTime = targetT; } catch {}
         }
         if (bgVid.paused) bgVid.play().catch(() => {});
       } else {
         if (!bgVid.paused) bgVid.pause();
-        if (Math.abs(bgVid.currentTime - targetT) > 0.04 && !bgVid.seeking) {
+        if (Math.abs(bgVid.currentTime - targetT) > MEDIA_CLOCK_DRIFT_THRESHOLD_S && !bgVid.seeking) {
           try { bgVid.currentTime = targetT; } catch {}
         }
       }
@@ -108,7 +120,7 @@ export async function syncSlideVideosToClock(slide, slideTime, mediaCache, { isP
       );
     } else if (isPlaying && !dev.mediaFreezeFrame) {
       if (Math.abs(video.playbackRate - speed) > 0.02) video.playbackRate = speed;
-      if (Math.abs(video.currentTime - targetT) > 0.28 && !video.seeking) {
+      if (Math.abs(video.currentTime - targetT) > MEDIA_CLOCK_DRIFT_THRESHOLD_S && !video.seeking) {
         try {
           video.currentTime = targetT;
         } catch {
@@ -118,7 +130,7 @@ export async function syncSlideVideosToClock(slide, slideTime, mediaCache, { isP
       if (video.paused) video.play().catch(() => {});
     } else {
       if (!video.paused) video.pause();
-      if (Math.abs(video.currentTime - targetT) > 0.04 && !video.seeking) {
+      if (Math.abs(video.currentTime - targetT) > MEDIA_CLOCK_DRIFT_THRESHOLD_S && !video.seeking) {
         try {
           video.currentTime = targetT;
         } catch {
@@ -140,7 +152,7 @@ export async function syncSlideVideosToClock(slide, slideTime, mediaCache, { isP
       if (!video.paused) video.pause();
       tasks.push(seekVideoExact(video, targetT));
     } else if (isPlaying) {
-      if (Math.abs(video.currentTime - targetT) > 0.28 && !video.seeking) {
+      if (Math.abs(video.currentTime - targetT) > MEDIA_CLOCK_DRIFT_THRESHOLD_S && !video.seeking) {
         try {
           video.currentTime = targetT;
         } catch {
@@ -150,7 +162,7 @@ export async function syncSlideVideosToClock(slide, slideTime, mediaCache, { isP
       if (video.paused) video.play().catch(() => {});
     } else {
       if (!video.paused) video.pause();
-      if (Math.abs(video.currentTime - targetT) > 0.04 && !video.seeking) {
+      if (Math.abs(video.currentTime - targetT) > MEDIA_CLOCK_DRIFT_THRESHOLD_S && !video.seeking) {
         try {
           video.currentTime = targetT;
         } catch {

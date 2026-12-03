@@ -1,6 +1,6 @@
-# AGENTS.md — LvnRotate v3.0 Flagship Product Demo & 3D Motion Studio
+# AGENTS.md — DemoPage v3.0 Flagship Product Demo & 3D Motion Studio
 
-Authoritative architecture, unified Light/Dark/System glass design system, Binary Media Vault, Deterministic Media Clock, Native Capture Engine, Pro Demo Layers, Auto-SFX Foley Engine, Cinema 3D, Brand Kits, Script Director, and Multi-Target Export reference for **LvnRotate**.
+Authoritative architecture, unified Light/Dark/System glass design system, Binary Media Vault, Deterministic Media Clock, Native Capture Engine, Pro Demo Layers, Auto-SFX Foley Engine, Cinema 3D, Brand Kits, Script Director, and Multi-Target Export reference for **DemoPage**.
 
 ## 1. Unified Architecture
 - **Stack**: React 19 + Vite 6 + Three.js (`^0.170.0`) + `mp4-muxer` + `fflate`, zero external CDNs, 100% self-hosted fonts & procedural studio assets.
@@ -19,6 +19,6 @@ Authoritative architecture, unified Light/Dark/System glass design system, Binar
   - `exportEngine.js` — Deterministic Offline WebCodecs MP4 (H.264/AAC), Pure-JS Quantized GIF89a, Transparent PNG Sequence ZIP, Multi-Aspect Social Batch Auto-Reframe ZIP (`16:9`, `9:16`, `1:1`, `4:3`), and Standalone Interactive 3D HTML Hero Widget.
 
 ## 2. Local Commands
-- `npm run dev` — Starts LvnRotate v3.0 Studio on `http://127.0.0.1:5199/` with local JSON & binary media persistence.
+- `npm run dev` — Starts DemoPage v3.0 Studio on `http://127.0.0.1:5199/` with local JSON & binary media persistence.
 - `npm test` — Runs automated unit tests for physics, media clock, smart zoom, Auto-SFX, Director, Brand Kits, and Auto-Reframe.
 - `npm run build` — Produces static production bundle in `dist/`.

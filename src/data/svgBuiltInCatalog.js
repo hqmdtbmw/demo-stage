@@ -1,5 +1,5 @@
 /**
- * LvnRotate v5.0 Built-In Zero-Network SVG Shapes, Hand-Drawn Doodles & Character Pack
+ * DemoPage v5.0 Built-In Zero-Network SVG Shapes, Hand-Drawn Doodles & Character Pack
  * Works 100% offline with zero latency and pairs seamlessly with live Iconify (200k+ SVGs)
  * and DiceBear v9 (millions of hand-drawn & minimal SVG characters).
  */

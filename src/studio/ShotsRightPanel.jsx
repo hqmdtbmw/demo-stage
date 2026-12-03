@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ANIMATION_PRESETS } from '../data/templatesCatalog';
+import { MOTION_RECIPES } from '../data/motionRecipesCatalog';
 import {
   CALLOUT_PRESETS,
   CAPTION_STYLES,
@@ -7,6 +8,7 @@ import {
   KEYSTROKE_PRESETS,
   MAGIC_TEXT_FILLS,
   MOCKUP_LAYOUTS,
+  MOCKUP_LAYOUTS_DESIGN_ASPECT,
   SOCIAL_BATCH_TARGETS,
   TEXT_STYLE_PRESETS,
 } from '../data/shotsPresets';
@@ -21,6 +23,18 @@ import { DOP_CAMERA_PRESETS, fovDegToFocalMm } from './dopCameraPresets';
 const MAGIC_FILL_CSS = Object.fromEntries(
   MAGIC_TEXT_FILLS.filter((m) => m.stops).map((m) => [m.id, `linear-gradient(120deg, ${m.stops.join(', ')})`])
 );
+
+// Plan 2: numeric pose fields for overlay keyframe clips in the clip
+// editor. Only the keys the clip actually owns are shown — x/y are stage
+// %, scale is a multiplier on the layer's scale, opacity is 0..1, blur is
+// in the layer's blur units.
+const OVERLAY_POSE_KEYS = [
+  { key: 'x', label: 'X (%)', step: 0.5, min: -50, max: 50 },
+  { key: 'y', label: 'Y (%)', step: 0.5, min: -50, max: 50 },
+  { key: 'scale', label: 'Scale (×)', step: 0.05, min: 0.1, max: 5 },
+  { key: 'opacity', label: 'Opacity', step: 0.05, min: 0, max: 1 },
+  { key: 'blur', label: 'Blur', step: 0.1, min: 0, max: 10 },
+];
 
 function PillSlider({ label, value, min, max, step = 1, unit = '', onChange }) {
   const pct = Math.max(0, Math.min(100, ((value - min) / Math.max(0.0001, max - min)) * 100));
@@ -52,6 +66,10 @@ export default function ShotsRightPanel({
   liveCamera,
   currentTime,
   selectedAnimClip,
+  selectedDeviceUid = null,
+  selectedOverlayId = null,
+  selectedDeviceName = null,
+  selectedOverlayName = null,
   performanceMode,
   focusMode,
   resolvedTheme = 'dark',
@@ -96,7 +114,7 @@ export default function ShotsRightPanel({
   const [textGroup, setTextGroup] = useState('flat'); // 'flat' | 'fx'
   const [lookGroup, setLookGroup] = useState('flat'); // 'flat' | 'cinema'
   const [layerGalleryTab, setLayerGalleryTab] = useState('text'); // 'text' | 'callouts' | 'fx'
-  const [rightSubTab, setRightSubTab] = useState('layouts'); // 'layouts' | 'animations'
+  const [rightSubTab, setRightSubTab] = useState('animations'); // 'layouts' | 'dop' | 'animations' (§5.13: was 'layouts', so the motions the user came for were two clicks away)
   const [animFilter, setAnimFilter] = useState('All');
 
   // Unified v3.0 Multi-Target Export Popover State
@@ -183,6 +201,13 @@ export default function ShotsRightPanel({
       : 50 + Math.max(-40, Math.min(40, ((liveCamera.posY || 0) / 1.8) * 40));
 
   const pageLayouts = useMemo(() => MOCKUP_LAYOUTS.filter((l) => l.page === layoutPage), [layoutPage]);
+  // Layouts are framed for a 16:9 canvas; on a narrower canvas their posZ
+  // must scale by (design aspect / project aspect) or the device is cropped
+  // off-frame (§1.1). The same scaled posZ is what isMatch compares against.
+  const projectAspect = aspectSpec ? aspectSpec.width / aspectSpec.height : 16 / 9;
+  const layoutPosZScale = MOCKUP_LAYOUTS_DESIGN_ASPECT / projectAspect;
+  const thumbW = projectAspect >= 1 ? 72 : 46;
+  const thumbH = projectAspect >= 1 ? 46 : 72;
   const pageTextPresets = useMemo(
     () => TEXT_STYLE_PRESETS.filter((t) => (textGroup === 'flat' ? t.group !== 'fx' : t.group === 'fx')),
     [textGroup]
@@ -447,7 +472,7 @@ export default function ShotsRightPanel({
                     </div>
                     <div className="insp-row" style={{ fontSize: 11.5 }}>
                       <span>Rendering {Math.round(exportProgress * 100)}%…</span>
-                      <button type="button" style={{ color: 'var(--danger)', fontWeight: 700 }} onClick={onCancelVideoExport}>
+                      <button type="button" className="btn-text" style={{ color: 'var(--danger)', fontWeight: 700 }} onClick={onCancelVideoExport}>
                         Cancel
                       </button>
                     </div>
@@ -522,7 +547,7 @@ export default function ShotsRightPanel({
                 {isExportingVideo ? (
                   <div className="insp-row" style={{ fontSize: 11.5 }}>
                     <span>Encoding GIF {Math.round(exportProgress * 100)}%…</span>
-                    <button type="button" style={{ color: 'var(--danger)', fontWeight: 700 }} onClick={onCancelVideoExport}>
+                    <button type="button" className="btn-text" style={{ color: 'var(--danger)', fontWeight: 700 }} onClick={onCancelVideoExport}>
                       Cancel
                     </button>
                   </div>
@@ -655,8 +680,11 @@ export default function ShotsRightPanel({
 
       {/* Contextual Right Panel Scroll Area */}
       <div className="shots-panel-scroll">
-        {/* PRIORITY 1: Selected Timeline Animation Clip -> 20-Curve Easing Editor */}
-        {selectedAnimClip ? (
+        {/* §5.12 — the clip editor used to REPLACE the whole scroll area, so
+            applying a motion and then clicking its clip hid Motions/DOP/
+            Recipes until "Done". It is now a section on top; the tab
+            content below stays reachable (scroll down to it). */}
+        {selectedAnimClip && (
           <>
             <div className="shots-well">
               <div className="shots-section-label">
@@ -675,6 +703,46 @@ export default function ShotsRightPanel({
                   })
                 }
               />
+              {/* Plan 2: overlay keyframe clips get numeric From/To pose
+                  fields — typing a value here is how the user changes a
+                  decomposed entrance (e.g. the Dolly Out's 2.5x start
+                  scale). Only the keys the clip owns are shown. */}
+              {selectedAnimClip.kind === 'overlay' && (
+                <>
+                  {['from', 'to'].map((which) => {
+                    const owned = OVERLAY_POSE_KEYS.filter(
+                      (pk) =>
+                        selectedAnimClip.clip.from?.[pk.key] !== undefined ||
+                        selectedAnimClip.clip.to?.[pk.key] !== undefined
+                    );
+                    if (owned.length === 0) return null;
+                    return (
+                      <div key={which}>
+                        <div className="shots-section-label" style={{ marginTop: 4 }}>
+                          {which === 'from' ? 'From — Start Pose' : 'To — End Pose'}
+                        </div>
+                        <div className="insp-grid-2">
+                          {owned.map((pk) => (
+                            <NumberField
+                              key={pk.key}
+                              label={pk.label}
+                              value={selectedAnimClip.clip[which]?.[pk.key] ?? 0}
+                              step={pk.step}
+                              min={pk.min}
+                              max={pk.max}
+                              onChange={(v) =>
+                                onUpdateAnimClip(selectedAnimClip, {
+                                  [which]: { ...(selectedAnimClip.clip[which] || {}), [pk.key]: v },
+                                })
+                              }
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
               <div className="insp-grid-2">
                 <button type="button" className="shots-pill-btn" style={{ fontSize: 11 }} onClick={() => onCaptureClipPose(selectedAnimClip, 'from')}>
                   Set Start
@@ -728,7 +796,8 @@ export default function ShotsRightPanel({
               </button>
             </div>
           </>
-        ) : activeTab === 'slide' ? (
+        )}
+        {activeTab === 'slide' ? (
           /* CONTEXT 2: SLIDE TAB -> Live Frame Looks */
           <>
             <div className="shots-section-label">
@@ -975,7 +1044,7 @@ export default function ShotsRightPanel({
             )}
           </>
         ) : (
-          /* CONTEXT 4: MOCKUP / AUDIO TAB -> Zoom/Tilt XY Pad + Quick Camera Angles + Layouts + 24 Ready-Made Animations! */
+          /* CONTEXT 4: MOCKUP / AUDIO TAB -> Zoom/Tilt XY Pad + Quick Camera Angles + Layouts + 34 Ready-Made Animations! */
           <>
             {/* Zoom | Tilt + Camera Quick Angles Toggle */}
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -1181,7 +1250,7 @@ export default function ShotsRightPanel({
               </div>
             )}
 
-            {/* Sub-Switch between Layouts (12), DoP Cinema Optics (12) & Ready-Made 3D Animations (24) */}
+            {/* Sub-Switch between Layouts (12), DoP Cinema Optics (12) & Ready-Made 3D Animations (34) */}
             <div className="shots-segmented">
               <button
                 type="button"
@@ -1218,8 +1287,11 @@ export default function ShotsRightPanel({
                   onClick={onOpenRecipesModal}
                 >
                   <Icon name="sparkles" size={13} />
-                  <span>42 Motion Recipes (1-Click)</span>
+                  <span>{MOTION_RECIPES.length} Motion Recipes (1-Click)</span>
                 </button>
+                <div style={{ fontSize: 10.5, color: 'var(--primary-60)', lineHeight: 1.4 }}>
+                  DoP Optics are camera moves — the camera orbits the selected device; the device itself moves via Motions below.
+                </div>
                 {DOP_CAMERA_PRESETS.map((dp) => (
                   <button
                     key={dp.id}
@@ -1244,10 +1316,15 @@ export default function ShotsRightPanel({
             ) : rightSubTab === 'layouts' ? (
               <>
                 {pageLayouts.map((lay) => {
+                  // Compare against the aspect-scaled values actually applied
+                  // (a layout applied in portrait runs at posZ x 3.16).
+                  const effPosZ = Number((lay.cam.posZ * layoutPosZScale).toFixed(2));
                   const isMatch =
                     Math.abs((liveCamera.rotX || 0) - lay.cam.rotX) < 3 &&
                     Math.abs((liveCamera.rotY || 0) - lay.cam.rotY) < 3 &&
-                    Math.abs((liveCamera.posX || 0) - lay.cam.posX) < 0.25;
+                    Math.abs((liveCamera.rotZ || 0) - lay.cam.rotZ) < 3 &&
+                    Math.abs((liveCamera.posX || 0) - lay.cam.posX) < 0.25 &&
+                    Math.abs((liveCamera.posZ || 0) - effPosZ) < 0.5;
                   return (
                     <button
                       key={lay.id}
@@ -1255,14 +1332,14 @@ export default function ShotsRightPanel({
                       className={`shots-layout-card ${isMatch ? 'active' : ''}`}
                       style={activeBgStyle}
                       onClick={() => {
-                        onUpdateCameraLive((c) => ({ ...c, ...lay.cam }));
+                        onUpdateCameraLive((c) => ({ ...c, ...lay.cam, posZ: effPosZ }));
                         onNotify(`Layout: ${lay.name}`);
                       }}
                     >
                       <div
                         style={{
-                          width: 72,
-                          height: 46,
+                          width: thumbW,
+                          height: thumbH,
                           borderRadius: 8,
                           background: '#111114',
                           border: '1px solid rgba(255,255,255,0.22)',
@@ -1289,8 +1366,18 @@ export default function ShotsRightPanel({
               </>
             ) : (
               <>
+                {/* §5.1/§5.5 — the panel shows what a Motion preset will hit,
+                    so nothing-selected is no longer indistinguishable from
+                    something-selected. */}
+                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--primary-60)', lineHeight: 1.4 }}>
+                  {selectedDeviceUid && selectedDeviceName
+                    ? `Target: ${selectedDeviceName} — Motions animate it + the camera`
+                    : selectedOverlayId && selectedOverlayName
+                      ? `Target: ${selectedOverlayName} (layer) — Motions animate the camera`
+                      : 'Target: Camera — select a device on the stage to animate it too'}
+                </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                  {['All', 'Zoom', 'Spin', 'Rotate', 'Fast', 'Slow', 'Pan', 'Still'].map((tag) => (
+                  {['All', 'Zoom', 'Spin', 'Rotate', 'Fast', 'Slow', 'Pan', 'Still', 'Multi-anim', 'Simple'].map((tag) => (
                     <button
                       key={tag}
                       type="button"

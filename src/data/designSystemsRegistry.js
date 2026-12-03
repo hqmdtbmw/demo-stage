@@ -1,5 +1,5 @@
 /**
- * LvnRotate v5.0 Procedural Design Systems Registry (7 Complete Visual & Motion Systems)
+ * DemoPage v5.0 Procedural Design Systems Registry (7 Complete Visual & Motion Systems)
  * Drives per-project self-contained branding, flat-first surfaces, corner geometry,
  * hairline/brutalist strokes, global zero-shadow defaults, curated font pairings,
  * prioritized SVG packs, and strict workspace tailoring.

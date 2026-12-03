@@ -1,5 +1,5 @@
 ﻿/**
- * LvnRotate v6.0 — 100% Offline Zero-AI MDTBMW Script-to-Motion Compiler
+ * DemoPage v6.0 — 100% Offline Zero-AI MDTBMW Script-to-Motion Compiler
  *
  * Scans any pasted voiceover script with deterministic keyword/entity highlighting,
  * preserves EVERY word verbatim, maps every spoken beat to the 18 live MDTBMW rigs
@@ -504,7 +504,7 @@ export function analyzeScriptWithHighlights(rawScript = '', options = {}) {
 }
 
 /**
- * Compiles an analyzed script into a complete, ready-to-play & export LvnRotate v6.0 Project!
+ * Compiles an analyzed script into a complete, ready-to-play & export DemoPage v6.0 Project!
  * Supports:
  *   - 'kinetic-black': StyleBook Black (#000000), speed-ramp kinetic Flux Variable + Inter Display + 18 live rigs
  *   - '3d-app-showcase': "Meet This App" Three.js 3D phone reveals cycling DoP camera presets + MDTBMW Style rigs

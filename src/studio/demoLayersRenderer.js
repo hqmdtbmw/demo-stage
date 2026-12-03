@@ -1,5 +1,5 @@
 /**
- * LvnRotate v3.0 Pro Demo Motion Graphics Layers Renderer
+ * DemoPage v3.0 Pro Demo Motion Graphics Layers Renderer
  * Renders: Presenter Webcam PiP, Crystal Magnifier Loupe, Feature Spotlight Box,
  * Privacy PII Redaction Blur/Pixelate, Tactile Glass Keystroke HUD, Spring Curved Callout Arrows,
  * Kinetic Word-Synced Captions, and Animated Chapter / Progress Bar HUD.
@@ -641,13 +641,16 @@ export function drawProDemoLayer({
   }
 
   // 9. ANIMATED BENTO FEATURE GRID (with optional Match-Cut Hero Zoom)
+  // Plan 2: animScale/animAlpha carry the clip's scale/opacity (ov.scale x
+  // keyPose.scale) — without them a scale/opacity keyframe on these layers
+  // was silently ignored (each renderer only read ov.scale/ov.opacity).
   if (type === 'bento') {
-    return drawBentoGridLayer({ ctx, ov, time, w, h, scaleUnit, cx, cy, isTimeline });
+    return drawBentoGridLayer({ ctx, ov, time, w, h, scaleUnit, cx, cy, isTimeline, animScale, animAlpha });
   }
 
   // 10. ANIMATED DATA CHART (Bar, Area Line, Donut Ring, Sparkline)
   if (type === 'chart') {
-    return drawAnimatedChartLayer({ ctx, ov, time, scaleUnit, cx, cy, isTimeline });
+    return drawAnimatedChartLayer({ ctx, ov, time, scaleUnit, cx, cy, isTimeline, animScale, animAlpha });
   }
 
   // 11. ADVANCED VECTOR / CLIPPING FEATURE SHAPE
@@ -660,6 +663,8 @@ export function drawProDemoLayer({
       cx,
       cy,
       isTimeline,
+      animScale,
+      animAlpha,
       getCachedImageFn: extra?.getCachedImageFn,
       slideBgHex: extra?.slideBgHex || null,
     });
@@ -675,13 +680,15 @@ export function drawProDemoLayer({
       cx,
       cy,
       isTimeline,
+      animScale,
+      animAlpha,
       slideBgHex: extra?.slideBgHex || null,
     });
   }
 
   // 13. DRAW-TO-ANIMATE SELF-DRAWING VECTOR / SKETCH PATH
   if (type === 'drawn') {
-    return drawDrawnMotionLayer({ ctx, ov, time, w, h, scaleUnit, cx, cy, isTimeline });
+    return drawDrawnMotionLayer({ ctx, ov, time, w, h, scaleUnit, cx, cy, isTimeline, animScale, animAlpha });
   }
 
   return null;

@@ -1,5 +1,5 @@
 /**
- * LvnRotate v4.0 Motion Intelligence Recipes Catalog (42 Award-Winning Presets)
+ * DemoPage v4.0 Motion Intelligence Recipes Catalog (50 Award-Winning Presets)
  * Eliminates motion design creative block by bundling designer-tuned kinetic typography,
  * DoP camera optics, lightweight GLSL shader backdrops, Bento grids, data charts,
  * and Auto-SFX rhythm into 1-click atomic studio transformations.

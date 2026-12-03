@@ -1,5 +1,5 @@
 /**
- * LvnRotate v6.0 — 100% Zero-AI Local Computer Vision & Audio Video-to-Overlay Analyzer
+ * DemoPage v6.0 — 100% Zero-AI Local Computer Vision & Audio Video-to-Overlay Analyzer
  *
  * Inspects any uploaded raw video entirely in-browser (no cloud, no AI, no training data)
  * using downscaled 160x90 Canvas2D frames + WebAudio RMS energy envelopes:
@@ -509,7 +509,7 @@ export async function analyzeUploadedVideoZeroAI(videoUrl, options = {}) {
 }
 
 /**
- * Converts a Zero-AI CV analysis (+ optional verbatim script) into a complete LvnRotate v6.0
+ * Converts a Zero-AI CV analysis (+ optional verbatim script) into a complete DemoPage v6.0
  * transparent overlay project with `bg.type = 'video'` and `exportTransparent = true`!
  */
 export function buildVideoOverlayProjectFromAnalysis(analysis, options = {}) {

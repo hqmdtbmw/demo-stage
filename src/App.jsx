@@ -16,6 +16,7 @@ import {
   importProjectJson,
   makeId,
   normalizeProject,
+  refitProjectAspect,
   saveStoreLocally,
 } from './studio/projectStore';
 
@@ -36,6 +37,58 @@ export default function App() {
   const historyPastRef = useRef([]);
   const historyFutureRef = useRef([]);
   const toastTimerRef = useRef(null);
+
+  // Undo coalescing (audit §3.5/§7): per-pointermove updates (timeline drags,
+  // stage drags) used to push a cloneDeep of the whole project per frame, so
+  // one drag ate the entire 40-entry undo history. Rapid successive updates
+  // that belong to one gesture now share a SINGLE undo entry holding the
+  // pre-gesture state.
+  //
+  // A pure time window is NOT enough on its own: one pointermove update costs
+  // a full-project clone + full-studio re-render, so under load (software
+  // WebGL in headless Chromium) consecutive moves can be ~10s apart in
+  // wall-clock time — far outside any sane window — while still belonging to
+  // the same drag. The gesture is therefore tracked by the pointer session:
+  // pointerdown opens a new session (any previously open gesture is closed),
+  // and every update inside that session coalesces onto the session's first
+  // entry, however long the moves take to process. A 60s staleness cap bounds
+  // the damage if a pointerup is ever missed. Updates with the pointer up
+  // (keyboard nudges, programmatic bursts) coalesce only within a 500ms
+  // window — discrete actions (button clicks, preset applies) are separate
+  // pointer sessions and each get their own entry. A caller that must force
+  // a fresh entry for a discrete action fired inside a window can pass
+  // { newUndoEntry: true } as the 2nd argument. Undo/redo/project-switch
+  // close any open gesture so the next edit always pushes its own entry.
+  const UNDO_COALESCE_WINDOW_MS = 500;
+  const UNDO_GESTURE_STALE_MS = 60000;
+  const lastProjectUpdateAtRef = useRef(0);
+  const undoGestureOpenRef = useRef(false);
+  const pointerDownRef = useRef(false);
+
+  // Track the pointer session at window level (capture, so it sees events
+  // even when the stage has pointer capture). pointerdown starts a new
+  // session; pointerup/cancel only marks the pointer released — the open
+  // gesture is closed by the NEXT pointerdown, so a trailing commit fired
+  // from a pointerup handler still coalesces onto the drag's entry.
+  useEffect(() => {
+    const onPointerDown = () => {
+      pointerDownRef.current = true;
+      undoGestureOpenRef.current = false;
+    };
+    const onPointerUp = () => {
+      pointerDownRef.current = false;
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('pointerup', onPointerUp, true);
+    window.addEventListener('pointercancel', onPointerUp, true);
+    window.addEventListener('blur', onPointerUp);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('pointerup', onPointerUp, true);
+      window.removeEventListener('pointercancel', onPointerUp, true);
+      window.removeEventListener('blur', onPointerUp);
+    };
+  }, []);
 
   const notify = useCallback((msg) => {
     setToast(msg);
@@ -88,11 +141,13 @@ export default function App() {
   const handleOpenProject = useCallback((projectId) => {
     historyPastRef.current = [];
     historyFutureRef.current = [];
+    lastProjectUpdateAtRef.current = 0;
+    undoGestureOpenRef.current = false;
     setActiveProjectId(projectId);
   }, []);
 
   const handleUpdateActiveProject = useCallback(
-    (updater) => {
+    (updater, opts = {}) => {
       if (!activeProject) return;
       setSavedLabel('Saving…');
       setStore((s) => {
@@ -100,7 +155,22 @@ export default function App() {
         if (idx < 0) return s;
         const current = s.projects[idx];
         const updated = { ...updater(current), updatedAt: Date.now() };
-        historyPastRef.current = [...historyPastRef.current.slice(-39), cloneDeep(current)];
+        const now = Date.now();
+        const gap = now - lastProjectUpdateAtRef.current;
+        // Coalesce onto the open gesture's entry: same pointer session
+        // (however long the moves take to process), or a pointer-up burst
+        // inside the short window. Otherwise this update opens a new
+        // gesture and its pre-state is the undo entry.
+        const continuesGesture =
+          !opts.newUndoEntry &&
+          undoGestureOpenRef.current &&
+          gap <= UNDO_GESTURE_STALE_MS &&
+          (pointerDownRef.current || gap <= UNDO_COALESCE_WINDOW_MS);
+        lastProjectUpdateAtRef.current = now;
+        if (!continuesGesture) {
+          historyPastRef.current = [...historyPastRef.current.slice(-39), cloneDeep(current)];
+          undoGestureOpenRef.current = true;
+        }
         historyFutureRef.current = [];
         const nextProjects = [...s.projects];
         nextProjects[idx] = updated;
@@ -121,6 +191,8 @@ export default function App() {
 
   const handleUndo = useCallback(() => {
     if (!activeProject || historyPastRef.current.length === 0) return;
+    lastProjectUpdateAtRef.current = 0;
+    undoGestureOpenRef.current = false;
     const prev = historyPastRef.current.pop();
     setStore((s) => {
       const idx = s.projects.findIndex((p) => p.id === activeProject.id);
@@ -135,6 +207,8 @@ export default function App() {
 
   const handleRedo = useCallback(() => {
     if (!activeProject || historyFutureRef.current.length === 0) return;
+    lastProjectUpdateAtRef.current = 0;
+    undoGestureOpenRef.current = false;
     const nextSnap = historyFutureRef.current.pop();
     setStore((s) => {
       const idx = s.projects.findIndex((p) => p.id === activeProject.id);
@@ -152,9 +226,13 @@ export default function App() {
   }, []);
 
   const handleConfirmKickoff = useCallback(
-    (designSystem) => {
+    (designSystem, aspectId) => {
       if (kickoffMode === 'new-project') {
-        const proj = createBlankShotProject(designSystem);
+        // §1.7 — a project created from the dialog starts at the aspect the
+        // user picked there, with the camera refit so it is framed (a 9:16
+        // pick at the default 9.8 posZ would start cropped).
+        const blank = createBlankShotProject(designSystem);
+        const proj = aspectId && aspectId !== blank.aspectRatio ? refitProjectAspect(blank, aspectId) : blank;
         setStore((s) => ({ ...s, onboardingCompleted: true, projects: [proj, ...s.projects] }));
         handleOpenProject(proj.id);
         notify(`Created ${designSystem.brandName || designSystem.name} (${designSystem.name}) project`);
@@ -176,11 +254,18 @@ export default function App() {
             } else if (oldSysName && typeof p.name === 'string' && p.name.includes(`· ${oldSysName}`)) {
               nextName = p.name.replace(`· ${oldSysName}`, `· ${designSystem.name}`);
             }
+            // §1.7 — onboarding is a fresh start too, so the aspect picked
+            // in the dialog applies here as well (refit, not just the id).
+            // Edit-project deliberately keeps its existing framing.
+            const base =
+              kickoffMode === 'onboarding' && aspectId && aspectId !== p.aspectRatio ? refitProjectAspect(p, aspectId) : p;
             return {
-              ...p,
+              ...base,
               name: nextName,
               designSystem,
-              slides: p.slides.map((sl) => {
+              // Map base.slides, not p.slides — base carries the aspect
+              // refit when onboarding picked a non-default aspect.
+              slides: base.slides.map((sl) => {
                 const nextBg = { ...sl.background, ...bgPatch };
                 const estHex = estimateSlideBackdropHex({ ...sl, background: nextBg });
                 const smartInk = resolveSmartContrastColor(estHex, designSystem);

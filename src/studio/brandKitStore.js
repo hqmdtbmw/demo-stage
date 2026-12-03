@@ -1,5 +1,5 @@
 ﻿/**
- * LvnRotate v3.0 Brand Kit Vault & Custom Font Loader
+ * DemoPage v3.0 Brand Kit Vault & Custom Font Loader
  * Lets founders save brand palettes, logos, URLs, display fonts, and signature wallpapers —
  * and rebrand any multi-slide demo project in 1 click.
  */
@@ -27,8 +27,8 @@ export const DEFAULT_BRAND_KITS = [
   },
   {
     id: 'kit-lvnrotate',
-    name: 'LvnRotate Studio',
-    brandName: 'LvnRotate',
+    name: 'DemoPage Studio',
+    brandName: 'DemoPage',
     websiteUrl: 'lvnrotate.studio',
     tagline: 'Ship Product Demos Faster',
     primaryColor: '#ff0065',
@@ -126,7 +126,7 @@ export function applyBrandKitToProject(project, kit) {
       },
       watermark: {
         ...(sl.watermark || {}),
-        text: kit.brandName || sl.watermark?.text || 'LvnRotate',
+        text: kit.brandName || sl.watermark?.text || 'DemoPage',
       },
       devices: (sl.devices || []).map((d) => ({
         ...d,

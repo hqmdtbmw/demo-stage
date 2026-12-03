@@ -1,5 +1,5 @@
 /**
- * LvnRotate v3.0 Deterministic Multi-Target Export Suite
+ * DemoPage v3.0 Deterministic Multi-Target Export Suite
  * 1. Offline Frame-Stepped WebCodecs H.264 + AAC MP4 (mp4-muxer) with MediaRecorder fallback
  * 2. Pure-JS Quantized Animated GIF89a Encoder (LZW + 256-color palette)
  * 3. Transparent Alpha PNG Sequence ZIP (fflate)
@@ -748,7 +748,7 @@ export async function exportSocialBatchZip({
  * 5. Standalone Interactive 3D HTML Hero Widget Exporter
  * Generates a self-contained single-file HTML showcase with pointer-reactive 3D tilt & specular sheen.
  */
-export function exportInteractiveHtmlWidget({ engine, project, time, width, height, mediaCache, title = 'LvnRotate Showcase' }) {
+export function exportInteractiveHtmlWidget({ engine, project, time, width, height, mediaCache, title = 'DemoPage Showcase' }) {
   const snap = renderSnapshotDataUrl({
     engine,
     project: { ...project, mode: 'mockup' },

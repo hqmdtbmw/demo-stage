@@ -17,6 +17,19 @@ export function AccordionCard({ title, defaultOpen = true, rightSlot = null, chi
   );
 }
 
+export function Button({ variant = 'secondary', size = 'md', type = 'button', className = '', children, ...props }) {
+  // Variants/sizes are the .btn-* classes in design-system.css. Unknown
+  // values fall back to the defaults instead of rendering unstyled.
+  const safeVariant = ['primary', 'secondary', 'ghost', 'danger'].includes(variant) ? variant : 'secondary';
+  const safeSize = ['sm', 'md'].includes(size) ? size : 'md';
+  const classes = ['btn', `btn-${safeVariant}`, `btn-${safeSize}`, className].filter(Boolean).join(' ');
+  return (
+    <button type={type} className={classes} {...props}>
+      {children}
+    </button>
+  );
+}
+
 export function NumberField({ value, onChange, label, step = 0.1, min = -999, max = 999, decimals = 2 }) {
   const display = typeof value === 'number' && !Number.isNaN(value) ? Number(value.toFixed(decimals)) : 0;
   return (

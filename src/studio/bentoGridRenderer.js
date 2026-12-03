@@ -1,11 +1,12 @@
 /**
- * LvnRotate v4.0 Animated Bento Grid, Match-Cut Morph & Live Vector Data Charts Renderer
+ * DemoPage v4.0 Animated Bento Grid, Match-Cut Morph & Live Vector Data Charts Renderer
  * Renders staggered glass Bento feature showcases (with optional Match-Cut expansion into
  * the 3D device stage) and spring-animated Bar, Area Line, Donut, and Sparkline charts
  * with instant CSV / comma-separated data binding.
  */
 
 import { evalEasing, evalSpring } from './easing';
+import { resolveBentoLayoutForAspect } from './projectStore';
 
 function hexToRgba(hex, alpha = 1) {
   const clean = (hex || '#38bdf8').replace('#', '');
@@ -29,9 +30,12 @@ function drawRounded(ctx, x, y, w, h, r) {
 }
 
 export const BENTO_LAYOUTS = [
-  { id: 'hero-3', label: 'Hero + 3' },
-  { id: 'grid-2x2', label: '2×2 Cards' },
-  { id: 'grid-3x2', label: '3×2 Suite' },
+  { id: 'hero-3', label: 'Hero + 3', orientation: 'landscape' },
+  { id: 'grid-2x2', label: '2×2 Cards', orientation: 'any' },
+  { id: 'grid-3x2', label: '3×2 Suite', orientation: 'landscape' },
+  // §1.4 portrait counterparts (reflows of hero-3 / grid-3x2, not squeezes)
+  { id: 'hero-stack', label: 'Hero Stack', orientation: 'portrait' },
+  { id: 'grid-2x3', label: '2×3 Cards', orientation: 'portrait' },
 ];
 
 export const CHART_TYPES = [
@@ -103,19 +107,49 @@ export function drawBentoGridLayer({
   cx,
   cy,
   isTimeline,
+  animScale,
+  animAlpha,
 }) {
   const start = ov.startTime ?? 0;
   const dur = Math.max(0.5, ov.duration ?? 4);
   const localT = isTimeline ? Math.max(0, time - start) : dur * 0.45;
-  const baseScale = ov.scale ?? 1;
-  const baseAlpha = ov.opacity ?? 1;
+  // Plan 2: animScale/animAlpha arrive from the compositor's clip evaluation
+  // (ov.scale x keyPose.scale); without them a scale/opacity keyframe on a
+  // bento/chart was silently ignored.
+  const baseScale = animScale ?? (ov.scale ?? 1);
+  const baseAlpha = animAlpha ?? (ov.opacity ?? 1);
   const accent = ov.accentColor || '#818cf8';
-  const layout = ov.layout || 'hero-3';
+  // §1.4: REFLOW, not squeeze. A landscape-only layout on a portrait stage
+  // reflows to its portrait counterpart (hero-3 -> hero-stack, grid-3x2 ->
+  // grid-2x3). When a reflow happens the BOX is reflowed too: a landscape
+  // box (760x410) on a 9:16 stage is rendered with portrait proportions
+  // (410x760), so the four stacked tiles each get enough height for their
+  // kicker + metric + subtitle (the old code squeezed the wide grid into a
+  // strip, and the short tiles clipped their subtitles and let the hero
+  // sparkline strike through the subtitle). The grid is then fitted with
+  // ONE uniform scale that preserves the (reflowed) box aspect. A portrait
+  // stage allows a taller grid (72% of stage height vs 56% landscape) so
+  // the stacked rows are roomy. Layouts that work in either orientation
+  // (grid-2x2) and explicitly portrait boxes are left exactly as stored.
+  const rawLayout = ov.layout || 'hero-3';
+  const layout = resolveBentoLayoutForAspect(rawLayout, w < h);
+  const reflowed = layout !== rawLayout;
   const cards = Array.isArray(ov.cards) && ov.cards.length > 0 ? ov.cards : DEFAULT_BENTO_CARDS;
   const isLightCard = ov.theme === 'light';
 
-  const gridW = Math.min(w * 0.78, (ov.boxW ?? 760) * scaleUnit) * baseScale;
-  const gridH = Math.min(h * 0.56, (ov.boxH ?? 410) * scaleUnit) * baseScale;
+  const rawAspect = (ov.boxW ?? 760) / Math.max(1, ov.boxH ?? 410);
+  const boxAspect = reflowed
+    ? w < h
+      ? Math.min(rawAspect, 1 / rawAspect)
+      : Math.max(rawAspect, 1 / rawAspect)
+    : rawAspect;
+  let gridW = Math.min(w * 0.78, (ov.boxW ?? 760) * scaleUnit) * baseScale;
+  let gridH = gridW / boxAspect;
+  const maxGridH = h * (w < h ? 0.72 : 0.56);
+  if (gridH > maxGridH) {
+    gridH = maxGridH;
+    gridW = gridH * boxAspect;
+  }
   const gap = 14 * scaleUnit * baseScale;
   const rad = 20 * scaleUnit * baseScale;
 
@@ -152,6 +186,27 @@ export function drawBentoGridLayer({
         rects.push({ x: x0 + c * (cw + gap), y: y0 + r * (ch + gap), w: cw, h: ch, card: cards[(r * 3 + c) % cards.length] });
       }
     }
+  } else if (layout === 'grid-2x3') {
+    // Portrait reflow of grid-3x2: 2 columns x 3 rows.
+    const cw = (gridW - gap) / 2;
+    const ch = (gridH - gap * 2) / 3;
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 2; c++) {
+        rects.push({ x: x0 + c * (cw + gap), y: y0 + r * (ch + gap), w: cw, h: ch, card: cards[(r * 2 + c) % cards.length] });
+      }
+    }
+  } else if (layout === 'hero-stack') {
+    // Portrait reflow of hero-3: hero tile on top (full width), one wide
+    // tile, then two half-width tiles at the bottom.
+    const topH = gridH * 0.42 - gap * 0.5;
+    const restH = gridH - topH - gap;
+    const midH = restH * 0.45 - gap * 0.5;
+    const botH = restH - midH - gap;
+    const halfW = (gridW - gap) / 2;
+    rects.push({ x: x0, y: y0, w: gridW, h: topH, card: cards[0], isHero: true });
+    rects.push({ x: x0, y: y0 + topH + gap, w: gridW, h: midH, card: cards[1] });
+    rects.push({ x: x0, y: y0 + topH + gap + midH + gap, w: halfW, h: botH, card: cards[2] });
+    rects.push({ x: x0 + halfW + gap, y: y0 + topH + gap + midH + gap, w: halfW, h: botH, card: cards[3] });
   } else {
     // 'hero-3': tall hero tile on left (48% width), 1 wide top tile + 2 bottom tiles on right
     const leftW = gridW * 0.46 - gap * 0.5;
@@ -243,8 +298,10 @@ export function drawBentoGridLayer({
     ctx.fillStyle = muteCol;
     ctx.fillText(tile.card?.sub || 'Studio Quality', leftX, topY + kickerSize * 1.7 + metricSize * 1.22, maxCopyW);
 
-    // Mini animated sparkline on hero card
-    if (tile.isHero) {
+    // Mini animated sparkline on hero card — only when the tile is tall
+    // enough for kicker + metric + subtitle + sparkline to coexist; on a
+    // short stacked tile it would strike through the subtitle (§1.4).
+    if (tile.isHero && tile.h >= 100) {
       const spX = leftX;
       const spW = tile.w - pad * 2;
       const spY = tile.h / 2 - pad - tile.h * 0.22;
@@ -284,12 +341,15 @@ export function drawAnimatedChartLayer({
   cx,
   cy,
   isTimeline,
+  animScale,
+  animAlpha,
 }) {
   const start = ov.startTime ?? 0;
   const dur = Math.max(0.5, ov.duration ?? 4);
   const localT = isTimeline ? Math.max(0, time - start) : dur * 0.65;
-  const baseScale = ov.scale ?? 1;
-  const baseAlpha = ov.opacity ?? 1;
+  // Plan 2: see drawBentoGridLayer — clip scale/opacity arrive here.
+  const baseScale = animScale ?? (ov.scale ?? 1);
+  const baseAlpha = animAlpha ?? (ov.opacity ?? 1);
   const accent = ov.accentColor || '#34d399';
   const chartType = ov.chartType || 'bar';
   const series = parseChartDataSeries(ov.values, ov.labels);

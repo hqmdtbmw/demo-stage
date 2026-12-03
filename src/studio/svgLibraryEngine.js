@@ -1,5 +1,5 @@
 /**
- * LvnRotate v5.0 Millions-Scale Open-Source SVG, Hand-Drawn & Character Library Engine
+ * DemoPage v5.0 Millions-Scale Open-Source SVG, Hand-Drawn & Character Library Engine
  * - Queries Iconify Public CORS API (200,000+ open-source SVGs across 150+ sets including
  *   streamline-freehand, lucide, ph, tabler, carbon, pixelarticons, game-icons)
  * - Generates millions of deterministic hand-drawn & minimal SVG Characters via DiceBear v9

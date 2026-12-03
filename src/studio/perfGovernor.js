@@ -1,5 +1,5 @@
 /**
- * LvnRotate v4.0 Low-End PC 60fps Performance Governor
+ * DemoPage v4.0 Low-End PC 60fps Performance Governor
  * - Auto-detects hardware tier ('high' | 'balanced' | 'eco') from CPU cores, RAM, and WebGL renderer.
  * - Rolling 20-frame render-time watchdog dynamically downshifts preview DPR & live canvas blur
  *   on integrated/low-end laptops while keeping exports 100% crisp full resolution.

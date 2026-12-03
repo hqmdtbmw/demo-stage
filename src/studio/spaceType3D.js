@@ -1,5 +1,5 @@
 /**
- * LvnRotate v4.0 3D Spatial Kinetic Typography Engine (Three.js)
+ * DemoPage v4.0 3D Spatial Kinetic Typography Engine (Three.js)
  * Renders procedural 3D rotating Text Cylinders, Helix Ribbons, and Wave Planes
  * directly inside the Three.js WebGL scene behind/around 3D devices, with strict
  * dirty-key texture caching so zero canvas allocations happen during 60fps playback.

@@ -1,5 +1,5 @@
 /**
- * LvnRotate v3.0 Animation Easing, Physical Damped Spring & Custom Cubic-Bezier Engine
+ * DemoPage v3.0 Animation Easing, Physical Damped Spring & Custom Cubic-Bezier Engine
  * Supports all 20 precision easing curves, interactive cubic-bezier handles (x1, y1, x2, y2),
  * physical spring dynamics (stiffness, damping, mass), SVG preview paths, and track evaluation.
  */
@@ -224,11 +224,36 @@ export function evaluateAnimationTrack(basePose, clips, time) {
   if (!clips || clips.length === 0) return { ...basePose };
   const sorted = [...clips].sort((a, b) => a.startTime - b.startTime);
 
-  if (time <= sorted[0].startTime) {
-    return { ...basePose, ...sorted[0].from };
+  // Before the first clip starts, the static/base pose rules: the clip's
+  // `from` pose must NOT leak backwards in time (it used to, so editing the
+  // base pose visibly did nothing before the first clip). The clip itself is
+  // unaffected — AT its startTime it still begins from its `from` pose
+  // (strict `<` here, so the exact start instant belongs to the clip).
+  if (time < sorted[0].startTime) {
+    return { ...basePose };
   }
 
-  let current = { ...basePose, ...sorted[0].from };
+  // Overlap rule: when two clips cover time `t`, the LATER-starting clip
+  // wins — it is the one the user most recently placed. Timeline collision
+  // prevention should stop overlaps occurring, but playback must stay
+  // deterministic and honest when they do: never silently ignore the later
+  // clip. Ties on startTime resolve to the later entry in the track.
+  const containing = sorted.filter(
+    (c) => time >= c.startTime && time <= Math.max(c.startTime + 0.001, c.endTime)
+  );
+  if (containing.length > 0) {
+    const clip = containing[containing.length - 1];
+    const start = clip.startTime;
+    const end = Math.max(start + 0.001, clip.endTime);
+    const rawT = (time - start) / (end - start);
+    const easedT = evalEasing(clip.easing || 'inOutCubic', rawT, clip);
+    return {
+      ...basePose,
+      ...lerpPose(clip.from, clip.to, easedT),
+    };
+  }
+
+  let current = { ...basePose };
   for (let i = 0; i < sorted.length; i++) {
     const clip = sorted[i];
     const start = clip.startTime;

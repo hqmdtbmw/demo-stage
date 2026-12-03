@@ -4,7 +4,7 @@ import { DemoCaptureSession } from './captureEngine';
 
 /**
  * Floating Glass Native Capture Bar ("Record Mode")
- * Lets users record Screen/Window + Independent Webcam PiP + Mic Voiceover straight into LvnRotate
+ * Lets users record Screen/Window + Independent Webcam PiP + Mic Voiceover straight into DemoPage
  * with 3-2-1 countdown, live audio level meter, and Mark Zoom Beat timestamps.
  */
 export default function CaptureOverlayBar({ onComplete, onClose, onNotify }) {
@@ -114,7 +114,7 @@ export default function CaptureOverlayBar({ onComplete, onClose, onNotify }) {
   };
 
   return (
-    <div className="capture-float-bar" role="dialog" aria-label="LvnRotate Capture Studio">
+    <div className="capture-float-bar" role="dialog" aria-label="DemoPage Capture Studio">
       {phase === 'setup' && (
         <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginRight: 4 }}>
