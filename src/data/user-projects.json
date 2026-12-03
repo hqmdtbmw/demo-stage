@@ -1,0 +1,2107 @@
+{
+  "projects": [
+    {
+      "id": "proj-mx69gypw-2y81a",
+      "name": "LvnRotate Studio Shot",
+      "templateId": null,
+      "updatedAt": 1796255672880,
+      "mode": "timeline",
+      "aspectRatio": "youtube",
+      "customWidth": 1600,
+      "customHeight": 1200,
+      "autoSfx": true,
+      "designSystem": {
+        "brandKitId": null,
+        "brandName": "My Project",
+        "websiteUrl": "product.studio",
+        "systemId": "minimal-flat",
+        "name": "Minimal Flat",
+        "cornerStyle": "crisp",
+        "cornerRadius": 6,
+        "strokeWidth": 1,
+        "animationStyle": "mask-slice",
+        "filterStrictMode": true,
+        "shadowsEnabled": false,
+        "roughifyDefault": false,
+        "palette": {
+          "canvasBg": "#FFFFFF",
+          "surfaceBg": "#F4F4F5",
+          "inkPrimary": "#09090B",
+          "inkInverse": "#FFFFFF",
+          "accent": "#09090B",
+          "accentAlt": "#2563EB",
+          "strokeColor": "#E4E4E7"
+        },
+        "strokeDefaults": {
+          "width": 1,
+          "style": "solid"
+        },
+        "typography": {
+          "headingFont": "Geist",
+          "bodyFont": "Inter",
+          "monoFont": "Geist Mono"
+        },
+        "background": {
+          "type": "color",
+          "color": "#FFFFFF",
+          "fade": false,
+          "surfaceId": "pure-white"
+        },
+        "svgPrefixes": [
+          "lucide",
+          "ph",
+          "tabler"
+        ],
+        "characterStyle": "notionists",
+        "logoUrl": null
+      },
+      "motionBlur": {
+        "enabled": false,
+        "shutterAngle": 180,
+        "samples": 3
+      },
+      "slides": [
+        {
+          "id": "slide-mx6e9szf-zcbyf",
+          "title": "1 · Hook",
+          "duration": 4.6,
+          "transition": {
+            "type": "zoomMorph",
+            "duration": 0.45
+          },
+          "background": {
+            "type": "image",
+            "color": "#FFFFFF",
+            "fade": false,
+            "surfaceId": "pure-white",
+            "wallpaperId": "shots-coral-violet",
+            "customImageUrl": null,
+            "customVideoUrl": null,
+            "exportTransparent": false,
+            "noiseType": "fine",
+            "noiseIntensity": 10,
+            "bgBlur": 0,
+            "bgBrightness": 100,
+            "bgContrast": 100
+          },
+          "environment": {
+            "mode": "preset",
+            "presetId": "sunset",
+            "intensity": 1.18,
+            "rotation": 24
+          },
+          "vfx": {
+            "type": "none",
+            "intensity": 50
+          },
+          "sceneStyle": "none",
+          "watermark": {
+            "enabled": false,
+            "text": "LvnRotate",
+            "style": "glass",
+            "tone": "light",
+            "position": "bottom-right",
+            "size": 75,
+            "inset": 5
+          },
+          "camera": {
+            "posX": 0,
+            "posY": 0,
+            "posZ": 10.2,
+            "rotX": 8,
+            "rotY": -12,
+            "rotZ": 0,
+            "fov": 34,
+            "handheld": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "offsetZ": 0,
+            "dof": false
+          },
+          "spaceType3D": {
+            "enabled": false,
+            "style": "none",
+            "text": "LVNROTATE • KINETIC STUDIO • ",
+            "color": "#38bdf8",
+            "opacity": 0.55,
+            "speed": 0.6
+          },
+          "cameraAnimations": [
+            {
+              "id": "cam-mx6e9sze-rz5a6",
+              "label": "Hook Reveal",
+              "startTime": 0,
+              "endTime": 3.91,
+              "easing": "outQuint",
+              "from": {
+                "posX": 0,
+                "posY": -0.35,
+                "posZ": 7.4,
+                "rotX": 18,
+                "rotY": -30,
+                "rotZ": -4
+              },
+              "to": {
+                "posX": 0,
+                "posY": 0,
+                "posZ": 10.2,
+                "rotX": 6,
+                "rotY": -10,
+                "rotZ": 0
+              }
+            }
+          ],
+          "screenZooms": [],
+          "markers": [],
+          "hideDevices": false,
+          "devices": [
+            {
+              "uid": "dev-mx6e9sze-p7qwl",
+              "deviceId": "screenshot",
+              "caseColor": "#18181b",
+              "screenshotStyle": "liquid-glass",
+              "borderRadius": 20,
+              "browserStyle": "arc-dark",
+              "browserUrl": "lvnrotate.studio",
+              "windowScale": 1,
+              "screenPreset": "saas-dash",
+              "screenBrandText": "LvnRotate",
+              "landscape": false,
+              "shadowIntensity": 1,
+              "reflectionIntensity": 0.12,
+              "shadowPreset": "spread",
+              "shadowWeight": 0.52,
+              "shadowPos": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "wScale": 1,
+                "hScale": 1
+              },
+              "position": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "rotation": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "scale": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "lidAngle": 108,
+              "animations": []
+            }
+          ],
+          "overlays": [
+            {
+              "id": "txt-mx6e9szf-jsv6u",
+              "type": "text",
+              "text": "LVNROTATE",
+              "fontFamily": "Archivo",
+              "fontSize": 156,
+              "fontWeight": 900,
+              "italic": false,
+              "lineHeight": 1.12,
+              "letterSpacing": -1,
+              "align": "center",
+              "color": "#ffffff",
+              "colorOpacity": 100,
+              "fillPreset": "solid",
+              "bgColor": "#000000",
+              "bgOpacity": 0,
+              "behind": true,
+              "hidden": false,
+              "x": 0,
+              "y": -6,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "startTime": 0.12,
+              "duration": 4.4799999999999995,
+              "easing": "outCubic",
+              "animation": "shrinkIn",
+              "emphasis": "none",
+              "animateBy": "line",
+              "speed": 0.55,
+              "stagger": 0.16,
+              "delay": 0,
+              "animateOut": false,
+              "clip": true,
+              "shadow": true
+            },
+            {
+              "id": "cap-mx6e9szf-t07oh",
+              "type": "captions",
+              "name": "Kinetic Captions",
+              "text": "Meet the fastest way to launch your software.",
+              "cues": [
+                {
+                  "start": 0.1,
+                  "end": 3.4,
+                  "text": "Meet the fastest way to launch"
+                },
+                {
+                  "start": 3.4,
+                  "end": 4.5,
+                  "text": "your software."
+                }
+              ],
+              "captionStyle": "pill",
+              "fontSize": 38,
+              "accentColor": "#ff0065",
+              "x": 0,
+              "y": 37,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "behind": false,
+              "hidden": false,
+              "startTime": 0.1,
+              "duration": 4.5,
+              "easing": "outCubic",
+              "animation": "fadeUp",
+              "emphasis": "none",
+              "speed": 0.32,
+              "delay": 0,
+              "animateOut": false,
+              "shadow": true
+            },
+            {
+              "id": "ch-mx6e9szf-kok52",
+              "type": "chapter",
+              "name": "Chapter Progress",
+              "label": "01 · INTRO",
+              "accentColor": "#ff0065",
+              "x": 0,
+              "y": -44,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "behind": false,
+              "hidden": false,
+              "startTime": 0,
+              "duration": 4.6,
+              "easing": "outCubic",
+              "animation": "fade",
+              "emphasis": "none",
+              "speed": 0.35,
+              "delay": 0,
+              "animateOut": false,
+              "shadow": false
+            }
+          ],
+          "audioTracks": []
+        },
+        {
+          "id": "slide-mx6e9szg-fdi7r",
+          "title": "2 · Scene 2",
+          "duration": 4.2,
+          "transition": {
+            "type": "whipBlur",
+            "duration": 0.45
+          },
+          "background": {
+            "type": "surface",
+            "color": "#F7F6F2",
+            "fade": false,
+            "surfaceId": "swiss-grid",
+            "wallpaperId": "shots-electric-violet",
+            "customImageUrl": null,
+            "customVideoUrl": null,
+            "exportTransparent": false,
+            "noiseType": "none",
+            "noiseIntensity": 0,
+            "bgBlur": 0,
+            "bgBrightness": 100,
+            "bgContrast": 100,
+            "shaderId": "shader-mesh-fluid"
+          },
+          "environment": {
+            "mode": "preset",
+            "presetId": "studio",
+            "intensity": 1,
+            "rotation": 15
+          },
+          "vfx": {
+            "type": "none",
+            "intensity": 0
+          },
+          "sceneStyle": "none",
+          "watermark": {
+            "enabled": false,
+            "text": "LvnRotate",
+            "style": "glass",
+            "tone": "light",
+            "position": "bottom-right",
+            "size": 75,
+            "inset": 5
+          },
+          "camera": {
+            "posX": 0,
+            "posY": -1.6,
+            "posZ": 10.6,
+            "rotX": -24,
+            "rotY": -18,
+            "rotZ": 0,
+            "fov": 36,
+            "handheld": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "offsetZ": 0,
+            "dof": false
+          },
+          "spaceType3D": {
+            "enabled": false,
+            "style": "none",
+            "text": "LVNROTATE • KINETIC STUDIO • ",
+            "color": "#38bdf8",
+            "opacity": 0.55,
+            "speed": 0.6
+          },
+          "cameraAnimations": [
+            {
+              "label": "Crane Elevation",
+              "startTime": 0,
+              "endTime": 3.7800000000000002,
+              "easing": "outQuart",
+              "from": {
+                "posX": 0,
+                "posY": -1.6,
+                "posZ": 10.6,
+                "rotX": -24,
+                "rotY": -18,
+                "rotZ": 0,
+                "fov": 36,
+                "handheld": 0
+              },
+              "to": {
+                "posX": 0,
+                "posY": 0.3,
+                "posZ": 9.4,
+                "rotX": 16,
+                "rotY": 14,
+                "rotZ": 0,
+                "fov": 34,
+                "handheld": 0
+              },
+              "id": "dop-mx6rxmee-7ssy6"
+            }
+          ],
+          "screenZooms": [
+            {
+              "id": "sz-mx6e9szf-cmojr",
+              "label": "Smart Zoom 2.0×",
+              "startTime": 1.48,
+              "endTime": 4.56,
+              "zoom": 1.75,
+              "focusX": 0.54,
+              "focusY": 0.44,
+              "ramp": 0.42,
+              "easing": "outQuint"
+            }
+          ],
+          "markers": [],
+          "hideDevices": false,
+          "devices": [
+            {
+              "uid": "dev-mx6e9szf-qschl",
+              "deviceId": "browser",
+              "caseColor": "#ffffff",
+              "screenshotStyle": "default",
+              "borderRadius": 20,
+              "browserStyle": "arc-dark",
+              "browserUrl": "lvnrotate.studio",
+              "windowScale": 1,
+              "screenPreset": "saas-dash",
+              "screenBrandText": "LvnRotate",
+              "landscape": false,
+              "shadowIntensity": 1,
+              "reflectionIntensity": 0.12,
+              "shadowPreset": "spread",
+              "shadowWeight": 0.52,
+              "shadowPos": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "wScale": 1,
+                "hScale": 1
+              },
+              "position": {
+                "x": -0.83,
+                "y": -0.55,
+                "z": 0
+              },
+              "rotation": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "scale": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "lidAngle": 108,
+              "animations": []
+            }
+          ],
+          "overlays": [
+            {
+              "id": "txt-mx6rxmee-7vqdt",
+              "type": "text",
+              "text": "Design without noise.",
+              "fontFamily": "Instrument Serif",
+              "fontSize": 88,
+              "fontWeight": 400,
+              "italic": true,
+              "lineHeight": 1.12,
+              "letterSpacing": -2,
+              "align": "center",
+              "color": "#141413",
+              "colorOpacity": 100,
+              "fillPreset": "solid",
+              "bgColor": "#09090B",
+              "bgOpacity": 0,
+              "maxWidth": null,
+              "rotation": 0,
+              "autoContrast": true,
+              "strokeWidth": 0,
+              "strokeColor": "#09090B",
+              "borderStyle": "solid",
+              "behind": false,
+              "hidden": false,
+              "x": 0,
+              "y": -36,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "startTime": 0.1,
+              "duration": 4,
+              "easing": "outCubic",
+              "animation": "fadeUp",
+              "emphasis": "none",
+              "animateBy": "line",
+              "speed": 0.55,
+              "stagger": 0.16,
+              "delay": 0,
+              "animateOut": false,
+              "clip": true,
+              "shadow": false,
+              "kineticPreset": "mask-slice-up",
+              "kineticGranularity": "word",
+              "kineticOrder": "forward",
+              "kineticLoop": "none",
+              "kineticOut": "none"
+            },
+            {
+              "id": "drw-mx6ry4s8-lh2dc",
+              "type": "drawn",
+              "name": "Drawn Arrow",
+              "label": "Drawn Arrow",
+              "shapeKind": "arrow",
+              "rawPoints": [
+                {
+                  "x": -7.16,
+                  "y": -0.52
+                },
+                {
+                  "x": -5.57,
+                  "y": -1.35
+                },
+                {
+                  "x": -3.98,
+                  "y": -2.19
+                },
+                {
+                  "x": -2.39,
+                  "y": -3.02
+                },
+                {
+                  "x": -0.8,
+                  "y": -3.86
+                },
+                {
+                  "x": 0.8,
+                  "y": -4.69
+                },
+                {
+                  "x": 2.07,
+                  "y": -2.81
+                },
+                {
+                  "x": 3.34,
+                  "y": -0.94
+                },
+                {
+                  "x": 4.62,
+                  "y": 0.94
+                },
+                {
+                  "x": 5.89,
+                  "y": 2.81
+                },
+                {
+                  "x": 7.16,
+                  "y": 4.69
+                }
+              ],
+              "snappedPoints": [
+                {
+                  "x": -7.16,
+                  "y": -0.52
+                },
+                {
+                  "x": 0.8,
+                  "y": -4.69
+                },
+                {
+                  "x": 7.16,
+                  "y": 4.69
+                }
+              ],
+              "snapClean": false,
+              "strokeColor": "#09090B",
+              "strokeWidth": 2.5,
+              "borderStyle": "solid",
+              "animStyle": "draw-on",
+              "roughify": false,
+              "attachedTargetId": null,
+              "attachedTargetKind": null,
+              "rotation": 0,
+              "x": 9.7,
+              "y": -7.2,
+              "scale": 1,
+              "opacity": 1,
+              "behind": false,
+              "hidden": false,
+              "shadow": false,
+              "startTime": 0.83,
+              "duration": 3.37,
+              "speed": 0.9
+            },
+            {
+              "id": "drw-mx6rz44c-rte6w",
+              "type": "drawn",
+              "name": "Animated Callout Box",
+              "label": "Animated Callout Box",
+              "shapeKind": "rect",
+              "rawPoints": [
+                {
+                  "x": -9.35,
+                  "y": -9.18
+                },
+                {
+                  "x": -4.68,
+                  "y": -4.69
+                },
+                {
+                  "x": 0,
+                  "y": 0.2
+                },
+                {
+                  "x": 4.68,
+                  "y": 4.69
+                },
+                {
+                  "x": 9.35,
+                  "y": 9.18
+                }
+              ],
+              "snappedPoints": [
+                {
+                  "x": -9.35,
+                  "y": -9.18
+                },
+                {
+                  "x": 9.35,
+                  "y": -9.18
+                },
+                {
+                  "x": 9.35,
+                  "y": 9.18
+                },
+                {
+                  "x": -9.35,
+                  "y": 9.18
+                },
+                {
+                  "x": -9.35,
+                  "y": -9.18
+                }
+              ],
+              "snapClean": true,
+              "strokeColor": "#09090B",
+              "strokeWidth": 2.5,
+              "borderStyle": "solid",
+              "animStyle": "draw-on",
+              "roughify": false,
+              "attachedTargetId": null,
+              "attachedTargetKind": null,
+              "rotation": 0,
+              "x": -21.8,
+              "y": -16.2,
+              "scale": 1,
+              "opacity": 1,
+              "behind": false,
+              "hidden": false,
+              "shadow": false,
+              "startTime": 2.07,
+              "duration": 2.13,
+              "speed": 0.9
+            }
+          ],
+          "audioTracks": [
+            {
+              "id": "aud-mx6ehzgq-sbzky",
+              "name": "SaaS Tech Pulse.wav",
+              "url": "vault://m-mx6ehze3-tpe0r.wav",
+              "peaks": [
+                0.08,
+                0.23,
+                0.44,
+                0.76,
+                0.9,
+                0.82,
+                0.93,
+                0.9,
+                0.95,
+                0.97,
+                0.84,
+                0.89,
+                0.86,
+                0.95,
+                0.93,
+                0.82,
+                0.95,
+                0.91,
+                0.86,
+                0.9,
+                0.82,
+                0.64,
+                0.41,
+                0.23,
+                0.21,
+                0.55,
+                0.76,
+                0.71,
+                0.89,
+                0.89,
+                0.82,
+                0.92,
+                0.76,
+                0.94,
+                0.8,
+                0.9,
+                0.92,
+                0.8,
+                0.88,
+                0.77,
+                0.87,
+                0.92,
+                0.78,
+                0.87,
+                0.8,
+                0.61,
+                0.36,
+                0.2,
+                0.2,
+                0.51,
+                0.71,
+                0.83,
+                0.77,
+                1,
+                0.85,
+                0.84,
+                0.88,
+                0.85,
+                0.93,
+                0.83,
+                0.83,
+                0.85,
+                0.89,
+                0.83,
+                0.94,
+                0.95,
+                0.81,
+                0.85,
+                0.87,
+                0.63,
+                0.42,
+                0.22,
+                0.23,
+                0.53,
+                0.69,
+                0.76,
+                0.78,
+                0.73,
+                0.69,
+                0.69,
+                0.77,
+                0.79,
+                0.88,
+                0.88,
+                0.89,
+                0.9,
+                0.86,
+                0.82,
+                0.81,
+                0.81,
+                0.69,
+                0.7,
+                0.5,
+                0.32,
+                0.13,
+                0.08
+              ],
+              "muted": false,
+              "volume": 0.72
+            }
+          ]
+        },
+        {
+          "id": "slide-mx6e9szg-9zv7v",
+          "title": "3 · Scene 3",
+          "duration": 5,
+          "transition": {
+            "type": "zoomMorph",
+            "duration": 0.45
+          },
+          "background": {
+            "type": "image",
+            "color": "#FFFFFF",
+            "fade": false,
+            "surfaceId": "pure-white",
+            "wallpaperId": "emerald-aurora",
+            "customImageUrl": null,
+            "customVideoUrl": null,
+            "exportTransparent": false,
+            "noiseType": "fine",
+            "noiseIntensity": 10,
+            "bgBlur": 0,
+            "bgBrightness": 100,
+            "bgContrast": 100
+          },
+          "environment": {
+            "mode": "preset",
+            "presetId": "studio",
+            "intensity": 1.18,
+            "rotation": 24
+          },
+          "vfx": {
+            "type": "none",
+            "intensity": 50
+          },
+          "sceneStyle": "none",
+          "watermark": {
+            "enabled": false,
+            "text": "LvnRotate",
+            "style": "glass",
+            "tone": "light",
+            "position": "bottom-right",
+            "size": 75,
+            "inset": 5
+          },
+          "camera": {
+            "posX": 0,
+            "posY": 0,
+            "posZ": 10.2,
+            "rotX": 8,
+            "rotY": -12,
+            "rotZ": 0,
+            "fov": 34,
+            "handheld": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "offsetZ": 0,
+            "dof": false
+          },
+          "spaceType3D": {
+            "enabled": false,
+            "style": "none",
+            "text": "LVNROTATE • KINETIC STUDIO • ",
+            "color": "#38bdf8",
+            "opacity": 0.55,
+            "speed": 0.6
+          },
+          "cameraAnimations": [
+            {
+              "id": "cam-mx6e9szg-2d8ts",
+              "label": "Workflow Orbit",
+              "startTime": 0,
+              "endTime": 4.4,
+              "easing": "inOutCubic",
+              "from": {
+                "posX": -0.3,
+                "posY": 0.15,
+                "posZ": 10.8,
+                "rotX": 12,
+                "rotY": 22,
+                "rotZ": 3
+              },
+              "to": {
+                "posX": 0,
+                "posY": 0,
+                "posZ": 9.8,
+                "rotX": 8,
+                "rotY": -12,
+                "rotZ": 0
+              }
+            }
+          ],
+          "screenZooms": [],
+          "markers": [],
+          "hideDevices": false,
+          "devices": [
+            {
+              "uid": "dev-mx6e9szg-z5uti",
+              "deviceId": "macbook-pro-14",
+              "caseColor": "#1e1f22",
+              "screenshotStyle": "default",
+              "borderRadius": 20,
+              "browserStyle": "safari-light",
+              "browserUrl": "lvnrotate.studio",
+              "windowScale": 1,
+              "screenPreset": "ai-studio",
+              "screenBrandText": "LvnRotate",
+              "landscape": false,
+              "shadowIntensity": 1,
+              "reflectionIntensity": 0.12,
+              "shadowPreset": "standing",
+              "shadowWeight": 0.52,
+              "shadowPos": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "wScale": 1,
+                "hScale": 1
+              },
+              "position": {
+                "x": 0,
+                "y": -0.25,
+                "z": 0
+              },
+              "rotation": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "scale": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "lidAngle": 108,
+              "animations": []
+            }
+          ],
+          "overlays": [
+            {
+              "id": "key-mx6e9szg-8gqry",
+              "type": "keystroke",
+              "name": "Keystroke HUD",
+              "keys": "⌘ + K",
+              "tone": "dark",
+              "accentColor": "#ff0065",
+              "x": 0,
+              "y": -34,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "behind": false,
+              "hidden": false,
+              "startTime": 0.45,
+              "duration": 4.2,
+              "easing": "outBack",
+              "animation": "pop",
+              "emphasis": "none",
+              "speed": 0.35,
+              "delay": 0,
+              "animateOut": true,
+              "shadow": true
+            },
+            {
+              "id": "cap-mx6e9szg-6fom2",
+              "type": "captions",
+              "name": "Kinetic Captions",
+              "text": "Press Command K to unlock instant AI actions anywhere.",
+              "cues": [
+                {
+                  "start": 0.1,
+                  "end": 3.3,
+                  "text": "Press Command K to unlock instant"
+                },
+                {
+                  "start": 3.3,
+                  "end": 4.9,
+                  "text": "AI actions anywhere."
+                }
+              ],
+              "captionStyle": "pill",
+              "fontSize": 38,
+              "accentColor": "#ff0065",
+              "x": 0,
+              "y": 37,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "behind": false,
+              "hidden": false,
+              "startTime": 0.1,
+              "duration": 4.9,
+              "easing": "outCubic",
+              "animation": "fadeUp",
+              "emphasis": "none",
+              "speed": 0.32,
+              "delay": 0,
+              "animateOut": false,
+              "shadow": true
+            },
+            {
+              "id": "ch-mx6e9szg-gcgy1",
+              "type": "chapter",
+              "name": "Chapter Progress",
+              "label": "03 · FEATURE 2",
+              "accentColor": "#ff0065",
+              "x": 0,
+              "y": -44,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "behind": false,
+              "hidden": false,
+              "startTime": 0,
+              "duration": 5,
+              "easing": "outCubic",
+              "animation": "fade",
+              "emphasis": "none",
+              "speed": 0.35,
+              "delay": 0,
+              "animateOut": false,
+              "shadow": false
+            }
+          ],
+          "audioTracks": []
+        },
+        {
+          "id": "slide-mx6e9szg-t423b",
+          "title": "4 · Finale",
+          "duration": 5,
+          "transition": {
+            "type": "crossfade",
+            "duration": 0.45
+          },
+          "background": {
+            "type": "image",
+            "color": "#FFFFFF",
+            "fade": false,
+            "surfaceId": "pure-white",
+            "wallpaperId": "shots-coral-violet",
+            "customImageUrl": null,
+            "customVideoUrl": null,
+            "exportTransparent": false,
+            "noiseType": "fine",
+            "noiseIntensity": 10,
+            "bgBlur": 0,
+            "bgBrightness": 100,
+            "bgContrast": 100
+          },
+          "environment": {
+            "mode": "preset",
+            "presetId": "studio",
+            "intensity": 1.18,
+            "rotation": 24
+          },
+          "vfx": {
+            "type": "none",
+            "intensity": 50
+          },
+          "sceneStyle": "reflection",
+          "watermark": {
+            "enabled": false,
+            "text": "LvnRotate",
+            "style": "glass",
+            "tone": "light",
+            "position": "bottom-right",
+            "size": 75,
+            "inset": 5
+          },
+          "camera": {
+            "posX": 0,
+            "posY": 0,
+            "posZ": 11.5,
+            "rotX": 6,
+            "rotY": 12,
+            "rotZ": 0,
+            "fov": 34,
+            "handheld": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "offsetZ": 0,
+            "dof": false
+          },
+          "spaceType3D": {
+            "enabled": false,
+            "style": "none",
+            "text": "LVNROTATE • KINETIC STUDIO • ",
+            "color": "#38bdf8",
+            "opacity": 0.55,
+            "speed": 0.6
+          },
+          "cameraAnimations": [
+            {
+              "id": "cam-mx6e9szg-h4oqg",
+              "label": "Finale Sweep",
+              "startTime": 0,
+              "endTime": 4.5,
+              "easing": "outQuart",
+              "from": {
+                "posX": 0,
+                "posY": 0.2,
+                "posZ": 13.2,
+                "rotX": 14,
+                "rotY": -22,
+                "rotZ": -2
+              },
+              "to": {
+                "posX": 0,
+                "posY": 0,
+                "posZ": 11.5,
+                "rotX": 6,
+                "rotY": 12,
+                "rotZ": 0
+              }
+            }
+          ],
+          "screenZooms": [],
+          "markers": [],
+          "hideDevices": false,
+          "devices": [
+            {
+              "uid": "dev-mx6e9szg-0fz3j",
+              "deviceId": "macbook-pro-14",
+              "caseColor": "#1e1f22",
+              "screenshotStyle": "default",
+              "borderRadius": 20,
+              "browserStyle": "safari-light",
+              "browserUrl": "lvnrotate.studio",
+              "windowScale": 1,
+              "screenPreset": "saas-dash",
+              "screenBrandText": "LvnRotate",
+              "landscape": false,
+              "shadowIntensity": 1,
+              "reflectionIntensity": 0.12,
+              "shadowPreset": "standing",
+              "shadowWeight": 0.52,
+              "shadowPos": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "wScale": 1,
+                "hScale": 1
+              },
+              "position": {
+                "x": -1.1,
+                "y": -0.25,
+                "z": -0.35
+              },
+              "rotation": {
+                "x": 0,
+                "y": 14,
+                "z": 0
+              },
+              "scale": {
+                "x": 0.9,
+                "y": 0.9,
+                "z": 0.9
+              },
+              "lidAngle": 108,
+              "animations": []
+            },
+            {
+              "uid": "dev-mx6e9szg-iar2z",
+              "deviceId": "iphone-18-pro",
+              "caseColor": "#2a292e",
+              "screenshotStyle": "default",
+              "borderRadius": 20,
+              "browserStyle": "safari-light",
+              "browserUrl": "lvnrotate.studio",
+              "windowScale": 1,
+              "screenPreset": "fintech",
+              "screenBrandText": "LvnRotate",
+              "landscape": false,
+              "shadowIntensity": 1,
+              "reflectionIntensity": 0.12,
+              "shadowPreset": "spread",
+              "shadowWeight": 0.52,
+              "shadowPos": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "wScale": 1,
+                "hScale": 1
+              },
+              "position": {
+                "x": 2.7,
+                "y": -0.1,
+                "z": 0.7
+              },
+              "rotation": {
+                "x": 0,
+                "y": -18,
+                "z": 0
+              },
+              "scale": {
+                "x": 0.85,
+                "y": 0.85,
+                "z": 0.85
+              },
+              "lidAngle": 108,
+              "animations": []
+            }
+          ],
+          "overlays": [
+            {
+              "id": "txt-mx6e9szg-l3446",
+              "type": "text",
+              "text": "Try LvnRotate Today →",
+              "fontFamily": "Archivo",
+              "fontSize": 34,
+              "fontWeight": 800,
+              "italic": false,
+              "lineHeight": 1.12,
+              "letterSpacing": -1,
+              "align": "center",
+              "color": "#ffffff",
+              "colorOpacity": 100,
+              "fillPreset": "solid",
+              "bgColor": "#ff0065",
+              "bgOpacity": 94,
+              "behind": false,
+              "hidden": false,
+              "x": 0,
+              "y": -36,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "startTime": 0.25,
+              "duration": 4.75,
+              "easing": "outCubic",
+              "animation": "pop",
+              "emphasis": "pulse",
+              "animateBy": "line",
+              "speed": 0.55,
+              "stagger": 0.16,
+              "delay": 0,
+              "animateOut": false,
+              "clip": true,
+              "shadow": true
+            },
+            {
+              "id": "cap-mx6e9szg-qnu92",
+              "type": "captions",
+              "name": "Kinetic Captions",
+              "text": "Ship across desktop and mobile with zero friction today.",
+              "cues": [
+                {
+                  "start": 0.1,
+                  "end": 3.3,
+                  "text": "Ship across desktop and mobile with"
+                },
+                {
+                  "start": 3.3,
+                  "end": 4.9,
+                  "text": "zero friction today."
+                }
+              ],
+              "captionStyle": "pill",
+              "fontSize": 38,
+              "accentColor": "#ff0065",
+              "x": 0,
+              "y": 37,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "behind": false,
+              "hidden": false,
+              "startTime": 0.1,
+              "duration": 4.9,
+              "easing": "outCubic",
+              "animation": "fadeUp",
+              "emphasis": "none",
+              "speed": 0.32,
+              "delay": 0,
+              "animateOut": false,
+              "shadow": true
+            },
+            {
+              "id": "ch-mx6e9szg-trkhh",
+              "type": "chapter",
+              "name": "Chapter Progress",
+              "label": "04 · LAUNCH",
+              "accentColor": "#ff0065",
+              "x": 0,
+              "y": -44,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "behind": false,
+              "hidden": false,
+              "startTime": 0,
+              "duration": 5,
+              "easing": "outCubic",
+              "animation": "fade",
+              "emphasis": "none",
+              "speed": 0.35,
+              "delay": 0,
+              "animateOut": false,
+              "shadow": false
+            }
+          ],
+          "audioTracks": []
+        },
+        {
+          "id": "slide-mx6s03yj-b2s86",
+          "title": "Slide 5",
+          "duration": 4,
+          "transition": {
+            "type": "crossfade",
+            "duration": 0.45
+          },
+          "background": {
+            "type": "image",
+            "color": "#FFFFFF",
+            "fade": false,
+            "surfaceId": "pure-white",
+            "wallpaperId": "shots-coral-violet",
+            "customImageUrl": null,
+            "customVideoUrl": null,
+            "exportTransparent": false,
+            "noiseType": "none",
+            "noiseIntensity": 0,
+            "bgBlur": 0,
+            "bgBrightness": 100,
+            "bgContrast": 100
+          },
+          "environment": {
+            "mode": "preset",
+            "presetId": "studio",
+            "intensity": 1.08,
+            "rotation": 20
+          },
+          "vfx": {
+            "type": "none",
+            "intensity": 50
+          },
+          "sceneStyle": "none",
+          "watermark": {
+            "enabled": false,
+            "text": "LvnRotate",
+            "style": "glass",
+            "tone": "light",
+            "position": "bottom-right",
+            "size": 75,
+            "inset": 5
+          },
+          "camera": {
+            "posX": 0,
+            "posY": 0,
+            "posZ": 9.6,
+            "rotX": 4,
+            "rotY": 0,
+            "rotZ": 0,
+            "fov": 34,
+            "handheld": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "offsetZ": 0,
+            "dof": false
+          },
+          "spaceType3D": {
+            "enabled": false,
+            "style": "none",
+            "text": "LVNROTATE • KINETIC STUDIO • ",
+            "color": "#38bdf8",
+            "opacity": 0.55,
+            "speed": 0.6
+          },
+          "cameraAnimations": [
+            {
+              "id": "cam-mx6s05h9-oqwua",
+              "label": "Camera Move",
+              "startTime": 0,
+              "endTime": 1.5,
+              "easing": "inOutCubic",
+              "from": {
+                "posX": 0,
+                "posY": 0,
+                "posZ": 9.6,
+                "rotX": 4,
+                "rotY": 0,
+                "rotZ": 0,
+                "fov": 34,
+                "handheld": 0
+              },
+              "to": {
+                "posX": 0,
+                "posY": 0,
+                "posZ": 8.4,
+                "rotX": 4,
+                "rotY": 28,
+                "rotZ": 0,
+                "fov": 34,
+                "handheld": 0
+              }
+            }
+          ],
+          "screenZooms": [
+            {
+              "id": "sz-mx6s15k6-qzizp",
+              "label": "Smart Zoom 2.0×",
+              "startTime": 0.94,
+              "endTime": 2.74,
+              "zoom": 2,
+              "focusX": 0.52,
+              "focusY": 0.42,
+              "ramp": 0.42,
+              "easing": "outQuint"
+            }
+          ],
+          "markers": [],
+          "hideDevices": false,
+          "devices": [
+            {
+              "uid": "dev-mx6s03yj-v6mdi",
+              "deviceId": "iphone-18-pro",
+              "caseColor": "#2a292e",
+              "screenshotStyle": "default",
+              "borderRadius": 8,
+              "strokeWidth": 1,
+              "strokeColor": "#E4E4E7",
+              "browserStyle": "safari-light",
+              "browserUrl": "product.studio",
+              "windowScale": 1,
+              "screenPreset": "fintech",
+              "screenBrandText": "My Project",
+              "landscape": false,
+              "shadowIntensity": 0,
+              "reflectionIntensity": 0,
+              "shadowPreset": "none",
+              "shadowWeight": 0,
+              "shadowPos": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "wScale": 1,
+                "hScale": 1
+              },
+              "position": {
+                "x": 1.55,
+                "y": 0,
+                "z": 0
+              },
+              "rotation": {
+                "x": 0,
+                "y": -16,
+                "z": 0
+              },
+              "scale": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "lidAngle": 108,
+              "animations": [
+                {
+                  "id": "dmove-mx6s06pp-hol0f",
+                  "label": "Spin / Tilt",
+                  "startTime": 0,
+                  "endTime": 1.4,
+                  "easing": "outQuint",
+                  "from": {
+                    "x": 1.55,
+                    "y": -0.6,
+                    "z": 0,
+                    "rx": 0,
+                    "ry": -106,
+                    "rz": 0,
+                    "sx": 1,
+                    "sy": 1,
+                    "sz": 1,
+                    "lidAngle": 25
+                  },
+                  "to": {
+                    "x": 1.55,
+                    "y": 0,
+                    "z": 0,
+                    "rx": 0,
+                    "ry": -16,
+                    "rz": 0,
+                    "sx": 1,
+                    "sy": 1,
+                    "sz": 1,
+                    "lidAngle": 108
+                  },
+                  "easingMode": "spring",
+                  "bezier": [
+                    0.22,
+                    1,
+                    0.36,
+                    1
+                  ],
+                  "spring": {
+                    "stiffness": 220,
+                    "damping": 18,
+                    "mass": 1
+                  }
+                }
+              ]
+            }
+          ],
+          "overlays": [
+            {
+              "id": "txt-mx6s03yj-merqs",
+              "type": "text",
+              "text": "Designed for\nmodern teams.",
+              "fontFamily": "Inter",
+              "fontSize": 82,
+              "fontWeight": 800,
+              "italic": false,
+              "lineHeight": 1.12,
+              "letterSpacing": -2,
+              "align": "left",
+              "color": "#09090B",
+              "colorOpacity": 100,
+              "fillPreset": "solid",
+              "bgColor": "#09090B",
+              "bgOpacity": 0,
+              "maxWidth": null,
+              "rotation": 0,
+              "autoContrast": true,
+              "strokeWidth": 0,
+              "strokeColor": "#09090B",
+              "borderStyle": "solid",
+              "behind": false,
+              "hidden": false,
+              "x": -22,
+              "y": 0,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "startTime": 0.15,
+              "duration": 3.6,
+              "easing": "outCubic",
+              "animation": "fadeUp",
+              "emphasis": "none",
+              "animateBy": "line",
+              "speed": 0.55,
+              "stagger": 0.16,
+              "delay": 0,
+              "animateOut": false,
+              "clip": true,
+              "shadow": false
+            }
+          ],
+          "audioTracks": []
+        }
+      ],
+      "activeSlideId": "slide-mx6s03yj-b2s86"
+    },
+    {
+      "id": "proj-mx69gypx-pc1h5",
+      "name": "Launch Promo · Text Behind 3D",
+      "templateId": "full-launch-promo",
+      "updatedAt": 1796223412293,
+      "mode": "timeline",
+      "aspectRatio": "youtube-16-9",
+      "customWidth": 1600,
+      "customHeight": 1200,
+      "autoSfx": true,
+      "designSystem": {
+        "brandKitId": null,
+        "brandName": "My Project",
+        "websiteUrl": "product.studio",
+        "systemId": "minimal-flat",
+        "name": "Minimal Flat",
+        "cornerStyle": "crisp",
+        "cornerRadius": 6,
+        "strokeWidth": 1,
+        "animationStyle": "mask-slice",
+        "filterStrictMode": true,
+        "shadowsEnabled": false,
+        "roughifyDefault": false,
+        "palette": {
+          "canvasBg": "#FFFFFF",
+          "surfaceBg": "#F4F4F5",
+          "inkPrimary": "#09090B",
+          "inkInverse": "#FFFFFF",
+          "accent": "#09090B",
+          "accentAlt": "#2563EB",
+          "strokeColor": "#E4E4E7"
+        },
+        "strokeDefaults": {
+          "width": 1,
+          "style": "solid"
+        },
+        "typography": {
+          "headingFont": "Geist",
+          "bodyFont": "Inter",
+          "monoFont": "Geist Mono"
+        },
+        "background": {
+          "type": "color",
+          "color": "#FFFFFF",
+          "fade": false,
+          "surfaceId": "pure-white"
+        },
+        "svgPrefixes": [
+          "lucide",
+          "ph",
+          "tabler"
+        ],
+        "characterStyle": "notionists",
+        "logoUrl": null
+      },
+      "motionBlur": {
+        "enabled": false,
+        "shutterAngle": 180,
+        "samples": 3
+      },
+      "slides": [
+        {
+          "id": "slide-mx69gypx-c3lht",
+          "title": "Slide 1",
+          "duration": 5.5,
+          "transition": {
+            "type": "crossfade",
+            "duration": 0.45
+          },
+          "background": {
+            "type": "image",
+            "color": "#06080f",
+            "fade": false,
+            "surfaceId": "pure-white",
+            "wallpaperId": "emerald-aurora",
+            "customImageUrl": null,
+            "customVideoUrl": null,
+            "exportTransparent": false,
+            "noiseType": "none",
+            "noiseIntensity": 0,
+            "bgBlur": 0,
+            "bgBrightness": 100,
+            "bgContrast": 100
+          },
+          "environment": {
+            "mode": "preset",
+            "presetId": "studio",
+            "intensity": 1.2,
+            "rotation": 20
+          },
+          "vfx": {
+            "type": "none",
+            "intensity": 50
+          },
+          "sceneStyle": "none",
+          "watermark": {
+            "enabled": false,
+            "text": "LvnRotate",
+            "style": "glass",
+            "tone": "light",
+            "position": "bottom-right",
+            "size": 75,
+            "inset": 5
+          },
+          "camera": {
+            "posX": 0,
+            "posY": 0,
+            "posZ": 9.5,
+            "rotX": 0,
+            "rotY": 0,
+            "rotZ": 0,
+            "fov": 34,
+            "handheld": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "offsetZ": 0,
+            "dof": false
+          },
+          "spaceType3D": {
+            "enabled": false,
+            "style": "none",
+            "text": "LVNROTATE • KINETIC STUDIO • ",
+            "color": "#38bdf8",
+            "opacity": 0.55,
+            "speed": 0.6
+          },
+          "cameraAnimations": [
+            {
+              "id": "cam-f1",
+              "label": "Dramatic Intro",
+              "startTime": 0.2,
+              "endTime": 2.4,
+              "easing": "outExpo",
+              "from": {
+                "posX": 0,
+                "posY": -0.8,
+                "posZ": 6.2,
+                "rotX": 24,
+                "rotY": -48,
+                "rotZ": -10
+              },
+              "to": {
+                "posX": 0,
+                "posY": 0,
+                "posZ": 9.4,
+                "rotX": 4,
+                "rotY": 16,
+                "rotZ": 0
+              }
+            },
+            {
+              "id": "cam-f2",
+              "label": "Hero Settle",
+              "startTime": 2.4,
+              "endTime": 5.2,
+              "easing": "inOutSine",
+              "from": {
+                "posX": 0,
+                "posY": 0,
+                "posZ": 9.4,
+                "rotX": 4,
+                "rotY": 16,
+                "rotZ": 0
+              },
+              "to": {
+                "posX": 0,
+                "posY": 0,
+                "posZ": 8.8,
+                "rotX": -4,
+                "rotY": -14,
+                "rotZ": 2
+              }
+            }
+          ],
+          "screenZooms": [],
+          "markers": [],
+          "hideDevices": false,
+          "devices": [
+            {
+              "uid": "dev-1",
+              "deviceId": "iphone-18-pro",
+              "caseColor": "#1b1d22",
+              "screenPreset": "fintech",
+              "landscape": false,
+              "shadowIntensity": 1,
+              "reflectionIntensity": 0.14,
+              "shadowPreset": "standing",
+              "shadowWeight": 0.65,
+              "shadowPos": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "wScale": 1,
+                "hScale": 1
+              },
+              "position": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "rotation": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "scale": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "lidAngle": 108,
+              "animations": []
+            }
+          ],
+          "overlays": [
+            {
+              "id": "txt-behind-1",
+              "type": "text",
+              "text": "INTRODUCING\nLVNPAY 3.0",
+              "fontFamily": "Archivo",
+              "fontSize": 148,
+              "fontWeight": 800,
+              "lineHeight": 1,
+              "letterSpacing": -1,
+              "align": "center",
+              "color": "#ffffff",
+              "colorOpacity": 96,
+              "bgColor": "#000000",
+              "bgOpacity": 0,
+              "behind": true,
+              "x": 0,
+              "y": -6,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "startTime": 0.35,
+              "duration": 4.9,
+              "easing": "outCubic",
+              "animation": "fadeUp",
+              "animateBy": "line",
+              "speed": 0.55,
+              "stagger": 0.18,
+              "delay": 0,
+              "lastWordDelay": 0,
+              "animateOut": true,
+              "clip": true,
+              "shadow": true
+            },
+            {
+              "id": "txt-badge-1",
+              "type": "text",
+              "text": "NEW · BUILT WITH LVNROTATE",
+              "fontFamily": "JetBrains Mono",
+              "fontSize": 26,
+              "fontWeight": 600,
+              "lineHeight": 1,
+              "letterSpacing": 2,
+              "align": "center",
+              "color": "#ecfdf5",
+              "colorOpacity": 96,
+              "bgColor": "#129e69",
+              "bgOpacity": 88,
+              "behind": false,
+              "x": 0,
+              "y": 40,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "startTime": 1,
+              "duration": 4.1,
+              "easing": "outBack",
+              "animation": "reveal",
+              "animateBy": "line",
+              "speed": 0.55,
+              "stagger": 0.18,
+              "delay": 0,
+              "lastWordDelay": 0,
+              "animateOut": false,
+              "clip": true,
+              "shadow": false
+            }
+          ],
+          "audioTracks": []
+        }
+      ],
+      "activeSlideId": "slide-mx69gypx-c3lht"
+    },
+    {
+      "id": "proj-mx69gypx-7h71c",
+      "name": "Keynote MacBook Unfold",
+      "templateId": "full-macbook-keynote",
+      "updatedAt": 1796222092293,
+      "mode": "timeline",
+      "aspectRatio": "youtube-16-9",
+      "customWidth": 1600,
+      "customHeight": 1200,
+      "autoSfx": true,
+      "designSystem": {
+        "brandKitId": null,
+        "brandName": "My Project",
+        "websiteUrl": "product.studio",
+        "systemId": "minimal-flat",
+        "name": "Minimal Flat",
+        "cornerStyle": "crisp",
+        "cornerRadius": 6,
+        "strokeWidth": 1,
+        "animationStyle": "mask-slice",
+        "filterStrictMode": true,
+        "shadowsEnabled": false,
+        "roughifyDefault": false,
+        "palette": {
+          "canvasBg": "#FFFFFF",
+          "surfaceBg": "#F4F4F5",
+          "inkPrimary": "#09090B",
+          "inkInverse": "#FFFFFF",
+          "accent": "#09090B",
+          "accentAlt": "#2563EB",
+          "strokeColor": "#E4E4E7"
+        },
+        "strokeDefaults": {
+          "width": 1,
+          "style": "solid"
+        },
+        "typography": {
+          "headingFont": "Geist",
+          "bodyFont": "Inter",
+          "monoFont": "Geist Mono"
+        },
+        "background": {
+          "type": "color",
+          "color": "#FFFFFF",
+          "fade": false,
+          "surfaceId": "pure-white"
+        },
+        "svgPrefixes": [
+          "lucide",
+          "ph",
+          "tabler"
+        ],
+        "characterStyle": "notionists",
+        "logoUrl": null
+      },
+      "motionBlur": {
+        "enabled": false,
+        "shutterAngle": 180,
+        "samples": 3
+      },
+      "slides": [
+        {
+          "id": "slide-mx69gypx-uyzip",
+          "title": "Slide 1",
+          "duration": 5.2,
+          "transition": {
+            "type": "crossfade",
+            "duration": 0.45
+          },
+          "background": {
+            "type": "image",
+            "color": "#09090b",
+            "fade": false,
+            "surfaceId": "pure-white",
+            "wallpaperId": "obsidian-mesh",
+            "customImageUrl": null,
+            "customVideoUrl": null,
+            "exportTransparent": false,
+            "noiseType": "none",
+            "noiseIntensity": 0,
+            "bgBlur": 0,
+            "bgBrightness": 100,
+            "bgContrast": 100
+          },
+          "environment": {
+            "mode": "preset",
+            "presetId": "studio",
+            "intensity": 1.25,
+            "rotation": 30
+          },
+          "vfx": {
+            "type": "none",
+            "intensity": 50
+          },
+          "sceneStyle": "none",
+          "watermark": {
+            "enabled": false,
+            "text": "LvnRotate",
+            "style": "glass",
+            "tone": "light",
+            "position": "bottom-right",
+            "size": 75,
+            "inset": 5
+          },
+          "camera": {
+            "posX": 0,
+            "posY": 0.3,
+            "posZ": 10.6,
+            "rotX": 12,
+            "rotY": -18,
+            "rotZ": 0,
+            "fov": 34,
+            "handheld": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "offsetZ": 0,
+            "dof": false
+          },
+          "spaceType3D": {
+            "enabled": false,
+            "style": "none",
+            "text": "LVNROTATE • KINETIC STUDIO • ",
+            "color": "#38bdf8",
+            "opacity": 0.55,
+            "speed": 0.6
+          },
+          "cameraAnimations": [
+            {
+              "id": "cam-kn-1",
+              "label": "Keynote Glide",
+              "startTime": 0.2,
+              "endTime": 4.6,
+              "easing": "outCubic",
+              "from": {
+                "posX": 0,
+                "posY": 0.55,
+                "posZ": 12.2,
+                "rotX": 24,
+                "rotY": -34,
+                "rotZ": 0
+              },
+              "to": {
+                "posX": 0,
+                "posY": 0.2,
+                "posZ": 9.6,
+                "rotX": 8,
+                "rotY": 14,
+                "rotZ": 0
+              }
+            }
+          ],
+          "screenZooms": [],
+          "markers": [],
+          "hideDevices": false,
+          "devices": [
+            {
+              "uid": "dev-1",
+              "deviceId": "macbook-pro-16",
+              "caseColor": "#1c1d21",
+              "screenPreset": "saas-dash",
+              "landscape": false,
+              "shadowIntensity": 1,
+              "reflectionIntensity": 0.14,
+              "shadowPreset": "standing",
+              "shadowWeight": 0.6,
+              "shadowPos": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "wScale": 1,
+                "hScale": 1
+              },
+              "position": {
+                "x": 0,
+                "y": -0.35,
+                "z": 0
+              },
+              "rotation": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "scale": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "lidAngle": 108,
+              "animations": [
+                {
+                  "id": "lid-kn",
+                  "label": "Lid Unfold",
+                  "startTime": 0.2,
+                  "endTime": 2.2,
+                  "easing": "outExpo",
+                  "from": {
+                    "x": 0,
+                    "y": -0.35,
+                    "z": 0,
+                    "rx": 0,
+                    "ry": 0,
+                    "rz": 0,
+                    "lidAngle": 12
+                  },
+                  "to": {
+                    "x": 0,
+                    "y": -0.35,
+                    "z": 0,
+                    "rx": 0,
+                    "ry": 0,
+                    "rz": 0,
+                    "lidAngle": 106
+                  }
+                }
+              ]
+            }
+          ],
+          "overlays": [
+            {
+              "id": "txt-kn-1",
+              "type": "text",
+              "text": "POWER.\nREIMAGINED.",
+              "fontFamily": "Archivo",
+              "fontSize": 136,
+              "fontWeight": 800,
+              "lineHeight": 1,
+              "letterSpacing": -1,
+              "align": "center",
+              "color": "#ffffff",
+              "colorOpacity": 96,
+              "bgColor": "#000000",
+              "bgOpacity": 0,
+              "behind": true,
+              "x": 0,
+              "y": -14,
+              "scale": 1,
+              "opacity": 1,
+              "blur": 0,
+              "startTime": 0.5,
+              "duration": 4.4,
+              "easing": "outCubic",
+              "animation": "fadeUp",
+              "animateBy": "line",
+              "speed": 0.55,
+              "stagger": 0.18,
+              "delay": 0,
+              "lastWordDelay": 0,
+              "animateOut": false,
+              "clip": true,
+              "shadow": true
+            }
+          ],
+          "audioTracks": []
+        }
+      ],
+      "activeSlideId": "slide-mx69gypx-uyzip"
+    }
+  ],
+  "assets": [],
+  "brandKits": [
+    {
+      "id": "kit-lvnrotate",
+      "name": "LvnRotate Studio",
+      "brandName": "LvnRotate",
+      "websiteUrl": "lvnrotate.studio",
+      "tagline": "Ship Product Demos Faster",
+      "primaryColor": "#ff0065",
+      "secondaryColor": "#7b2eff",
+      "accentColor": "#129e69",
+      "wallpaperId": "shots-coral-violet",
+      "fontFamily": "Archivo",
+      "customFontName": null,
+      "customFontUrl": null,
+      "logoUrl": null
+    },
+    {
+      "id": "kit-nordic-emerald",
+      "name": "Nordic Emerald",
+      "brandName": "Northstar",
+      "websiteUrl": "northstar.app",
+      "tagline": "Precision Financial Cloud",
+      "primaryColor": "#129e69",
+      "secondaryColor": "#0ea5e9",
+      "accentColor": "#34d399",
+      "wallpaperId": "emerald-aurora",
+      "fontFamily": "Inter",
+      "customFontName": null,
+      "customFontUrl": null,
+      "logoUrl": null
+    },
+    {
+      "id": "kit-minimal-mono",
+      "name": "Monochrome Pro",
+      "brandName": "Linearis",
+      "websiteUrl": "linearis.dev",
+      "tagline": "Built for High-Velocity Teams",
+      "primaryColor": "#ffffff",
+      "secondaryColor": "#a1a1aa",
+      "accentColor": "#38bdf8",
+      "wallpaperId": "obsidian-mesh",
+      "fontFamily": "JetBrains Mono",
+      "customFontName": null,
+      "customFontUrl": null,
+      "logoUrl": null
+    }
+  ]
+}

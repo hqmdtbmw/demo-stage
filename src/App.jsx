@@ -1,0 +1,436 @@
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import StudioView from './pages/StudioView';
+const AppDrawer = lazy(() => import('./studio/AppDrawer'));
+const ProjectKickoffModal = lazy(() => import('./studio/ProjectKickoffModal'));
+import { Icon } from './design-system/components/Icons';
+import { triggerBlobDownload } from './studio/compositor';
+import { applyBrandKitToProject, registerBrandCustomFont } from './studio/brandKitStore';
+import { hydrateProjectMediaVault, saveMediaToVault } from './studio/storageEngine';
+import { estimateSlideBackdropHex, resolveSmartContrastColor } from './studio/contrastEngine';
+import {
+  cloneDeep,
+  createBlankShotProject,
+  createProjectFromTemplate,
+  exportProjectJson,
+  getInitialStore,
+  importProjectJson,
+  makeId,
+  normalizeProject,
+  saveStoreLocally,
+} from './studio/projectStore';
+
+function getSystemTheme() {
+  if (typeof window === 'undefined' || !window.matchMedia) return 'dark';
+  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+
+export default function App() {
+  const [store, setStore] = useState(() => getInitialStore());
+  const [activeProjectId, setActiveProjectId] = useState(() => getInitialStore().projects[0]?.id);
+  const [drawerTab, setDrawerTab] = useState(null); // 'projects' | 'templates' | 'brandkits' | 'assets' | 'settings' | null
+  const [kickoffMode, setKickoffMode] = useState(() => (getInitialStore().onboardingCompleted ? null : 'onboarding')); // 'onboarding' | 'new-project' | 'edit-project' | null
+  const [savedLabel, setSavedLabel] = useState('Saved locally');
+  const [toast, setToast] = useState(null);
+  const [systemTheme, setSystemTheme] = useState(() => getSystemTheme());
+
+  const historyPastRef = useRef([]);
+  const historyFutureRef = useRef([]);
+  const toastTimerRef = useRef(null);
+
+  const notify = useCallback((msg) => {
+    setToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  // Hydrate Binary Media Vault & custom Brand Kit fonts once on startup
+  useEffect(() => {
+    hydrateProjectMediaVault(store.projects, store.assets, store.brandKits).then(() => {
+      (store.brandKits || []).forEach((bk) => {
+        if (bk.customFontName && bk.customFontUrl) {
+          registerBrandCustomFont(bk.customFontName, bk.customFontUrl);
+        }
+      });
+    });
+  }, []);
+
+  // Listen to live OS light/dark preference changes when theme === 'system'
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const onChange = () => setSystemTheme(mq.matches ? 'light' : 'dark');
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const themePref = store.appearance?.theme || 'dark';
+  const resolvedTheme = themePref === 'system' ? systemTheme : themePref;
+
+  // Apply resolved Dark/Light theme & Transparency mode to document root
+  useEffect(() => {
+    const transparency = store.appearance?.transparency !== false;
+    document.documentElement.setAttribute('data-theme', resolvedTheme);
+    document.documentElement.setAttribute('data-transparency', transparency ? 'on' : 'off');
+  }, [resolvedTheme, store.appearance?.transparency]);
+
+  // Debounced auto-save
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      saveStoreLocally(store);
+      setSavedLabel('Saved locally');
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [store]);
+
+  const activeProject =
+    store.projects.find((p) => p.id === activeProjectId) || store.projects[0];
+
+  const handleOpenProject = useCallback((projectId) => {
+    historyPastRef.current = [];
+    historyFutureRef.current = [];
+    setActiveProjectId(projectId);
+  }, []);
+
+  const handleUpdateActiveProject = useCallback(
+    (updater) => {
+      if (!activeProject) return;
+      setSavedLabel('Saving…');
+      setStore((s) => {
+        const idx = s.projects.findIndex((p) => p.id === activeProject.id);
+        if (idx < 0) return s;
+        const current = s.projects[idx];
+        const updated = { ...updater(current), updatedAt: Date.now() };
+        historyPastRef.current = [...historyPastRef.current.slice(-39), cloneDeep(current)];
+        historyFutureRef.current = [];
+        const nextProjects = [...s.projects];
+        nextProjects[idx] = updated;
+        return { ...s, projects: nextProjects };
+      });
+    },
+    [activeProject]
+  );
+
+  const handleToggleQuickTheme = useCallback(() => {
+    const next = resolvedTheme === 'dark' ? 'light' : 'dark';
+    setStore((s) => ({
+      ...s,
+      appearance: { ...(s.appearance || { transparency: true }), theme: next },
+    }));
+    notify(next === 'light' ? 'Switched to Light Studio Mode' : 'Switched to Dark Studio Mode');
+  }, [resolvedTheme, notify]);
+
+  const handleUndo = useCallback(() => {
+    if (!activeProject || historyPastRef.current.length === 0) return;
+    const prev = historyPastRef.current.pop();
+    setStore((s) => {
+      const idx = s.projects.findIndex((p) => p.id === activeProject.id);
+      if (idx < 0) return s;
+      historyFutureRef.current.push(cloneDeep(s.projects[idx]));
+      const nextProjects = [...s.projects];
+      nextProjects[idx] = prev;
+      return { ...s, projects: nextProjects };
+    });
+    notify('Undid last change');
+  }, [activeProject, notify]);
+
+  const handleRedo = useCallback(() => {
+    if (!activeProject || historyFutureRef.current.length === 0) return;
+    const nextSnap = historyFutureRef.current.pop();
+    setStore((s) => {
+      const idx = s.projects.findIndex((p) => p.id === activeProject.id);
+      if (idx < 0) return s;
+      historyPastRef.current.push(cloneDeep(s.projects[idx]));
+      const nextProjects = [...s.projects];
+      nextProjects[idx] = nextSnap;
+      return { ...s, projects: nextProjects };
+    });
+    notify('Redid change');
+  }, [activeProject, notify]);
+
+  const handleNewBlankShot = useCallback(() => {
+    setKickoffMode('new-project');
+  }, []);
+
+  const handleConfirmKickoff = useCallback(
+    (designSystem) => {
+      if (kickoffMode === 'new-project') {
+        const proj = createBlankShotProject(designSystem);
+        setStore((s) => ({ ...s, onboardingCompleted: true, projects: [proj, ...s.projects] }));
+        handleOpenProject(proj.id);
+        notify(`Created ${designSystem.brandName || designSystem.name} (${designSystem.name}) project`);
+      } else {
+        // Apply Design System cleanly to active project ('onboarding' or 'edit-project')
+        const bgPatch =
+          designSystem.background || {
+            type: 'color',
+            color: designSystem.palette?.canvasBg || '#FFFFFF',
+            fade: false,
+          };
+        setStore((s) => {
+          const nextProjects = s.projects.map((p) => {
+            if (p.id !== activeProject?.id) return p;
+            const oldSysName = p.designSystem?.name;
+            let nextName = p.name;
+            if (kickoffMode === 'onboarding' && designSystem.brandName && designSystem.brandName !== 'My Product') {
+              nextName = `${designSystem.brandName} · ${designSystem.name}`;
+            } else if (oldSysName && typeof p.name === 'string' && p.name.includes(`· ${oldSysName}`)) {
+              nextName = p.name.replace(`· ${oldSysName}`, `· ${designSystem.name}`);
+            }
+            return {
+              ...p,
+              name: nextName,
+              designSystem,
+              slides: p.slides.map((sl) => {
+                const nextBg = { ...sl.background, ...bgPatch };
+                const estHex = estimateSlideBackdropHex({ ...sl, background: nextBg });
+                const smartInk = resolveSmartContrastColor(estHex, designSystem);
+                return {
+                  ...sl,
+                  background: nextBg,
+                  overlays: (sl.overlays || []).map((ov) =>
+                    ov.type === 'text' && ov.autoContrast !== false
+                      ? {
+                          ...ov,
+                          color: smartInk.color,
+                          fontFamily: designSystem.typography?.headingFont || ov.fontFamily,
+                          shadow: false,
+                        }
+                      : ov
+                  ),
+                };
+              }),
+              updatedAt: Date.now(),
+            };
+          });
+          return { ...s, onboardingCompleted: true, projects: nextProjects };
+        });
+        notify(`Tailored studio to ${designSystem.name} — zero shadows, flat-first!`);
+      }
+      setKickoffMode(null);
+    },
+    [kickoffMode, activeProject, handleOpenProject, notify]
+  );
+
+  const handleSkipKickoffFlat = useCallback(() => {
+    setStore((s) => ({ ...s, onboardingCompleted: true }));
+    setKickoffMode(null);
+    notify('Started Minimal Flat Pure White canvas (zero shadows)');
+  }, [notify]);
+
+  const handleCreateFromTemplate = useCallback(
+    (templateId) => {
+      const proj = createProjectFromTemplate(templateId);
+      setStore((s) => ({ ...s, projects: [proj, ...s.projects] }));
+      handleOpenProject(proj.id);
+      notify(`Loaded template: ${proj.name}`);
+    },
+    [handleOpenProject, notify]
+  );
+
+  const handleDuplicateProject = useCallback(
+    (projectId) => {
+      setStore((s) => {
+        const src = s.projects.find((p) => p.id === projectId);
+        if (!src) return s;
+        const copy = { ...cloneDeep(src), id: makeId('proj'), name: `${src.name} (Copy)`, updatedAt: Date.now() };
+        return { ...s, projects: [copy, ...s.projects] };
+      });
+      notify('Duplicated shot');
+    },
+    [notify]
+  );
+
+  const handleDeleteProject = useCallback(
+    (projectId) => {
+      setStore((s) => {
+        if (s.projects.length <= 1) return s;
+        const next = s.projects.filter((p) => p.id !== projectId);
+        if (projectId === activeProjectId) setActiveProjectId(next[0].id);
+        return { ...s, projects: next };
+      });
+      notify('Deleted shot');
+    },
+    [activeProjectId, notify]
+  );
+
+  const handleAddAsset = useCallback((asset) => {
+    setStore((s) => ({ ...s, assets: [asset, ...s.assets.filter((a) => a.id !== asset.id)] }));
+  }, []);
+
+  const handleUploadAssets = useCallback(
+    async (files) => {
+      const added = [];
+      for (const file of files) {
+        const isVideo = file.type.startsWith('video/');
+        const saved = await saveMediaToVault(file, file.name);
+        added.push({
+          id: makeId('asset'),
+          name: file.name,
+          kind: isVideo ? 'video' : 'image',
+          url: saved.vaultUri,
+          createdAt: Date.now(),
+        });
+      }
+      setStore((s) => ({ ...s, assets: [...added, ...s.assets] }));
+      notify(`Saved ${added.length} asset(s) into Binary Media Vault`);
+    },
+    [notify]
+  );
+
+  const handleApplyAssetToScreen = useCallback(
+    (asset) => {
+      handleUpdateActiveProject((p) => ({
+        ...p,
+        slides: p.slides.map((sl) =>
+          sl.id === p.activeSlideId
+            ? {
+                ...sl,
+                devices: sl.devices.map((d, idx) =>
+                  idx === 0
+                    ? { ...d, customScreenUrl: asset.url, customScreenType: asset.kind === 'video' ? 'video' : 'image' }
+                    : d
+                ),
+              }
+            : sl
+        ),
+      }));
+      notify(`Applied ${asset.name} to active screen`);
+    },
+    [handleUpdateActiveProject, notify]
+  );
+
+  const handleSaveBrandKit = useCallback(
+    (kit) => {
+      setStore((s) => {
+        const exists = (s.brandKits || []).some((b) => b.id === kit.id);
+        const next = exists
+          ? s.brandKits.map((b) => (b.id === kit.id ? kit : b))
+          : [kit, ...(s.brandKits || [])];
+        return { ...s, brandKits: next };
+      });
+      notify(`Saved Brand Kit: ${kit.name}`);
+    },
+    [notify]
+  );
+
+  const handleDeleteBrandKit = useCallback(
+    (kitId) => {
+      setStore((s) => ({ ...s, brandKits: (s.brandKits || []).filter((b) => b.id !== kitId) }));
+      notify('Removed Brand Kit');
+    },
+    [notify]
+  );
+
+  const handleApplyBrandKit = useCallback(
+    (kit) => {
+      if (kit.customFontName && kit.customFontUrl) {
+        registerBrandCustomFont(kit.customFontName, kit.customFontUrl);
+      }
+      handleUpdateActiveProject((p) => applyBrandKitToProject(p, kit));
+      notify(`Applied Brand Kit "${kit.name}" across all slides!`);
+    },
+    [handleUpdateActiveProject, notify]
+  );
+
+  const handleImportProjectFile = useCallback(
+    async (file) => {
+      try {
+        const imported = importProjectJson(await file.text());
+        setStore((s) => ({ ...s, projects: [imported, ...s.projects] }));
+        handleOpenProject(imported.id);
+        notify(`Imported "${imported.name}"`);
+      } catch {
+        notify('Invalid DemoPage / DemoStage project JSON');
+      }
+    },
+    [handleOpenProject, notify]
+  );
+
+  const handleExportProjectJson = useCallback(() => {
+    if (!activeProject) return;
+    const jsonStr = exportProjectJson(activeProject);
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const safeName = (activeProject.name || 'shot').replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
+    triggerBlobDownload(blob, `${safeName}.demopage.json`);
+    notify(`Saved ${safeName}.demopage.json`);
+  }, [activeProject, notify]);
+
+  return (
+    <>
+      {activeProject && (
+        <StudioView
+          key={activeProject.id}
+          project={activeProject}
+          assets={store.assets}
+          brandKits={store.brandKits || []}
+          resolvedTheme={resolvedTheme}
+          canUndo={historyPastRef.current.length > 0}
+          canRedo={historyFutureRef.current.length > 0}
+          savedLabel={savedLabel}
+          onToggleQuickTheme={handleToggleQuickTheme}
+          onOpenKickoff={(mode = 'edit-project') => setKickoffMode(mode)}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          onUpdateProject={handleUpdateActiveProject}
+          onAddAsset={handleAddAsset}
+          onOpenDrawer={(tab) => setDrawerTab(tab)}
+          onNotify={notify}
+        />
+      )}
+
+      {kickoffMode && (
+        <Suspense fallback={null}>
+          <ProjectKickoffModal
+            open={Boolean(kickoffMode)}
+            mode={kickoffMode}
+            initialDesignSystem={kickoffMode === 'edit-project' ? activeProject?.designSystem : null}
+            brandKits={store.brandKits || []}
+            onConfirm={handleConfirmKickoff}
+            onSkipFlat={handleSkipKickoffFlat}
+            onClose={() => setKickoffMode(null)}
+          />
+        </Suspense>
+      )}
+
+      {drawerTab && (
+        <Suspense fallback={null}>
+          <AppDrawer
+            initialTab={drawerTab}
+            projects={store.projects}
+            activeProjectId={activeProject?.id}
+            activeDesignSystemId={activeProject?.designSystem?.systemId || 'minimal-flat'}
+            assets={store.assets}
+            brandKits={store.brandKits || []}
+            appearance={store.appearance || { theme: 'dark', transparency: true }}
+            resolvedTheme={resolvedTheme}
+            onClose={() => setDrawerTab(null)}
+            onOpenProject={handleOpenProject}
+            onNewBlankShot={handleNewBlankShot}
+            onCreateFromTemplate={handleCreateFromTemplate}
+            onDuplicateProject={handleDuplicateProject}
+            onDeleteProject={handleDeleteProject}
+            onUploadAssets={handleUploadAssets}
+            onApplyAssetToScreen={handleApplyAssetToScreen}
+            onDeleteAsset={(id) => setStore((s) => ({ ...s, assets: s.assets.filter((a) => a.id !== id) }))}
+            onSaveBrandKit={handleSaveBrandKit}
+            onDeleteBrandKit={handleDeleteBrandKit}
+            onApplyBrandKit={handleApplyBrandKit}
+            onImportProjectFile={handleImportProjectFile}
+            onExportProjectJson={handleExportProjectJson}
+            onUpdateAppearance={(patch) =>
+              setStore((s) => ({ ...s, appearance: { ...(s.appearance || { theme: 'dark', transparency: true }), ...patch } }))
+            }
+            onNotify={notify}
+          />
+        </Suspense>
+      )}
+
+      {toast && (
+        <div className="studio-toast" role="status" aria-live="polite">
+          <Icon name="check" size={14} />
+          <span>{toast}</span>
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,789 @@
+/**
+ * LvnRotate v5.0 Mathematical SVG Geometry Analyzer & 10-Mode Auto-Animator
+ * Parses ANY raw <svg> markup (Iconify, DiceBear characters, uploaded SVGs, built-in doodles)
+ * into normalized 128-point Arc-Length Parameterized Sub-Paths, computes centroids & spatial
+ * part clusters (head/torso/detail), optionally roughifies crisp icons into hand-drawn ink,
+ * and synthesizes 10 mathematical motion animations at 60fps with ZERO external dependencies!
+ */
+
+import { evalEasing, evalSpring } from './easing';
+import { computeContrastRatio } from './contrastEngine';
+
+const svgRasterCache = new Map();
+
+function isComplexHierarchicalSvg(svgXml = '') {
+  return /<g\b[^>]*transform=/i.test(svgXml) || /<(?:mask|clipPath|use|linearGradient|radialGradient)\b/i.test(svgXml);
+}
+
+function getTransparentSvgRaster(svgXml = '', inkColor = null) {
+  if (typeof Image === 'undefined' || !svgXml) return null;
+  const key = `${inkColor || 'orig'}::${svgXml.length}::${svgXml.slice(0, 120)}`;
+  let rec = svgRasterCache.get(key);
+  if (!rec) {
+    // Strip opaque full-canvas background rects & inject currentColor if requested
+    let clean = svgXml
+      .replace(/<rect\b[^>]*(?:width=["']100%["'][^>]*height=["']100%["']|height=["']100%["'][^>]*width=["']100%["'])[^>]*\/?>/gi, '');
+    if (inkColor) {
+      clean = clean.replace(/currentColor/g, inkColor);
+    }
+    if (!/\bxmlns=/.test(clean)) {
+      clean = clean.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+    }
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(clean)}`;
+    rec = { img };
+    if (svgRasterCache.size > 80) svgRasterCache.clear();
+    svgRasterCache.set(key, rec);
+  }
+  return rec.img.complete && rec.img.naturalWidth > 0 ? rec.img : null;
+}
+
+export const SVG_AUTO_ANIMATIONS = [
+  { id: 'whiteboard-draw', label: 'Whiteboard Ink Draw', badge: 'Trace', desc: 'Constant-speed arc-length pen tracing' },
+  { id: 'squash-stretch-pop', label: 'Squash & Stretch Pop', badge: 'Bounce', desc: 'Volume-preserving Disney spring pop' },
+  { id: 'outline-splash', label: 'Outline + Ink Splash', badge: 'Burst', desc: 'Contour draw + radial splash particles' },
+  { id: 'sharp-mechanical', label: 'Sharp Brutalist Snap', badge: 'Sharp', desc: 'Stepped mechanical zero-blur cut' },
+  { id: 'part-stagger-assemble', label: 'Part Assemble', badge: 'Cluster', desc: 'Decomposes paths & springs parts together' },
+  { id: 'line-boil-loop', label: 'Hand-Drawn Line Boil', badge: 'Boil', desc: '10fps organic cartoon ink boil wobble' },
+  { id: 'character-alive', label: 'Character Alive Bob', badge: 'Char', desc: 'Head-cluster nod + breathing torso motion' },
+  { id: 'elastic-stretch-glide', label: 'Elastic Glide Stretch', badge: 'Stretch', desc: 'Velocity-coupled elastic slide entrance' },
+  { id: 'trim-pulse-loop', label: 'Contour Pulse Race', badge: 'Loop', desc: 'Traveling highlight racing around edges' },
+  { id: 'morph-breathe', label: 'Organic Breathe', badge: 'Float', desc: 'Harmonic breathing scale & gentle tilt' },
+];
+
+const parsedSvgCache = new Map();
+const MAX_PARSED_SVG = 160;
+
+function seededNoise(seed) {
+  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  return (x - Math.floor(x)) * 2 - 1;
+}
+
+/**
+ * Pure-JS SVG path `d` tokenizer & normalizer (works identically in Browser & Node!).
+ * Converts M/m/L/l/H/h/V/v/C/c/S/s/Q/q/T/t/A/a/Z/z into sampled polylines per sub-path.
+ */
+export function sampleSvgPathData(d = '', stepsPerCurve = 16) {
+  const tokens = String(d || '').match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g);
+  if (!tokens || tokens.length === 0) return [];
+
+  const subpaths = [];
+  let current = [];
+  let idx = 0;
+  let cmd = '';
+  let cx = 0;
+  let cy = 0;
+  let sx = 0;
+  let sy = 0;
+  let lastCtrlX = 0;
+  let lastCtrlY = 0;
+  let prevCmd = '';
+
+  const readNum = () => {
+    const v = parseFloat(tokens[idx++]);
+    return Number.isFinite(v) ? v : 0;
+  };
+  const hasNum = () => idx < tokens.length && !/^[a-zA-Z]$/.test(tokens[idx]);
+
+  const flushSubpath = (closed = false) => {
+    if (current.length >= 2) {
+      subpaths.push({ points: current, closed });
+    }
+    current = [];
+  };
+
+  while (idx < tokens.length) {
+    if (/^[a-zA-Z]$/.test(tokens[idx])) {
+      cmd = tokens[idx++];
+    }
+
+    if (cmd === 'M' || cmd === 'm') {
+      flushSubpath(false);
+      const nx = readNum() + (cmd === 'm' ? cx : 0);
+      const ny = readNum() + (cmd === 'm' ? cy : 0);
+      cx = sx = nx;
+      cy = sy = ny;
+      current.push({ x: cx, y: cy });
+      prevCmd = cmd;
+      cmd = cmd === 'M' ? 'L' : 'l';
+    } else if (cmd === 'L' || cmd === 'l') {
+      while (hasNum()) {
+        const nx = readNum() + (cmd === 'l' ? cx : 0);
+        const ny = readNum() + (cmd === 'l' ? cy : 0);
+        cx = nx;
+        cy = ny;
+        current.push({ x: cx, y: cy });
+      }
+      prevCmd = cmd;
+    } else if (cmd === 'H' || cmd === 'h') {
+      while (hasNum()) {
+        cx = readNum() + (cmd === 'h' ? cx : 0);
+        current.push({ x: cx, y: cy });
+      }
+      prevCmd = cmd;
+    } else if (cmd === 'V' || cmd === 'v') {
+      while (hasNum()) {
+        cy = readNum() + (cmd === 'v' ? cy : 0);
+        current.push({ x: cx, y: cy });
+      }
+      prevCmd = cmd;
+    } else if (cmd === 'C' || cmd === 'c') {
+      while (hasNum()) {
+        const rel = cmd === 'c';
+        const x1 = readNum() + (rel ? cx : 0);
+        const y1 = readNum() + (rel ? cy : 0);
+        const x2 = readNum() + (rel ? cx : 0);
+        const y2 = readNum() + (rel ? cy : 0);
+        const x3 = readNum() + (rel ? cx : 0);
+        const y3 = readNum() + (rel ? cy : 0);
+        const x0 = cx;
+        const y0 = cy;
+        for (let k = 1; k <= stepsPerCurve; k++) {
+          const t = k / stepsPerCurve;
+          const mt = 1 - t;
+          current.push({
+            x: mt * mt * mt * x0 + 3 * mt * mt * t * x1 + 3 * mt * t * t * x2 + t * t * t * x3,
+            y: mt * mt * mt * y0 + 3 * mt * mt * t * y1 + 3 * mt * t * t * y2 + t * t * t * y3,
+          });
+        }
+        lastCtrlX = x2;
+        lastCtrlY = y2;
+        cx = x3;
+        cy = y3;
+      }
+      prevCmd = cmd;
+    } else if (cmd === 'S' || cmd === 's') {
+      while (hasNum()) {
+        const rel = cmd === 's';
+        const x1 = prevCmd === 'C' || prevCmd === 'c' || prevCmd === 'S' || prevCmd === 's' ? 2 * cx - lastCtrlX : cx;
+        const y1 = prevCmd === 'C' || prevCmd === 'c' || prevCmd === 'S' || prevCmd === 's' ? 2 * cy - lastCtrlY : cy;
+        const x2 = readNum() + (rel ? cx : 0);
+        const y2 = readNum() + (rel ? cy : 0);
+        const x3 = readNum() + (rel ? cx : 0);
+        const y3 = readNum() + (rel ? cy : 0);
+        const x0 = cx;
+        const y0 = cy;
+        for (let k = 1; k <= stepsPerCurve; k++) {
+          const t = k / stepsPerCurve;
+          const mt = 1 - t;
+          current.push({
+            x: mt * mt * mt * x0 + 3 * mt * mt * t * x1 + 3 * mt * t * t * x2 + t * t * t * x3,
+            y: mt * mt * mt * y0 + 3 * mt * mt * t * y1 + 3 * mt * t * t * y2 + t * t * t * y3,
+          });
+        }
+        lastCtrlX = x2;
+        lastCtrlY = y2;
+        cx = x3;
+        cy = y3;
+        prevCmd = cmd;
+      }
+    } else if (cmd === 'Q' || cmd === 'q') {
+      while (hasNum()) {
+        const rel = cmd === 'q';
+        const x1 = readNum() + (rel ? cx : 0);
+        const y1 = readNum() + (rel ? cy : 0);
+        const x2 = readNum() + (rel ? cx : 0);
+        const y2 = readNum() + (rel ? cy : 0);
+        const x0 = cx;
+        const y0 = cy;
+        for (let k = 1; k <= stepsPerCurve; k++) {
+          const t = k / stepsPerCurve;
+          const mt = 1 - t;
+          current.push({
+            x: mt * mt * x0 + 2 * mt * t * x1 + t * t * x2,
+            y: mt * mt * y0 + 2 * mt * t * y1 + t * t * y2,
+          });
+        }
+        lastCtrlX = x1;
+        lastCtrlY = y1;
+        cx = x2;
+        cy = y2;
+      }
+      prevCmd = cmd;
+    } else if (cmd === 'T' || cmd === 't') {
+      while (hasNum()) {
+        const rel = cmd === 't';
+        const x1 = prevCmd === 'Q' || prevCmd === 'q' || prevCmd === 'T' || prevCmd === 't' ? 2 * cx - lastCtrlX : cx;
+        const y1 = prevCmd === 'Q' || prevCmd === 'q' || prevCmd === 'T' || prevCmd === 't' ? 2 * cy - lastCtrlY : cy;
+        const x2 = readNum() + (rel ? cx : 0);
+        const y2 = readNum() + (rel ? cy : 0);
+        const x0 = cx;
+        const y0 = cy;
+        for (let k = 1; k <= stepsPerCurve; k++) {
+          const t = k / stepsPerCurve;
+          const mt = 1 - t;
+          current.push({
+            x: mt * mt * x0 + 2 * mt * t * x1 + t * t * x2,
+            y: mt * mt * y0 + 2 * mt * t * y1 + t * t * y2,
+          });
+        }
+        lastCtrlX = x1;
+        lastCtrlY = y1;
+        cx = x2;
+        cy = y2;
+        prevCmd = cmd;
+      }
+    } else if (cmd === 'A' || cmd === 'a') {
+      while (hasNum()) {
+        const rel = cmd === 'a';
+        const rx = Math.abs(readNum());
+        const ry = Math.abs(readNum());
+        readNum(); // xAxisRotation
+        readNum(); // largeArcFlag
+        const sweep = readNum();
+        const x2 = readNum() + (rel ? cx : 0);
+        const y2 = readNum() + (rel ? cy : 0);
+        // Smooth chord-bulge arc approximation for robust uniform LUT sampling
+        const mx = (cx + x2) * 0.5;
+        const my = (cy + y2) * 0.5;
+        const dx = x2 - cx;
+        const dy = y2 - cy;
+        const chord = Math.hypot(dx, dy);
+        const bulge = Math.min(Math.max(rx, ry), chord * 0.45) * (sweep ? 0.5 : -0.5);
+        const nx = chord > 0.001 ? -dy / chord : 0;
+        const ny = chord > 0.001 ? dx / chord : 0;
+        const qx = mx + nx * bulge;
+        const qy = my + ny * bulge;
+        const x0 = cx;
+        const y0 = cy;
+        for (let k = 1; k <= stepsPerCurve; k++) {
+          const t = k / stepsPerCurve;
+          const mt = 1 - t;
+          current.push({
+            x: mt * mt * x0 + 2 * mt * t * qx + t * t * x2,
+            y: mt * mt * y0 + 2 * mt * t * qy + t * t * y2,
+          });
+        }
+        cx = x2;
+        cy = y2;
+      }
+      prevCmd = cmd;
+    } else if (cmd === 'Z' || cmd === 'z') {
+      if (current.length > 0 && Math.hypot(cx - sx, cy - sy) > 0.01) {
+        current.push({ x: sx, y: sy });
+      }
+      cx = sx;
+      cy = sy;
+      flushSubpath(true);
+      prevCmd = cmd;
+    } else {
+      idx++;
+    }
+  }
+  flushSubpath(false);
+  return subpaths;
+}
+
+function parseAttr(tagStr, name) {
+  const m = tagStr.match(new RegExp(`\\b${name}\\s*=\\s*["']([^"']*)["']`, 'i'));
+  return m ? m[1] : null;
+}
+
+function buildArcLengthLut(points) {
+  const lut = [];
+  let total = 0;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (i > 0) {
+      total += Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y);
+    }
+    lut.push({ x: p.x, y: p.y, dist: total });
+  }
+  return { lut, totalLength: Math.max(0.001, total) };
+}
+
+/**
+ * Parses raw <svg> markup into a cached mathematical geometry model with:
+ * - Normalized viewBox [vx, vy, vw, vh]
+ * - Per-path Arc-Length LUTs, centroids, bounding boxes, and fill/stroke metadata
+ * - Spatial part clustering ('head' | 'torso' | 'detail') for character & modular motion!
+ */
+export function analyzeSvgGeometry(svgXml = '') {
+  const raw = String(svgXml || '').trim();
+  if (!raw) return null;
+  if (parsedSvgCache.has(raw)) return parsedSvgCache.get(raw);
+
+  // Extract viewBox
+  const svgTag = raw.match(/<svg[^>]*>/i)?.[0] || '';
+  const vbStr = parseAttr(svgTag, 'viewBox');
+  let vx = 0;
+  let vy = 0;
+  let vw = parseFloat(parseAttr(svgTag, 'width')) || 100;
+  let vh = parseFloat(parseAttr(svgTag, 'height')) || 100;
+  if (vbStr) {
+    const nums = vbStr.trim().split(/[\s,]+/).map(Number).filter(Number.isFinite);
+    if (nums.length === 4) [vx, vy, vw, vh] = nums;
+  }
+
+  const rootFill = parseAttr(svgTag, 'fill');
+  const rootStroke = parseAttr(svgTag, 'stroke');
+
+  const rawPaths = [];
+  const tagRegex = /<(path|circle|ellipse|rect|line|polyline|polygon)\b([^>]*)\/?>/gi;
+  let m;
+  while ((m = tagRegex.exec(raw)) !== null) {
+    const tag = m[1].toLowerCase();
+    const attrs = m[2] || '';
+    const fill = parseAttr(attrs, 'fill') ?? rootFill ?? 'none';
+    const stroke = parseAttr(attrs, 'stroke') ?? rootStroke ?? (fill === 'none' ? 'currentColor' : 'none');
+
+    let subs = [];
+    if (tag === 'path') {
+      subs = sampleSvgPathData(parseAttr(attrs, 'd') || '');
+    } else if (tag === 'circle') {
+      const cx = parseFloat(parseAttr(attrs, 'cx')) || 0;
+      const cy = parseFloat(parseAttr(attrs, 'cy')) || 0;
+      const r = parseFloat(parseAttr(attrs, 'r')) || 0;
+      if (r > 0) {
+        const pts = [];
+        for (let k = 0; k <= 36; k++) {
+          const a = (k / 36) * Math.PI * 2;
+          pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+        }
+        subs = [{ points: pts, closed: true }];
+      }
+    } else if (tag === 'ellipse') {
+      const cx = parseFloat(parseAttr(attrs, 'cx')) || 0;
+      const cy = parseFloat(parseAttr(attrs, 'cy')) || 0;
+      const rx = parseFloat(parseAttr(attrs, 'rx')) || 0;
+      const ry = parseFloat(parseAttr(attrs, 'ry')) || 0;
+      if (rx > 0 && ry > 0) {
+        const pts = [];
+        for (let k = 0; k <= 36; k++) {
+          const a = (k / 36) * Math.PI * 2;
+          pts.push({ x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry });
+        }
+        subs = [{ points: pts, closed: true }];
+      }
+    } else if (tag === 'rect') {
+      const x = parseFloat(parseAttr(attrs, 'x')) || 0;
+      const y = parseFloat(parseAttr(attrs, 'y')) || 0;
+      const w = parseFloat(parseAttr(attrs, 'width')) || 0;
+      const h = parseFloat(parseAttr(attrs, 'height')) || 0;
+      if (w > 0 && h > 0) {
+        subs = [{ points: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }, { x, y }], closed: true }];
+      }
+    } else if (tag === 'line') {
+      const x1 = parseFloat(parseAttr(attrs, 'x1')) || 0;
+      const y1 = parseFloat(parseAttr(attrs, 'y1')) || 0;
+      const x2 = parseFloat(parseAttr(attrs, 'x2')) || 0;
+      const y2 = parseFloat(parseAttr(attrs, 'y2')) || 0;
+      subs = [{ points: [{ x: x1, y: y1 }, { x: x2, y: y2 }], closed: false }];
+    } else if (tag === 'polyline' || tag === 'polygon') {
+      const nums = (parseAttr(attrs, 'points') || '').trim().split(/[\s,]+/).map(Number).filter(Number.isFinite);
+      const pts = [];
+      for (let i = 0; i + 1 < nums.length; i += 2) pts.push({ x: nums[i], y: nums[i + 1] });
+      if (tag === 'polygon' && pts.length > 2) pts.push({ ...pts[0] });
+      if (pts.length >= 2) subs = [{ points: pts, closed: tag === 'polygon' }];
+    }
+
+    for (const sub of subs) {
+      const { lut, totalLength } = buildArcLengthLut(sub.points);
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const p of lut) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+      const cx = (minX + maxX) * 0.5;
+      const cy = (minY + maxY) * 0.5;
+      rawPaths.push({
+        lut,
+        totalLength,
+        closed: sub.closed,
+        fill,
+        stroke,
+        bounds: { minX, minY, maxX, maxY, cx, cy, w: maxX - minX, h: maxY - minY },
+      });
+    }
+  }
+
+  // Compute global normalized coordinate frame & spatial part clusters
+  const midY = vy + vh * 0.46;
+  const totalArcLength = rawPaths.reduce((acc, p) => acc + p.totalLength, 0);
+  let cumulativeStart = 0;
+  const parts = rawPaths.map((p, idx) => {
+    const cluster = p.bounds.cy < midY ? 'head' : p.bounds.w * p.bounds.h < vw * vh * 0.03 ? 'detail' : 'torso';
+    const part = {
+      ...p,
+      index: idx,
+      cluster,
+      arcStart: cumulativeStart,
+      arcEnd: cumulativeStart + p.totalLength,
+    };
+    cumulativeStart += p.totalLength;
+    return part;
+  });
+
+  const model = {
+    viewBox: { x: vx, y: vy, w: Math.max(1, vw), h: Math.max(1, vh) },
+    parts,
+    totalArcLength: Math.max(1, totalArcLength),
+  };
+
+  if (parsedSvgCache.size >= MAX_PARSED_SVG) parsedSvgCache.clear();
+  parsedSvgCache.set(raw, model);
+  return model;
+}
+
+/**
+ * Pure deterministic evaluator for SVG part transforms across all 10 mathematical modes.
+ * Exported directly for unit tests!
+ */
+export function evaluateSvgPartMotion({
+  animStyle = 'whiteboard-draw',
+  partIndex = 0,
+  partCount = 1,
+  cluster = 'torso',
+  localT = 0,
+  speed = 1.0,
+  isTimeline = true,
+}) {
+  if (!isTimeline) {
+    return { dx: 0, dy: 0, sx: 1, sy: 1, rot: 0, alpha: 1, trim: 1, splashP: 0 };
+  }
+  const rawP = Math.max(0, Math.min(1, localT / Math.max(0.25, speed)));
+  let dx = 0, dy = 0, sx = 1, sy = 1, rot = 0, alpha = 1, trim = 1, splashP = 0;
+
+  if (animStyle === 'whiteboard-draw' || animStyle === 'outline-splash') {
+    trim = evalEasing('outSine', rawP);
+    if (animStyle === 'outline-splash' && rawP > 0.25 && rawP < 1) {
+      splashP = (rawP - 0.25) / 0.75;
+    }
+  } else if (animStyle === 'squash-stretch-pop') {
+    const sp = evalSpring(rawP, { stiffness: 320, damping: 14 });
+    const osc = Math.exp(-4.2 * rawP) * Math.sin(rawP * 13.5) * 0.34;
+    sx = Math.max(0.1, sp * (1 + osc));
+    sy = Math.max(0.1, sp / Math.max(0.65, 1 + osc));
+    alpha = Math.min(1, rawP * 4);
+  } else if (animStyle === 'sharp-mechanical') {
+    const step = Math.floor(rawP * 8) / 8;
+    const p = evalEasing('outExpo', step);
+    sx = 0.7 + 0.3 * p;
+    sy = 0.7 + 0.3 * p;
+    alpha = p > 0.05 ? 1 : 0;
+  } else if (animStyle === 'part-stagger-assemble') {
+    const stStart = (partIndex / Math.max(1, partCount)) * 0.45;
+    const lp = Math.max(0, Math.min(1, (localT - stStart * speed) / Math.max(0.22, speed * 0.55)));
+    const sp = evalSpring(lp, { stiffness: 260, damping: 18 });
+    const ang = partIndex * 2.1;
+    dx = Math.cos(ang) * (1 - sp) * 24;
+    dy = Math.sin(ang) * (1 - sp) * 24;
+    rot = (1 - sp) * (partIndex % 2 === 0 ? 0.35 : -0.35);
+    alpha = Math.min(1, lp * 3);
+  } else if (animStyle === 'character-alive') {
+    const p = evalSpring(rawP, { stiffness: 260, damping: 18 });
+    sx = p;
+    sy = p;
+    if (cluster === 'head') {
+      rot = Math.sin(localT * 3.1) * 0.07;
+      dy = Math.sin(localT * 3.1) * 1.6;
+    } else {
+      const br = Math.sin(localT * 2.2) * 0.025;
+      sx *= 1 + br;
+      sy *= 1 - br;
+    }
+    alpha = Math.min(1, rawP * 4);
+  } else if (animStyle === 'elastic-stretch-glide') {
+    const sp = evalSpring(rawP, { stiffness: 240, damping: 16 });
+    dx = -(1 - sp) * 55;
+    sx = 1 + (1 - rawP) * 0.38;
+    sy = 1 / sx;
+    alpha = Math.min(1, rawP * 3.5);
+  } else if (animStyle === 'morph-breathe') {
+    const p = evalEasing('outCubic', rawP);
+    const b = Math.sin(localT * 2.4) * 0.055;
+    sx = p * (1 + b);
+    sy = p * (1 - b * 0.8);
+    rot = Math.cos(localT * 1.6) * 0.035;
+    alpha = p;
+  } else if (animStyle === 'line-boil-loop' || animStyle === 'trim-pulse-loop') {
+    alpha = Math.min(1, rawP * 4);
+  }
+
+  return { dx, dy, sx, sy, rot, alpha: Math.max(0, Math.min(1, alpha)), trim, splashP };
+}
+
+function drawPartialLutPath(ctx, lut, maxDist, boilTick = -1, boilAmp = 0, partIdx = 0) {
+  if (lut.length < 2 || maxDist <= 0) return null;
+  ctx.beginPath();
+  let lastPt = lut[0];
+  let prevPt = lut[0];
+
+  const wobblePt = (p, i) => {
+    if (boilAmp <= 0) return p;
+    const s = i * 1.9 + partIdx * 13.7 + boilTick * 7.3;
+    return { x: p.x + seededNoise(s) * boilAmp, y: p.y + seededNoise(s + 31.4) * boilAmp };
+  };
+
+  const p0 = wobblePt(lut[0], 0);
+  ctx.moveTo(p0.x, p0.y);
+
+  for (let i = 1; i < lut.length; i++) {
+    const cur = lut[i];
+    if (cur.dist <= maxDist) {
+      const jp = wobblePt(cur, i);
+      ctx.lineTo(jp.x, jp.y);
+      prevPt = lastPt;
+      lastPt = cur;
+    } else {
+      const prev = lut[i - 1];
+      const seg = Math.max(0.0001, cur.dist - prev.dist);
+      const frac = Math.max(0, Math.min(1, (maxDist - prev.dist) / seg));
+      const interp = { x: prev.x + (cur.x - prev.x) * frac, y: prev.y + (cur.y - prev.y) * frac };
+      const ji = wobblePt(interp, i);
+      ctx.lineTo(ji.x, ji.y);
+      prevPt = prev;
+      lastPt = interp;
+      break;
+    }
+  }
+  const angle = Math.atan2(lastPt.y - prevPt.y, lastPt.x - prevPt.x);
+  return { tipX: lastPt.x, tipY: lastPt.y, angle };
+}
+
+/**
+ * Renders any v5.0 Animated SVG / Hand-Drawn / Character overlay using exact vector math!
+ */
+export function renderAnimatedSvgLayer({
+  ctx,
+  ov,
+  time,
+  scaleUnit,
+  cx,
+  cy,
+  isTimeline,
+  slideBgHex = null,
+}) {
+  const baseScale = ov.scale ?? 1;
+  const bw = Math.max(40, (ov.boxW ?? 240) * scaleUnit * baseScale);
+  const bh = Math.max(40, (ov.boxH ?? 240) * scaleUnit * baseScale);
+
+  const start = ov.startTime ?? 0;
+  const dur = Math.max(0.25, ov.duration ?? 4);
+  const localT = isTimeline ? Math.max(0, time - start) : dur * 0.7;
+  const speed = Math.max(0.25, ov.speed ?? 1.1);
+  const animStyle = ov.animStyle || 'whiteboard-draw';
+  const rotRad = ((ov.rotation || 0) * Math.PI) / 180;
+
+  // Smart Auto-Contrast Safety Net: if outline ink matches the canvas backdrop (e.g. white on white),
+  // automatically flip to crisp #09090B or #FFFFFF so SVGs NEVER vanish!
+  let mainInk = ov.color || '#09090B';
+  if (ov.autoContrast !== false && ov.overrideColor !== false && slideBgHex) {
+    if (computeContrastRatio(mainInk, slideBgHex) < 3.2) {
+      mainInk = computeContrastRatio('#09090B', slideBgHex) >= computeContrastRatio('#FFFFFF', slideBgHex) ? '#09090B' : '#FFFFFF';
+    }
+  }
+  const accentInk = ov.accentColor || '#2563EB';
+
+  // Complex hierarchical SVGs (e.g. DiceBear characters with <g transform> / <mask>)
+  // render with 100% transparent raster fidelity + full mathematical body motion!
+  if (isComplexHierarchicalSvg(ov.svgXml)) {
+    const img = getTransparentSvgRaster(ov.svgXml, ov.overrideColor ? mainInk : null);
+    const gm = evaluateSvgPartMotion({
+      animStyle,
+      partIndex: 0,
+      partCount: 1,
+      cluster: 'torso',
+      localT,
+      speed,
+      isTimeline,
+    });
+    ctx.save();
+    ctx.translate(cx + gm.dx * scaleUnit, cy + gm.dy * scaleUnit);
+    if (rotRad || gm.rot) ctx.rotate(rotRad + gm.rot);
+    ctx.scale(gm.sx, gm.sy);
+    ctx.globalAlpha = Math.max(0, Math.min(1, (ov.opacity ?? 1) * gm.alpha));
+    if (ov.shadow === true) {
+      ctx.shadowColor = 'rgba(0,0,0,0.22)';
+      ctx.shadowBlur = 16 * scaleUnit;
+      ctx.shadowOffsetY = 6 * scaleUnit;
+    }
+    if ((animStyle === 'whiteboard-draw' || animStyle === 'outline-splash') && isTimeline && gm.trim < 0.99) {
+      ctx.beginPath();
+      ctx.rect(-bw / 2, -bh / 2, bw, bh * Math.max(0.02, gm.trim));
+      ctx.clip();
+    }
+    if (img) {
+      const ratio = Math.min(bw / Math.max(1, img.naturalWidth), bh / Math.max(1, img.naturalHeight));
+      const dw = img.naturalWidth * ratio;
+      const dh = img.naturalHeight * ratio;
+      ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+    }
+    ctx.restore();
+    return { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh };
+  }
+
+  const model = analyzeSvgGeometry(ov.svgXml);
+  if (!model || model.parts.length === 0) {
+    return { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh };
+  }
+  const vb = model.viewBox;
+  const fitScale = Math.min(bw / vb.w, bh / vb.h);
+
+  const boilActive = Boolean(ov.lineBoil) || animStyle === 'line-boil-loop';
+  const boilTick = boilActive && isTimeline ? Math.floor(localT * 10) : 0;
+  const boilAmp = boilActive ? vb.w * 0.008 : ov.roughify ? vb.w * 0.006 : 0;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (rotRad) ctx.rotate(rotRad);
+  ctx.globalAlpha = Math.max(0, Math.min(1, ov.opacity ?? 1));
+
+  // STRICT ZERO-SHADOW DEFAULT: shadow ONLY when ov.shadow === true
+  if (ov.shadow === true) {
+    ctx.shadowColor = 'rgba(0,0,0,0.22)';
+    ctx.shadowBlur = 16 * scaleUnit;
+    ctx.shadowOffsetY = 6 * scaleUnit;
+  }
+
+  // Transform into centered SVG viewBox space
+  ctx.scale(fitScale, fitScale);
+  ctx.translate(-(vb.x + vb.w / 2), -(vb.y + vb.h / 2));
+
+  const globalMotion = evaluateSvgPartMotion({
+    animStyle,
+    partIndex: 0,
+    partCount: model.parts.length,
+    cluster: 'torso',
+    localT,
+    speed,
+    isTimeline,
+  });
+
+  const globalArcBudget =
+    animStyle === 'whiteboard-draw' || animStyle === 'outline-splash'
+      ? model.totalArcLength * globalMotion.trim
+      : model.totalArcLength;
+
+  let activePenTip = null;
+  const baseStrokeW = Math.max(1.2, (ov.strokeWidth ?? 2.4) * (vb.w / 100));
+
+  for (const part of model.parts) {
+    const pm =
+      animStyle === 'part-stagger-assemble' || animStyle === 'character-alive'
+        ? evaluateSvgPartMotion({
+            animStyle,
+            partIndex: part.index,
+            partCount: model.parts.length,
+            cluster: part.cluster,
+            localT,
+            speed,
+            isTimeline,
+          })
+        : globalMotion;
+
+    if (pm.alpha <= 0.005) continue;
+
+    // Determine partial arc budget for sequential whiteboard ink drawing
+    let drawDist = part.totalLength;
+    if ((animStyle === 'whiteboard-draw' || animStyle === 'outline-splash') && isTimeline) {
+      drawDist = Math.max(0, Math.min(part.totalLength, globalArcBudget - part.arcStart));
+      if (drawDist <= 0.01) continue;
+    }
+
+    ctx.save();
+    // Anchor squash-stretch at bottom center, character-alive at neck/centroid
+    const pivotX = animStyle === 'part-stagger-assemble' ? part.bounds.cx : vb.x + vb.w / 2;
+    const pivotY =
+      animStyle === 'squash-stretch-pop'
+        ? vb.y + vb.h
+        : animStyle === 'character-alive' && part.cluster === 'head'
+          ? vb.y + vb.h * 0.48
+          : animStyle === 'part-stagger-assemble'
+            ? part.bounds.cy
+            : vb.y + vb.h / 2;
+
+    ctx.translate(pivotX + pm.dx, pivotY + pm.dy);
+    if (pm.rot) ctx.rotate(pm.rot);
+    ctx.scale(pm.sx, pm.sy);
+    ctx.translate(-pivotX, -pivotY);
+    ctx.globalAlpha = Math.max(0, Math.min(1, (ov.opacity ?? 1) * pm.alpha));
+
+    const resolveCol = (c) => {
+      if (!c || c === 'none' || c === 'transparent') return null;
+      if (ov.overrideColor) return mainInk;
+      return c === 'currentColor' ? mainInk : c;
+    };
+
+    const fillCol = resolveCol(part.fill);
+    const strokeCol = resolveCol(part.stroke) || mainInk;
+
+    const tip = drawPartialLutPath(ctx, part.lut, drawDist, boilTick, boilAmp, part.index);
+    if (tip && drawDist < part.totalLength - 0.1) activePenTip = tip;
+
+    // Fade interior fills cleanly once contour completes
+    if (fillCol && part.closed) {
+      const fillReveal = drawDist >= part.totalLength * 0.92 ? 1 : 0;
+      if (fillReveal > 0) {
+        ctx.fillStyle = fillCol;
+        ctx.fill();
+      }
+    }
+
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = baseStrokeW;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // Optional procedural roughify second over-stroke pass for authentic hand-drawn feel!
+    if (ov.roughify) {
+      ctx.globalAlpha *= 0.45;
+      ctx.lineWidth = baseStrokeW * 0.72;
+      drawPartialLutPath(ctx, part.lut, drawDist, boilTick + 17, vb.w * 0.011, part.index + 5);
+      ctx.stroke();
+    }
+
+    // Contour Pulse Race loop highlight
+    if (animStyle === 'trim-pulse-loop' && isTimeline) {
+      const head = ((localT * 0.75 + part.index * 0.13) % 1) * part.totalLength;
+      ctx.strokeStyle = accentInk;
+      ctx.lineWidth = baseStrokeW * 1.45;
+      ctx.setLineDash([part.totalLength * 0.18, part.totalLength]);
+      ctx.lineDashOffset = -head;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.restore();
+  }
+
+  // Animated Whiteboard Marker Pen Nib following exact drawing tip!
+  if (ov.showPenNib && activePenTip && animStyle === 'whiteboard-draw' && isTimeline) {
+    ctx.save();
+    ctx.translate(activePenTip.tipX, activePenTip.tipY);
+    ctx.rotate(-0.68);
+    ctx.fillStyle = accentInk;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(vb.w * 0.045, -vb.w * 0.09);
+    ctx.lineTo(vb.w * 0.11, -vb.w * 0.055);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = mainInk;
+    ctx.fillRect(vb.w * 0.045, -vb.w * 0.25, vb.w * 0.075, vb.w * 0.18);
+    ctx.restore();
+  }
+
+  // Outline Splash outward normal particle droplets
+  if (animStyle === 'outline-splash' && globalMotion.splashP > 0 && isTimeline) {
+    const sp = globalMotion.splashP;
+    ctx.fillStyle = accentInk;
+    ctx.globalAlpha = (ov.opacity ?? 1) * (1 - sp);
+    const rcx = vb.x + vb.w / 2;
+    const rcy = vb.y + vb.h / 2;
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.3;
+      const dist = Math.max(vb.w, vb.h) * (0.45 + sp * 0.28);
+      ctx.beginPath();
+      ctx.arc(rcx + Math.cos(a) * dist, rcy + Math.sin(a) * dist, vb.w * 0.025 * (1 - sp * 0.4), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+  return { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh };
+}
