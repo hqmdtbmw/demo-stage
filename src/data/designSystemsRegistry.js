@@ -23,6 +23,8 @@ export const ANIMATION_STYLES = [
 ];
 
 export const MINIMAL_SURFACES = [
+  { id: 'firstbank-navy', name: 'FirstBank Royal Navy', bg: '#03286A', ink: '#FFFFFF', line: 'rgba(120,175,255,0.06)', pattern: 'firstbank-navy', preview: 'radial-gradient(circle at 50% 42%, #093582 0%, #03286A 52%, #011338 100%)' },
+  { id: 'firstbank-porcelain', name: 'FirstBank Ice Porcelain', bg: '#E9F1FC', ink: '#03286A', line: 'rgba(3,40,106,0.05)', pattern: 'firstbank-porcelain', preview: 'radial-gradient(circle at 50% 28%, #F6FAFF 0%, #E9F1FC 55%, #D6E4F6 100%)' },
   { id: 'mdtbmw-black', name: 'MDTBMW Pure Black', bg: '#000000', ink: '#FFFFFF', line: 'rgba(245,197,24,0.14)', pattern: 'solid', preview: '#000000' },
   { id: 'pure-white', name: 'Pure White', bg: '#FFFFFF', ink: '#09090B', line: 'rgba(9,9,11,0.06)', pattern: 'solid', preview: '#FFFFFF' },
   { id: 'warm-paper', name: 'Warm Paper', bg: '#F7F6F2', ink: '#141413', line: 'rgba(20,20,19,0.07)', pattern: 'solid', preview: '#F7F6F2' },

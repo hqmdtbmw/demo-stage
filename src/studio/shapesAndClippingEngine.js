@@ -71,7 +71,98 @@ export function drawMinimalSurface(ctx, surfaceId = 'pure-white', overrideBg = n
   ctx.fillRect(0, 0, w, h);
 
   const pat = spec.pattern || 'solid';
-  if (pat === 'grid' || pat === 'crossgrid') {
+  if (pat === 'firstbank-navy' || pat === 'firstbank-porcelain') {
+    const isNavy = pat === 'firstbank-navy';
+    // 1. Exact pure radial studio backdrop (ZERO whitish haze on Royal Navy!)
+    const rg = ctx.createRadialGradient(
+      w * 0.5,
+      h * (isNavy ? 0.44 : 0.28),
+      0,
+      w * 0.5,
+      h * (isNavy ? 0.44 : 0.38),
+      Math.max(w, h) * 0.78
+    );
+    if (isNavy) {
+      rg.addColorStop(0, '#093582');
+      rg.addColorStop(0.48, '#03286A');
+      rg.addColorStop(1, '#011338');
+    } else {
+      rg.addColorStop(0, '#F6FAFF');
+      rg.addColorStop(0.52, '#E9F1FC');
+      rg.addColorStop(1, '#D6E4F6');
+    }
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. Whisper-thin architectural dot-grid (cleanly curved dots, zero harsh lines!)
+    const step = Math.max(44, Math.round(78 * unit));
+    ctx.strokeStyle = isNavy ? 'rgba(120,175,255,0.055)' : 'rgba(3,40,106,0.045)';
+    ctx.lineWidth = Math.max(1, unit * 0.9);
+    ctx.beginPath();
+    for (let x = step; x < w; x += step) {
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, h);
+    }
+    for (let y = step; y < h; y += step) {
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(w, y + 0.5);
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = isNavy ? 'rgba(120,175,255,0.14)' : 'rgba(3,40,106,0.13)';
+    const dotR = Math.max(1.1, 1.45 * unit);
+    for (let y = step; y < h; y += step) {
+      for (let x = step; x < w; x += step) {
+        ctx.beginPath();
+        ctx.arc(x, y, dotR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 3. Soft organic curved flowing ribbons (zero sharp corners!)
+    const waveGrad = ctx.createLinearGradient(0, h * 0.65, w, h);
+    if (isNavy) {
+      waveGrad.addColorStop(0, 'rgba(13, 71, 161, 0.28)');
+      waveGrad.addColorStop(1, 'rgba(1, 19, 56, 0)');
+    } else {
+      waveGrad.addColorStop(0, 'rgba(3, 40, 106, 0.058)');
+      waveGrad.addColorStop(1, 'rgba(3, 40, 106, 0)');
+    }
+    ctx.fillStyle = waveGrad;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.1, h * 0.77);
+    ctx.bezierCurveTo(w * 0.25, h * 0.64, w * 0.7, h * 0.84, w * 1.12, h * 0.68);
+    ctx.lineTo(w * 1.12, h * 1.05);
+    ctx.lineTo(-w * 0.1, h * 1.05);
+    ctx.closePath();
+    ctx.fill();
+
+    // Soft curved golden studio accent ribbon
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = isNavy ? 'rgba(246,184,0,0.065)' : 'rgba(246,184,0,0.15)';
+    ctx.lineWidth = Math.max(70, 140 * unit);
+    ctx.beginPath();
+    if (isNavy) {
+      ctx.moveTo(-w * 0.08, h * 0.18);
+      ctx.bezierCurveTo(w * 0.25, h * 0.09, w * 0.6, h * 0.22, w * 1.08, h * 0.09);
+    } else {
+      ctx.moveTo(w * 1.08, -h * 0.04);
+      ctx.bezierCurveTo(w * 0.8, h * 0.12, w * 0.88, h * 0.27, w * 0.58, h * 0.39);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Subtle warm golden center aura behind 3D phone on navy
+    if (isNavy) {
+      const aura = ctx.createRadialGradient(w * 0.5, h * 0.52, 0, w * 0.5, h * 0.52, Math.min(w, h) * 0.44);
+      aura.addColorStop(0, 'rgba(246, 184, 0, 0.14)');
+      aura.addColorStop(0.45, 'rgba(246, 184, 0, 0.04)');
+      aura.addColorStop(1, 'rgba(246, 184, 0, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(0, 0, w, h);
+    }
+  } else if (pat === 'grid' || pat === 'crossgrid') {
     const step = Math.max(24, Math.round(48 * unit));
     ctx.strokeStyle = spec.line || 'rgba(9,9,11,0.08)';
     ctx.lineWidth = Math.max(1, unit);

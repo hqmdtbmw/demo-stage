@@ -1,11 +1,11 @@
 /**
  * FirstBank 3D Presentation Complete Template Pack for Living Rotate (LvnRotate)
- * Includes:
- *   - 10 signature FirstBank 3D camera animation presets (`FIRSTBANK_ANIMATION_PRESETS`)
- *   - 1 complete 1m 50s (110s, 10-slide multi-scene) editable 3D Presentation Template (`FIRSTBANK_FULL_TEMPLATES`)
- *   - 16 standalone per-frame / per-scene 3D Templates (`FIRSTBANK_CLIP_TEMPLATES`), each pre-wired
- *     with real live FirstBank MP4 screen footage, pure Royal Navy (#03286A) or Ice-Blue Porcelain
- *     White (#E9F1FC) zero-haze stages, Plus Jakarta Sans kinetic typography, and ZERO shadows/slop.
+ * 1:1 Visual & Lighting Parity with the 1m 50s Broadcast Master:
+ *   - Uses `firstbank-cinema` 5-Strip Softbox Studio Environment + Orbiting Key Specular + Gold Rim
+ *   - Uses `firstbank-navy` (Pure Saturated Royal Navy, ZERO whitish haze) & `firstbank-porcelain` surfaces
+ *   - Uses Machined Midnight Sapphire Titanium (`#182A4D`) + Heritage Gold micro-chamfer rim & Action Button
+ *   - Calibrated camera depth (`posZ: 13.8..15.2` at fov 34°) so BOTH Portrait 9:16 AND Landscape 16:9 frame cleanly!
+ *   - Includes 10 camera presets, 1 complete 1m 50s (16-scene) multi-slide template, and 16 standalone frame templates.
  */
 
 const FB_NAVY = '#03286A';
@@ -26,16 +26,16 @@ export const FIRSTBANK_ANIMATION_PRESETS = [
         startTime: 0.0,
         endTime: 2.8,
         easing: 'outExpo',
-        from: { posX: 0, posY: -3.2, posZ: 12.2, rotX: 16, rotY: -46, rotZ: -4 },
-        to: { posX: 0, posY: -0.35, posZ: 10.2, rotX: 4, rotY: -12, rotZ: -1 },
+        from: { posX: 0, posY: -2.4, posZ: 15.8, rotX: 14, rotY: -42, rotZ: -3 },
+        to: { posX: 0, posY: 0, posZ: 14.0, rotX: 4, rotY: -12, rotZ: -1 },
       },
       {
         label: 'Hero Settle Creep',
         startTime: 2.8,
         endTime: 5.9,
         easing: 'inOutSine',
-        from: { posX: 0, posY: -0.35, posZ: 10.2, rotX: 4, rotY: -12, rotZ: -1 },
-        to: { posX: 0, posY: -0.35, posZ: 9.8, rotX: 3, rotY: 8, rotZ: 1 },
+        from: { posX: 0, posY: 0, posZ: 14.0, rotX: 4, rotY: -12, rotZ: -1 },
+        to: { posX: 0, posY: 0, posZ: 13.7, rotX: 3, rotY: 8, rotZ: 1 },
       },
     ],
   },
@@ -50,16 +50,16 @@ export const FIRSTBANK_ANIMATION_PRESETS = [
         startTime: 0.0,
         endTime: 3.4,
         easing: 'inOutCubic',
-        from: { posX: 0, posY: -0.35, posZ: 10.4, rotX: 5, rotY: -16, rotZ: -2 },
-        to: { posX: 0, posY: -0.38, posZ: 9.4, rotX: 2, rotY: 14, rotZ: 2 },
+        from: { posX: 0, posY: 0, posZ: 14.3, rotX: 5, rotY: -15, rotZ: -2 },
+        to: { posX: 0, posY: 0, posZ: 13.5, rotX: 2, rotY: 13, rotZ: 2 },
       },
       {
         label: 'Elastic Rebound Settle',
         startTime: 3.4,
         endTime: 6.5,
         easing: 'outExpo',
-        from: { posX: 0, posY: -0.38, posZ: 9.4, rotX: 2, rotY: 14, rotZ: 2 },
-        to: { posX: 0, posY: -0.34, posZ: 10.0, rotX: 4, rotY: -8, rotZ: -1 },
+        from: { posX: 0, posY: 0, posZ: 13.5, rotX: 2, rotY: 13, rotZ: 2 },
+        to: { posX: 0, posY: 0, posZ: 14.0, rotX: 4, rotY: -8, rotZ: -1 },
       },
     ],
   },
@@ -74,8 +74,8 @@ export const FIRSTBANK_ANIMATION_PRESETS = [
         startTime: 0.0,
         endTime: 6.2,
         easing: 'inOutSine',
-        from: { posX: 0, posY: -0.36, posZ: 10.0, rotX: 4, rotY: 16, rotZ: 2 },
-        to: { posX: 0, posY: -0.36, posZ: 9.7, rotX: 3, rotY: -16, rotZ: -2 },
+        from: { posX: 0, posY: 0, posZ: 14.1, rotX: 4, rotY: 15, rotZ: 1.5 },
+        to: { posX: 0, posY: 0, posZ: 13.8, rotX: 3, rotY: -15, rotZ: -1.5 },
       },
     ],
   },
@@ -90,16 +90,16 @@ export const FIRSTBANK_ANIMATION_PRESETS = [
         startTime: 0.0,
         endTime: 3.2,
         easing: 'outExpo',
-        from: { posX: 0, posY: -0.36, posZ: 10.4, rotX: 5, rotY: -14, rotZ: -1.5 },
-        to: { posX: 0, posY: -0.36, posZ: 9.1, rotX: 2, rotY: 4, rotZ: 0.5 },
+        from: { posX: 0, posY: 0, posZ: 14.3, rotX: 5, rotY: -13, rotZ: -1.5 },
+        to: { posX: 0, posY: 0, posZ: 13.3, rotX: 2, rotY: 4, rotZ: 0.5 },
       },
       {
         label: 'Triumph Poise Hold',
         startTime: 3.2,
         endTime: 6.0,
         easing: 'inOutSine',
-        from: { posX: 0, posY: -0.36, posZ: 9.1, rotX: 2, rotY: 4, rotZ: 0.5 },
-        to: { posX: 0, posY: -0.34, posZ: 9.6, rotX: 3, rotY: -6, rotZ: -0.5 },
+        from: { posX: 0, posY: 0, posZ: 13.3, rotX: 2, rotY: 4, rotZ: 0.5 },
+        to: { posX: 0, posY: 0, posZ: 13.8, rotX: 3, rotY: -6, rotZ: -0.5 },
       },
     ],
   },
@@ -114,16 +114,16 @@ export const FIRSTBANK_ANIMATION_PRESETS = [
         startTime: 0.0,
         endTime: 3.6,
         easing: 'inOutCubic',
-        from: { posX: 0, posY: -0.35, posZ: 10.1, rotX: 5, rotY: -22, rotZ: -2 },
-        to: { posX: 0, posY: -0.35, posZ: 9.5, rotX: 3, rotY: 22, rotZ: 2 },
+        from: { posX: 0, posY: 0, posZ: 14.1, rotX: 5, rotY: -20, rotZ: -2 },
+        to: { posX: 0, posY: 0, posZ: 13.6, rotX: 3, rotY: 20, rotZ: 2 },
       },
       {
         label: 'Cryo-Lock Return',
         startTime: 3.6,
         endTime: 7.2,
         easing: 'inOutCubic',
-        from: { posX: 0, posY: -0.35, posZ: 9.5, rotX: 3, rotY: 22, rotZ: 2 },
-        to: { posX: 0, posY: -0.35, posZ: 10.0, rotX: 4, rotY: -12, rotZ: -1 },
+        from: { posX: 0, posY: 0, posZ: 13.6, rotX: 3, rotY: 20, rotZ: 2 },
+        to: { posX: 0, posY: 0, posZ: 14.0, rotX: 4, rotY: -12, rotZ: -1 },
       },
     ],
   },
@@ -138,8 +138,8 @@ export const FIRSTBANK_ANIMATION_PRESETS = [
         startTime: 0.0,
         endTime: 6.5,
         easing: 'inOutSine',
-        from: { posX: 0, posY: -0.35, posZ: 10.1, rotX: 3, rotY: 14, rotZ: 1.5 },
-        to: { posX: 0, posY: -0.35, posZ: 9.6, rotX: 3, rotY: -14, rotZ: -1.5 },
+        from: { posX: 0, posY: 0, posZ: 14.1, rotX: 3, rotY: 13, rotZ: 1.5 },
+        to: { posX: 0, posY: 0, posZ: 13.7, rotX: 3, rotY: -13, rotZ: -1.5 },
       },
     ],
   },
@@ -154,8 +154,8 @@ export const FIRSTBANK_ANIMATION_PRESETS = [
         startTime: 0.0,
         endTime: 6.5,
         easing: 'inOutSine',
-        from: { posX: 0, posY: -0.5, posZ: 10.1, rotX: 5, rotY: -16, rotZ: -1.5 },
-        to: { posX: 0, posY: -0.25, posZ: 9.6, rotX: 3, rotY: 14, rotZ: 1.5 },
+        from: { posX: 0, posY: -0.15, posZ: 14.2, rotX: 5, rotY: -15, rotZ: -1.5 },
+        to: { posX: 0, posY: 0.1, posZ: 13.7, rotX: 3, rotY: 13, rotZ: 1.5 },
       },
     ],
   },
@@ -163,23 +163,23 @@ export const FIRSTBANK_ANIMATION_PRESETS = [
     id: 'anim-fb-dark-morph-exit',
     name: 'FirstBank · Nightfall Morph & Exit',
     tags: ['FirstBank', 'Pan', 'Slow'],
-    duration: 9.0,
+    duration: 5.5,
     cameraAnimations: [
       {
         label: 'Obsidian Transform Glide',
         startTime: 0.0,
-        endTime: 7.4,
+        endTime: 4.3,
         easing: 'inOutSine',
-        from: { posX: 0, posY: -0.35, posZ: 10.0, rotX: 4, rotY: 14, rotZ: 1.5 },
-        to: { posX: 0, posY: -0.35, posZ: 9.7, rotX: 3, rotY: -10, rotZ: -1 },
+        from: { posX: 0, posY: 0, posZ: 14.0, rotX: 4, rotY: 13, rotZ: 1.5 },
+        to: { posX: 0, posY: 0, posZ: 13.7, rotX: 3, rotY: -10, rotZ: -1 },
       },
       {
         label: 'Smooth Finale Exit',
-        startTime: 7.4,
-        endTime: 9.0,
+        startTime: 4.3,
+        endTime: 5.5,
         easing: 'inOutCubic',
-        from: { posX: 0, posY: -0.35, posZ: 9.7, rotX: 3, rotY: -10, rotZ: -1 },
-        to: { posX: 0, posY: -3.6, posZ: 11.4, rotX: 12, rotY: -16, rotZ: -2 },
+        from: { posX: 0, posY: 0, posZ: 13.7, rotX: 3, rotY: -10, rotZ: -1 },
+        to: { posX: 0, posY: -2.8, posZ: 15.2, rotX: 10, rotY: -14, rotZ: -2 },
       },
     ],
   },
@@ -188,7 +188,7 @@ export const FIRSTBANK_ANIMATION_PRESETS = [
     name: 'FirstBank · Standalone Brand Stage',
     tags: ['FirstBank', 'Simple', 'Slow'],
     duration: 5.6,
-    staticCamera: { posX: 0, posY: 0, posZ: 11.0, rotX: 0, rotY: 0, rotZ: 0 },
+    staticCamera: { posX: 0, posY: 0, posZ: 14.0, rotX: 0, rotY: 0, rotZ: 0 },
     cameraAnimations: [],
   },
   {
@@ -196,28 +196,30 @@ export const FIRSTBANK_ANIMATION_PRESETS = [
     name: 'FirstBank · Author Signature Stage',
     tags: ['FirstBank', 'Simple', 'Slow'],
     duration: 4.0,
-    staticCamera: { posX: 0, posY: 0, posZ: 11.0, rotX: 0, rotY: 0, rotZ: 0 },
+    staticCamera: { posX: 0, posY: 0, posZ: 14.0, rotX: 0, rotY: 0, rotZ: 0 },
     cameraAnimations: [],
   },
 ];
 
 const FB_PRESET_MAP = Object.fromEntries(FIRSTBANK_ANIMATION_PRESETS.map((p) => [p.id, p]));
 
-function fbPhoneDevice(clipFile = null, overrides = {}) {
+function fbPhoneDevice(clipFile = null, isNavy = true, overrides = {}) {
   return {
     uid: 'dev-fb-1',
     deviceId: 'iphone-18-pro',
     caseColor: FB_TITANIUM,
+    goldChamfer: true,
     browserStyle: 'safari-dark',
     screenPreset: 'fintech',
     customScreenUrl: clipFile ? `/firstbank-pack/clips/${clipFile}` : null,
     customScreenType: clipFile ? 'video' : null,
     landscape: false,
-    shadowPreset: 'none',
-    shadowIntensity: 0,
-    shadowWeight: 0,
-    reflectionIntensity: 0.42,
-    position: { x: 0, y: -0.36, z: 0 },
+    // Physically grounded soft studio shadow ONLY on porcelain light scenes (zero muddy patch on dark navy!)
+    shadowPreset: isNavy ? 'none' : 'standing',
+    shadowIntensity: isNavy ? 0 : 0.45,
+    shadowWeight: isNavy ? 0 : 0.52,
+    reflectionIntensity: 0.34,
+    position: { x: 0, y: -0.34, z: 0 },
     rotation: { x: 0, y: 0, z: 0 },
     scale: { x: 1, y: 1, z: 1 },
     animations: [],
@@ -228,7 +230,7 @@ function fbPhoneDevice(clipFile = null, overrides = {}) {
 function fbText({
   id,
   text,
-  fontSize = 78,
+  fontSize = 72,
   fontWeight = 800,
   fontFamily = 'Plus Jakarta Sans',
   color = '#FFFFFF',
@@ -289,6 +291,30 @@ function fbText({
   };
 }
 
+function fbGoldUnderline(id, duration, y = -29.5) {
+  return {
+    id,
+    type: 'shape',
+    shapeId: 'hand-underline',
+    name: 'Gold Brush Underline',
+    strokeColor: FB_GOLD,
+    fillColor: 'transparent',
+    strokeWidth: 7.5,
+    animStyle: 'whiteboard-draw',
+    boxW: 260,
+    boxH: 26,
+    x: 11,
+    y,
+    scale: 1,
+    opacity: 1,
+    behind: false,
+    hidden: false,
+    shadow: false,
+    startTime: 0.32,
+    duration: Math.max(1.2, duration - 0.35),
+  };
+}
+
 function fbSceneSlide({
   slideTitle,
   duration,
@@ -297,13 +323,15 @@ function fbSceneSlide({
   presetId,
   subText,
   headlineText,
+  underline = false,
   includePhone = true,
   extraOverlays = [],
 }) {
   const preset = FB_PRESET_MAP[presetId] || FIRSTBANK_ANIMATION_PRESETS[0];
+  const slug = slideTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const camAnims = (preset.cameraAnimations || []).map((c, idx) => ({
     ...c,
-    id: `cam-fb-${slideTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${idx}`,
+    id: `cam-fb-${slug}-${idx}`,
   }));
   const inkMain = isNavy ? '#FFFFFF' : FB_NAVY;
   const inkSub = isNavy ? '#BBD6FB' : '#4C6180';
@@ -312,37 +340,40 @@ function fbSceneSlide({
   if (subText) {
     overlays.push(
       fbText({
-        id: `sub-${slideTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        id: `sub-${slug}`,
         text: subText,
-        fontSize: 24,
+        fontSize: 22,
         fontWeight: 600,
         color: inkSub,
-        y: includePhone ? -41.5 : -10,
+        y: includePhone ? -41.2 : -6,
         startTime: 0.05,
         duration: Math.max(1.5, duration - 0.1),
         kineticPreset: 'mask-slice-up',
         kineticGranularity: 'line',
-        letterSpacing: -0.4,
+        letterSpacing: -0.3,
       })
     );
   }
   if (headlineText) {
     overlays.push(
       fbText({
-        id: `head-${slideTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        id: `head-${slug}`,
         text: headlineText,
-        fontSize: includePhone ? 76 : 92,
+        fontSize: includePhone ? 70 : 88,
         fontWeight: 800,
         color: inkMain,
         accentColor: isNavy ? FB_GOLD_BRIGHT : FB_GOLD,
-        y: includePhone ? -34 : 0,
+        y: includePhone ? -34.5 : 2,
         startTime: 0.12,
         duration: Math.max(1.5, duration - 0.15),
         kineticPreset: 'mask-slice-up',
         kineticGranularity: 'word',
-        letterSpacing: -2.6,
+        letterSpacing: -2.4,
       })
     );
+  }
+  if (underline && includePhone) {
+    overlays.push(fbGoldUnderline(`ul-${slug}`, duration, -29.8));
   }
   overlays.push(...extraOverlays);
 
@@ -350,17 +381,17 @@ function fbSceneSlide({
     title: slideTitle,
     duration,
     background: {
-      type: 'color',
+      type: 'surface',
+      surfaceId: isNavy ? 'firstbank-navy' : 'firstbank-porcelain',
       color: isNavy ? FB_NAVY : FB_LIGHT,
       fade: false,
-      surfaceId: isNavy ? 'pure-black' : 'pure-white',
     },
-    environment: { mode: 'preset', presetId: 'studio', intensity: isNavy ? 1.25 : 1.08, rotation: 22 },
+    environment: { mode: 'preset', presetId: 'firstbank-cinema', intensity: 1.35, rotation: 22 },
     camera: camAnims.length
       ? { ...camAnims[0].from, offsetX: 0, offsetY: 0, offsetZ: 0, dof: false }
-      : { posX: 0, posY: 0, posZ: 11.0, rotX: 0, rotY: 0, rotZ: 0, offsetX: 0, offsetY: 0, offsetZ: 0, dof: false },
+      : { posX: 0, posY: 0, posZ: 14.0, rotX: 0, rotY: 0, rotZ: 0, offsetX: 0, offsetY: 0, offsetZ: 0, dof: false },
     cameraAnimations: camAnims,
-    devices: includePhone ? [fbPhoneDevice(clipFile)] : [],
+    devices: includePhone ? [fbPhoneDevice(clipFile, isNavy)] : [],
     overlays,
   };
 }
@@ -382,16 +413,52 @@ const SCENE_DEFS = [
     subText: 'SINCE 1894',
     headlineText: 'FirstBank',
     extraOverlays: [
+      {
+        id: 'fb01-emblem-card',
+        type: 'shape',
+        shapeId: 'squircle',
+        name: 'Emblem Squircle',
+        fillColor: '#FFFFFF',
+        strokeColor: 'transparent',
+        strokeWidth: 0,
+        boxW: 168,
+        boxH: 168,
+        x: 0,
+        y: -17.5,
+        scale: 1,
+        opacity: 1,
+        behind: false,
+        hidden: false,
+        shadow: false,
+        startTime: 0.04,
+        duration: 5.5,
+      },
+      {
+        id: 'fb01-emblem-img',
+        type: 'image',
+        src: '/firstbank-pack/firstbank-logo.png',
+        name: 'FirstBank Emblem',
+        x: 0,
+        y: -17.5,
+        scale: 0.24,
+        opacity: 1,
+        behind: false,
+        hidden: false,
+        shadow: false,
+        animation: 'pop',
+        startTime: 0.06,
+        duration: 5.45,
+      },
       fbText({
         id: 'fb01-tagline',
         text: 'Trust had a name. Now it has a feeling.',
-        fontSize: 32,
+        fontSize: 30,
         fontWeight: 600,
         color: FB_GOLD_BRIGHT,
         y: 11,
         startTime: 0.35,
         duration: 5.1,
-        letterSpacing: -0.6,
+        letterSpacing: -0.5,
       }),
     ],
   },
@@ -406,6 +473,7 @@ const SCENE_DEFS = [
     presetId: 'anim-fb-titanium-rise',
     subText: 'A new standard',
     headlineText: 'Meet FirstBank.',
+    underline: true,
   },
   {
     id: 'tpl-fb-03-pull-down-silk',
@@ -430,6 +498,7 @@ const SCENE_DEFS = [
     presetId: 'anim-fb-silk-pull-arc',
     subText: 'Built to respond',
     headlineText: 'Feel it breathe.',
+    underline: true,
   },
   {
     id: 'tpl-fb-05-every-account',
@@ -454,6 +523,7 @@ const SCENE_DEFS = [
     presetId: 'anim-fb-currency-glide',
     subText: 'Real-time balance roll',
     headlineText: 'One fluid glide.',
+    underline: true,
   },
   {
     id: 'tpl-fb-07-tap-verify',
@@ -490,6 +560,7 @@ const SCENE_DEFS = [
     presetId: 'anim-fb-payment-push',
     subText: 'Weightless settlement',
     headlineText: 'Sent in an instant.',
+    underline: true,
   },
   {
     id: 'tpl-fb-10-emv-card-flip',
@@ -502,6 +573,7 @@ const SCENE_DEFS = [
     presetId: 'anim-fb-emv-light-dance',
     subText: 'Interactive EMV craft',
     headlineText: 'Sculpted in light.',
+    underline: true,
   },
   {
     id: 'tpl-fb-11-cryo-lock-shield',
@@ -514,6 +586,7 @@ const SCENE_DEFS = [
     presetId: 'anim-fb-emv-light-dance',
     subText: 'Instant Cryo-Lock',
     headlineText: 'Freeze in a heartbeat.',
+    underline: true,
   },
   {
     id: 'tpl-fb-12-scan-and-settle',
@@ -538,6 +611,7 @@ const SCENE_DEFS = [
     presetId: 'anim-fb-wealth-float',
     subText: 'Investments & FX',
     headlineText: 'Global clarity.',
+    underline: true,
   },
   {
     id: 'tpl-fb-14-crafted-for-light',
@@ -562,6 +636,7 @@ const SCENE_DEFS = [
     presetId: 'anim-fb-dark-morph-exit',
     subText: 'Obsidian Royal Navy',
     headlineText: 'Born for the night.',
+    underline: true,
   },
   {
     id: 'tpl-fb-16-author-finale',
@@ -603,6 +678,7 @@ export const FIRSTBANK_CLIP_TEMPLATES = SCENE_DEFS.map((def) => {
     presetId: def.presetId,
     subText: def.subText,
     headlineText: def.headlineText,
+    underline: Boolean(def.underline),
     includePhone: def.includePhone !== false,
     extraOverlays: def.extraOverlays || [],
   });
@@ -647,13 +723,12 @@ export const FIRSTBANK_FULL_TEMPLATES = [
     previewImage: '/firstbank-pack/thumbs/qc_08_050.8s.jpg',
     duration: 110.0,
     aspectRatio: 'ig-reel',
-    background: { type: 'color', color: FB_NAVY, fade: false, surfaceId: 'pure-black' },
-    environment: { mode: 'preset', presetId: 'studio', intensity: 1.2, rotation: 22 },
-    camera: { posX: 0, posY: -0.36, posZ: 10.0, rotX: 4, rotY: -12, rotZ: 0, offsetX: 0, offsetY: 0, offsetZ: 0, dof: false },
+    background: { type: 'surface', surfaceId: 'firstbank-navy', color: FB_NAVY, fade: false },
+    environment: { mode: 'preset', presetId: 'firstbank-cinema', intensity: 1.35, rotation: 22 },
+    camera: { posX: 0, posY: 0, posZ: 14.0, rotX: 4, rotY: -12, rotZ: 0, offsetX: 0, offsetY: 0, offsetZ: 0, dof: false },
     cameraAnimations: FIRSTBANK_ANIMATION_PRESETS[0].cameraAnimations,
-    devices: [fbPhoneDevice('clip_transfer_pay.mp4')],
+    devices: [fbPhoneDevice('clip_transfer_pay.mp4', true)],
     overlays: [],
-    // Complete ordered 16-scene timeline summing to 110.0s!
     slides: SCENE_DEFS.map((def, idx) =>
       fbSceneSlide({
         slideTitle: `${String(idx + 1).padStart(2, '0')} · ${def.name.replace(/^FirstBank \d+ · /, '')}`,
@@ -663,6 +738,7 @@ export const FIRSTBANK_FULL_TEMPLATES = [
         presetId: def.presetId,
         subText: def.subText,
         headlineText: def.headlineText,
+        underline: Boolean(def.underline),
         includePhone: def.includePhone !== false,
         extraOverlays: def.extraOverlays || [],
       })

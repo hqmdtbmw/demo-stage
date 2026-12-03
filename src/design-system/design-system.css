@@ -2250,3 +2250,72 @@ button {
   height: 1px;
   background: var(--glass-border);
 }
+
+/* ================= MOBILE RESPONSIVE STUDIO & SLIDE-OVER INSPECTORS ================= */
+.mobile-only-btn {
+  display: none !important;
+}
+.mobile-sheet-scrim {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .shots-app {
+    padding: 4px;
+    gap: 4px;
+  }
+  .mobile-only-btn {
+    display: inline-flex !important;
+  }
+  .shots-top-workspace {
+    position: relative;
+  }
+  .shots-top-workspace > aside,
+  .shots-top-workspace > .shots-left-panel,
+  .shots-top-workspace > .shots-right-panel {
+    position: fixed !important;
+    top: 6px;
+    bottom: 66px;
+    width: min(340px, 88vw) !important;
+    max-width: 88vw !important;
+    z-index: 60;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .shots-top-workspace > aside:first-of-type,
+  .shots-top-workspace > .shots-left-panel {
+    left: 6px;
+    transform: translateX(-106%);
+  }
+  .shots-top-workspace > aside:last-of-type,
+  .shots-top-workspace > .shots-right-panel {
+    right: 6px;
+    transform: translateX(106%);
+  }
+  .shots-top-workspace[data-mobile-sheet='left'] > aside:first-of-type,
+  .shots-top-workspace[data-mobile-sheet='left'] > .shots-left-panel,
+  .shots-top-workspace[data-mobile-sheet='right'] > aside:last-of-type,
+  .shots-top-workspace[data-mobile-sheet='right'] > .shots-right-panel {
+    transform: translateX(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .mobile-sheet-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 10, 28, 0.56);
+    z-index: 55;
+  }
+  .shots-island-dock {
+    max-width: calc(100vw - 16px);
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    gap: 5px;
+    padding: 5px 8px;
+  }
+  .dock-slide-strip {
+    max-width: 140px;
+  }
+}

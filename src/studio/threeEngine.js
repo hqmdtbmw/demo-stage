@@ -183,11 +183,47 @@ function makeSoftShadowTexture(isStanding = false, isDiagonal = false) {
  * Creates a procedural softbox studio reflection map via PMREMGenerator.
  */
 function buildProceduralEnvMap(renderer, envPresetId = 'legacy', rotationDeg = 0, customSpec = null) {
-  const spec = customSpec || ENV_SPECS[envPresetId] || ENV_SPECS.legacy;
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
   const envScene = new THREE.Scene();
+
+  if (envPresetId === 'firstbank-cinema') {
+    // Exact 5-Strip FirstBank Cinema Softbox Studio Dome (Sapphire Titanium + Heritage Gold Bounce!)
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 512;
+    const ctx = c.getContext('2d');
+    const bg = ctx.createLinearGradient(0, 0, 0, 512);
+    bg.addColorStop(0.0, '#F5F9FF');
+    bg.addColorStop(0.38, '#D7E6FA');
+    bg.addColorStop(0.56, '#1E3C72');
+    bg.addColorStop(1.0, '#04122B');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 1024, 512);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.98)'; ctx.fillRect(110, 34, 340, 74);
+    ctx.fillStyle = 'rgba(255,255,255,0.96)'; ctx.fillRect(670, 56, 220, 62);
+    ctx.fillStyle = 'rgba(176,214,255,0.85)'; ctx.fillRect(42, 165, 130, 160);
+    ctx.fillStyle = 'rgba(246,184,0,0.90)';   ctx.fillRect(460, 215, 195, 48);
+    ctx.fillStyle = 'rgba(255,214,70,0.68)';  ctx.fillRect(875, 210, 105, 86);
+
+    const domeTex = new THREE.CanvasTexture(c);
+    domeTex.colorSpace = THREE.SRGBColorSpace;
+    domeTex.wrapS = THREE.RepeatWrapping;
+    domeTex.offset.x = (rotationDeg % 360) / 360;
+    const domeMat = new THREE.MeshBasicMaterial({ map: domeTex, side: THREE.BackSide });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(24, 36, 18), domeMat);
+    envScene.add(dome);
+    const rt = pmrem.fromScene(envScene, 0.028);
+    dome.geometry.dispose();
+    domeMat.dispose();
+    domeTex.dispose();
+    pmrem.dispose();
+    return rt;
+  }
+
+  const spec = customSpec || ENV_SPECS[envPresetId] || ENV_SPECS.legacy;
 
   // Gradient sky dome
   const domeCanvas = document.createElement('canvas');
@@ -245,12 +281,14 @@ function buildDeviceRig(deviceSpec, devState, screenTexture) {
   const lightBody = isLightColor(caseColor);
   const bodyColor = new THREE.Color(caseColor || deviceSpec.defaultColor || '#1d1d1f');
 
+  const isSapphireGold = Boolean(devState.goldChamfer) || (devState.caseColor || '').toLowerCase() === '#182a4d';
   const bodyMat = new THREE.MeshPhysicalMaterial({
     color: bodyColor,
-    metalness: deviceSpec.glass ? 0.1 : lightBody ? 0.28 : 0.78,
-    roughness: deviceSpec.glass ? 0.08 : lightBody ? 0.34 : 0.22,
-    clearcoat: deviceSpec.glass ? 1.0 : 0.55,
-    clearcoatRoughness: 0.14,
+    metalness: deviceSpec.glass ? 0.1 : isSapphireGold ? 0.90 : lightBody ? 0.28 : 0.78,
+    roughness: deviceSpec.glass ? 0.08 : isSapphireGold ? 0.17 : lightBody ? 0.34 : 0.22,
+    clearcoat: deviceSpec.glass ? 1.0 : isSapphireGold ? 0.88 : 0.55,
+    clearcoatRoughness: isSapphireGold ? 0.06 : 0.14,
+    envMapIntensity: isSapphireGold ? 1.65 : 1.0,
     transparent: Boolean(deviceSpec.glass),
     opacity: deviceSpec.glass ? 0.52 : 1.0,
   });
@@ -262,10 +300,20 @@ function buildDeviceRig(deviceSpec, devState, screenTexture) {
   });
 
   const metalAccentMat = new THREE.MeshStandardMaterial({
-    color: bodyColor.clone().multiplyScalar(1.12),
-    metalness: 0.9,
-    roughness: 0.18,
+    color: isSapphireGold ? new THREE.Color('#273E6B') : bodyColor.clone().multiplyScalar(1.12),
+    metalness: 0.92,
+    roughness: 0.16,
   });
+
+  const goldTrimMat = isSapphireGold
+    ? new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#E8BA3C'),
+        metalness: 0.96,
+        roughness: 0.14,
+        clearcoat: 0.9,
+        envMapIntensity: 1.75,
+      })
+    : null;
 
   // Bit-Exact True-Color Screen Material (toneMapped: false so pure #FFFFFF & brand hexes NEVER wash out!)
   const screenMat = new THREE.MeshBasicMaterial({
@@ -274,16 +322,44 @@ function buildDeviceRig(deviceSpec, devState, screenTexture) {
   });
 
   const refl = typeof reflectionIntensity === 'number' ? reflectionIntensity : 0;
-  const glareMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: Math.max(0, Math.min(0.42, refl * 0.85)),
-    roughness: 0.04,
-    metalness: 0.04,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-    depthWrite: false,
-  });
+  let glareMat;
+  let glintTex = null;
+  if (isSapphireGold) {
+    // Diagonal liquid glass specular sweep (zero artificial milky wash!)
+    const gc = document.createElement('canvas');
+    gc.width = 256;
+    gc.height = 512;
+    const gctx = gc.getContext('2d');
+    const gg = gctx.createLinearGradient(0, 0, 256, 512);
+    gg.addColorStop(0.0, 'rgba(255,255,255,0)');
+    gg.addColorStop(0.40, 'rgba(255,255,255,0)');
+    gg.addColorStop(0.50, 'rgba(255,255,255,0.22)');
+    gg.addColorStop(0.56, 'rgba(255,224,120,0.09)');
+    gg.addColorStop(0.65, 'rgba(255,255,255,0)');
+    gg.addColorStop(1.0, 'rgba(255,255,255,0)');
+    gctx.fillStyle = gg;
+    gctx.fillRect(0, 0, 256, 512);
+    glintTex = new THREE.CanvasTexture(gc);
+    glintTex.colorSpace = THREE.SRGBColorSpace;
+    glareMat = new THREE.MeshBasicMaterial({
+      map: glintTex,
+      transparent: true,
+      opacity: Math.max(0.18, Math.min(0.42, refl)),
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+  } else {
+    glareMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: Math.max(0, Math.min(0.42, refl * 0.85)),
+      roughness: 0.04,
+      metalness: 0.04,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      depthWrite: false,
+    });
+  }
   glareMat.visible = refl > 0.005;
 
   const w = deviceSpec.bodyW;
@@ -621,8 +697,23 @@ function buildDeviceRig(deviceSpec, devState, screenTexture) {
       root.add(punch);
     }
 
-    // Phone side buttons + rear camera island (so 360° spins look authentic!)
+    // Phone side buttons + optional Heritage Gold micro-chamfer rim & Action Button!
     if (deviceSpec.type === 'Phone') {
+      if (goldTrimMat) {
+        const rimGeom = new THREE.ExtrudeGeometry(
+          createRoundedRectShape(w + 0.016, h + 0.016, r + 0.008),
+          { depth: 0.022, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 3, curveSegments: 24 }
+        );
+        rimGeom.center();
+        const rimMesh = new THREE.Mesh(rimGeom, goldTrimMat);
+        rimMesh.position.z = d / 2 + 0.024;
+        root.add(rimMesh);
+
+        const goldActionBtn = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.22, 0.09), goldTrimMat);
+        goldActionBtn.position.set(-w / 2 - 0.045, 1.24, 0);
+        root.add(goldActionBtn);
+      }
+
       const pwrBtn = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.56, 0.09), metalAccentMat);
       pwrBtn.position.set(w / 2 + 0.04, 0.55, 0);
       root.add(pwrBtn);
@@ -1189,6 +1280,28 @@ export class LvnRotate3DEngine {
     this.syncDevices(project, time, mediaCache, isExport ? null : selectedDeviceUid);
     this.syncEnvironment(project.environment, project, mediaCache);
     this.spaceType3D.sync(project.spaceType3D, time);
+
+    // Dynamic FirstBank Cinema studio specular light orbit + warm gold rim kick!
+    if (project.environment?.presetId === 'firstbank-cinema') {
+      const lightAngle = time * 0.48;
+      this.keyLight.intensity = 1.95;
+      this.keyLight.position.set(Math.sin(lightAngle) * 8.5 + 2.0, 8.6, Math.cos(lightAngle) * 8.8 + 3.2);
+      this.fillLight.color.setHex(0xbcd8ff);
+      this.fillLight.intensity = 0.95;
+      this.rimLight.color.setHex(0xffcf38);
+      this.rimLight.intensity = 1.75;
+      this.rimLight.position.set(4.5, -3.5, -6.5);
+      this.renderer.toneMappingExposure = 1.15;
+    } else {
+      this.keyLight.intensity = 1.45;
+      this.keyLight.position.set(6, 9, 10);
+      this.fillLight.color.setHex(0xdbeafe);
+      this.fillLight.intensity = 0.72;
+      this.rimLight.color.setHex(0xffffff);
+      this.rimLight.intensity = 0.85;
+      this.rimLight.position.set(0, 6, -9);
+      this.renderer.toneMappingExposure = 1.08;
+    }
 
     const cam = this.evaluateCamera(project, time);
     const deg = Math.PI / 180;

@@ -211,6 +211,7 @@ export default function StudioView({
   const [focusTextNonce, setFocusTextNonce] = useState(0);
   const [performanceMode, setPerformanceMode] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
+  const [mobileSheet, setMobileSheet] = useState(null); // null | 'left' | 'right' for full mobile editing!
   const [gesturesOn, setGesturesOn] = useState(true);
 
   const [captureOpen, setCaptureOpen] = useState(false);
@@ -2659,7 +2660,14 @@ export default function StudioView({
       />
 
       {/* TOP 3-COLUMN LvnRotate WORKSPACE */}
-      <div className="shots-top-workspace">
+      <div className="shots-top-workspace" data-mobile-sheet={mobileSheet || ''}>
+        {mobileSheet && (
+          <div
+            className="mobile-sheet-scrim"
+            onClick={() => setMobileSheet(null)}
+            aria-label="Close panel"
+          />
+        )}
         {!focusMode && (
           <ShotsLeftPanel
             project={project}
@@ -3102,8 +3110,47 @@ export default function StudioView({
             <Icon name="devices" size={16} />
           </button>
 
-          {/* SIGNATURE LvnRotate FLOATING ISLAND DOCK: Aspect Ratio | Slides Strip | + | Mockup ↔ Timeline Mode */}
+          {/* SIGNATURE LvnRotate FLOATING ISLAND DOCK: Aspect Ratio | Orientation Swap | Slides Strip | + | Mockup ↔ Timeline Mode */}
           <div className="shots-island-dock">
+            {/* Mobile Quick Customize / Animate Drawer Toggles (visible cleanly on <=960px mobile screens!) */}
+            <button
+              type="button"
+              className={`shots-pill-btn mobile-only-btn ${mobileSheet === 'left' ? 'active' : ''}`}
+              style={{ height: 34, padding: '0 10px' }}
+              onClick={() => setMobileSheet((s) => (s === 'left' ? null : 'left'))}
+              title="Customize Device, Screen, Text & Background"
+            >
+              <Icon name="sliders" size={13} />
+              <span>Edit</span>
+            </button>
+            <button
+              type="button"
+              className={`shots-pill-btn mobile-only-btn ${mobileSheet === 'right' ? 'active' : ''}`}
+              style={{ height: 34, padding: '0 10px' }}
+              onClick={() => setMobileSheet((s) => (s === 'right' ? null : 'right'))}
+              title="3D Camera, Lighting & Animations"
+            >
+              <Icon name="sparkles" size={13} />
+              <span>3D</span>
+            </button>
+
+            {/* 1-Tap Portrait 9:16 <-> Landscape 16:9 Orientation Switcher (Works on Desktop & Mobile!) */}
+            <button
+              type="button"
+              className="shots-pill-btn"
+              style={{ height: 34, padding: '0 10px' }}
+              title="Flip Portrait 9:16 ↔ Landscape 16:9"
+              onClick={() => {
+                const isPortrait = aspectSpec.height > aspectSpec.width;
+                const nextAr = isPortrait ? 'youtube-16-9' : 'ig-reel';
+                onUpdateProject((p) => ({ ...p, aspectRatio: nextAr }));
+                onNotify(isPortrait ? 'Switched to Landscape (16:9)' : 'Switched to Portrait (9:16)');
+              }}
+            >
+              <Icon name="rotateCw" size={13} />
+              <span>{aspectSpec.height > aspectSpec.width ? '16:9' : '9:16'}</span>
+            </button>
+
             {/* Aspect Ratio Selector */}
             <div style={{ position: 'relative' }}>
               <button
