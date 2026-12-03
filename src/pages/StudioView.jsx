@@ -228,6 +228,7 @@ export default function StudioView({
   const [selectedOverlayId, setSelectedOverlayId] = useState(activeSlide.overlays?.[0]?.id || null);
   const [multiSelectedIds, setMultiSelectedIds] = useState([]);
   const [selectedScreenZoomId, setSelectedScreenZoomId] = useState(null);
+  const [autoKeyEnabled, setAutoKeyEnabled] = useState(false);
 
   const [canvasTool, setCanvasTool] = useState('select'); // 'select' | 'hand' | 'draw' | 'line' | 'box' | 'circle' | 'record'
   const [stageZoom, setStageZoom] = useState(1);
@@ -747,10 +748,10 @@ export default function StudioView({
     };
   }, []);
 
-  // Unified Camera Live Mutation (auto-records keyframe clip when playhead > 0.12s in Timeline mode!)
+  // Unified Camera Live Mutation (records keyframe ONLY when Auto-Key is ON or updating an active keyframe!)
   const updateCameraLive = useCallback(
     (updater, { splitIfMidClip = true } = {}) => {
-      const autoRec = project.mode === 'timeline' && !isPlayingRef.current;
+      const autoRec = project.mode === 'timeline' && autoKeyEnabled && !isPlayingRef.current;
       updateActiveSlide((s) => {
         const base = {
           posX: s.camera?.posX || 0,
@@ -777,10 +778,10 @@ export default function StudioView({
     [project.mode, updateActiveSlide]
   );
 
-  // Unified Device Live Pose Mutation (auto-records keyframe clip when playhead > 0.12s in Timeline mode!)
+  // Unified Device Live Pose Mutation (records keyframe ONLY when Auto-Key is ON or updating an active keyframe!)
   const updateDevicePoseLive = useCallback(
     (uid, updater) => {
-      const autoRec = project.mode === 'timeline' && !isPlayingRef.current;
+      const autoRec = project.mode === 'timeline' && autoKeyEnabled && !isPlayingRef.current;
       updateActiveSlide((s) => ({
         ...s,
         devices: s.devices.map((d) => {
@@ -1971,20 +1972,97 @@ export default function StudioView({
     }
   };
 
-  const handleMoveClipTiming = (meta, nextStart, nextEnd) => {
+  const handleAddFlyInOut = (mode = 'in') => {
+    const dev = activeSlide.devices.find((d) => d.uid === selectedDeviceUid) || activeSlide.devices[0];
+    if (!dev) return;
+    const existing = dev.animations || [];
+    const restPose = evaluateDevicePose(dev, currentTime);
+    const dur = Math.max(1.2, activeSlide.duration || 4);
+    const isIn = mode === 'in';
+    const start = isIn ? 0 : Math.max(0, Number((dur - 1.2).toFixed(2)));
+    const end = isIn ? Math.min(dur, 1.2) : dur;
+    const flyFrom = isIn ? { ...restPose, y: (restPose.y || 0) - 2.2, ry: (restPose.ry || 0) - 32, sx: 0.45, sy: 0.45, sz: 0.45 } : { ...restPose };
+    const flyTo = isIn ? { ...restPose } : { ...restPose, y: (restPose.y || 0) + 2.2, ry: (restPose.ry || 0) + 32, sx: 0.45, sy: 0.45, sz: 0.45 };
+    const clip = {
+      id: makeId(isIn ? 'flyin' : 'flyout'),
+      label: isIn ? 'IN · Fly In' : 'OUT · Fly Out',
+      startTime: start,
+      endTime: end,
+      easing: isIn ? 'outQuint' : 'inCubic',
+      from: flyFrom,
+      to: flyTo,
+    };
+    const nextAnims = [...existing.filter((c) => !(c.startTime < end && c.endTime > start)), clip].sort((a, b) => a.startTime - b.startTime);
+    handleUpdateDevice(dev.uid, { animations: nextAnims });
+    setSelectedAnimClip({ kind: 'device', deviceUid: dev.uid, clip });
+    setCurrentTime(isIn ? 0 : end);
+    timeRef.current = isIn ? 0 : end;
+    onNotify(isIn ? 'Added Fly In (0s → 1.2s) — click Play to preview!' : `Added Fly Out (${start}s → ${end}s)!`);
+  };
+
+  const resolveTrackCollisions = (clips, movedId, rawStart, rawEnd, edge, slideDur) => {
+    const minLen = 0.2;
+    const sorted = cloneDeep(clips).sort((a, b) => a.startTime - b.startTime);
+    const idx = sorted.findIndex((c) => c.id === movedId);
+    if (idx < 0) return sorted;
+    const prev = idx > 0 ? sorted[idx - 1] : null;
+    const next = idx < sorted.length - 1 ? sorted[idx + 1] : null;
+
+    let s = Math.max(0, rawStart);
+    let e = Math.min(slideDur, rawEnd);
+
+    if (edge === 'left') {
+      if (prev) {
+        if (Math.abs(s - prev.endTime) < 0.08) s = prev.endTime;
+        s = Math.max(prev.endTime, s);
+      }
+      s = Math.min(e - minLen, s);
+      sorted[idx].startTime = Number(s.toFixed(2));
+      sorted[idx].endTime = Number(e.toFixed(2));
+      return sorted;
+    }
+    if (edge === 'right') {
+      if (next) {
+        if (Math.abs(e - next.startTime) < 0.08) e = next.startTime;
+        e = Math.min(next.startTime, e);
+      }
+      e = Math.max(s + minLen, e);
+      sorted[idx].startTime = Number(s.toFixed(2));
+      sorted[idx].endTime = Number(e.toFixed(2));
+      return sorted;
+    }
+    // Dragging whole clip ('move'): snap to edges & ripple-shift any overlapping neighbor so clips NEVER overlap!
+    const len = Math.max(minLen, e - s);
+    s = Math.max(0, Math.min(slideDur - len, s));
+    if (prev && Math.abs(s - prev.endTime) < 0.08) s = prev.endTime;
+    if (next && Math.abs(s + len - next.startTime) < 0.08) s = next.startTime - len;
+    sorted[idx].startTime = Number(s.toFixed(2));
+    sorted[idx].endTime = Number((s + len).toFixed(2));
+
+    const reSorted = sorted.sort((a, b) => a.startTime - b.startTime);
+    for (let i = 1; i < reSorted.length; i++) {
+      if (reSorted[i].startTime < reSorted[i - 1].endTime) {
+        const w = reSorted[i].endTime - reSorted[i].startTime;
+        const shiftedStart = Number(reSorted[i - 1].endTime.toFixed(2));
+        reSorted[i].startTime = shiftedStart;
+        reSorted[i].endTime = Number(Math.min(slideDur, shiftedStart + w).toFixed(2));
+      }
+    }
+    return reSorted;
+  };
+
+  const handleMoveClipTiming = (meta, nextStart, nextEnd, edge = 'move') => {
     if (meta.kind === 'camera') {
       updateActiveSlide((s) => ({
         ...s,
-        cameraAnimations: (s.cameraAnimations || []).map((c) =>
-          c.id === meta.id ? { ...c, startTime: nextStart, endTime: nextEnd } : c
-        ),
+        cameraAnimations: resolveTrackCollisions(s.cameraAnimations || [], meta.id, nextStart, nextEnd, edge, s.duration || 4),
       }));
     } else if (meta.kind === 'device') {
       updateActiveSlide((s) => ({
         ...s,
         devices: s.devices.map((d) =>
           d.uid === meta.deviceUid
-            ? { ...d, animations: (d.animations || []).map((c) => (c.id === meta.id ? { ...c, startTime: nextStart, endTime: nextEnd } : c)) }
+            ? { ...d, animations: resolveTrackCollisions(d.animations || [], meta.id, nextStart, nextEnd, edge, s.duration || 4) }
             : d
         ),
       }));
@@ -3571,6 +3649,15 @@ export default function StudioView({
           onChangeDuration={(dur) => updateActiveSlide((s) => ({ ...s, duration: dur }))}
           onAddCameraAnim={handleAddCameraAnim}
           onAddDeviceAnim={handleAddDeviceAnim}
+          onAddFlyInOut={handleAddFlyInOut}
+          autoKeyEnabled={autoKeyEnabled}
+          onToggleAutoKey={() => {
+            setAutoKeyEnabled((v) => {
+              const next = !v;
+              onNotify(next ? 'Auto-Key ON — 3D moves after 0.1s record onto timeline automatically' : 'Manual Keyframe mode ON');
+              return next;
+            });
+          }}
           onAddScreenZoom={() => handleAddScreenZoom()}
           onSelectScreenZoom={(id) => {
             setSelectedScreenZoomId(id);

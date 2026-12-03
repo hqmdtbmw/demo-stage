@@ -1236,7 +1236,6 @@ button {
   align-items: center;
   overflow: hidden;
   cursor: pointer;
-  padding-right: 224px;
 }
 .timeline-zoom-box {
   position: absolute;
@@ -1384,12 +1383,18 @@ button {
   border-color: rgba(255, 255, 255, 0.3);
 }
 .timeline-clip-diamond {
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
   background: #ffffff;
+  border: 1.5px solid #09090b;
   transform: rotate(45deg);
   flex-shrink: 0;
   cursor: ew-resize;
+  position: relative;
+  z-index: 4;
+}
+.timeline-clip-diamond:hover {
+  transform: rotate(45deg) scale(1.25);
 }
 
 .timeline-playhead-line {

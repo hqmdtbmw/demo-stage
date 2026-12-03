@@ -40,6 +40,9 @@ export default function TimelinePanel({
   onChangeDuration,
   onAddCameraAnim,
   onAddDeviceAnim,
+  onAddFlyInOut,
+  autoKeyEnabled = false,
+  onToggleAutoKey,
   onAddScreenZoom,
   onSelectScreenZoom,
   onSplitAtPlayhead,
@@ -165,7 +168,7 @@ export default function TimelinePanel({
       } else if (edge === 'right') {
         nextEnd = snapTime(Math.max(origStart + 0.15, Math.min(duration, origEnd + dt)));
       }
-      onMoveClipTiming(meta, Number(nextStart.toFixed(2)), Number(nextEnd.toFixed(2)));
+      onMoveClipTiming(meta, Number(nextStart.toFixed(2)), Number(nextEnd.toFixed(2)), edge);
     };
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
@@ -244,11 +247,37 @@ export default function TimelinePanel({
             type="button"
             className="tl-icon-btn"
             style={{ width: 'auto', padding: '0 7px', fontSize: 10.5, fontWeight: 700, gap: 3 }}
-            title="Add Keyframe / Pose Checkpoint at playhead"
-            aria-label="Add Keyframe"
-            onClick={() => onAddCameraAnim?.(false)}
+            title="Animate device Flying In at start (IN)"
+            onClick={() => onAddFlyInOut?.('in')}
           >
-            <span>◆ Key</span>
+            <span>Fly In</span>
+          </button>
+
+          <button
+            type="button"
+            className="tl-icon-btn"
+            style={{ width: 'auto', padding: '0 7px', fontSize: 10.5, fontWeight: 700, gap: 3 }}
+            title="Animate device Flying Out at end (OUT)"
+            onClick={() => onAddFlyInOut?.('out')}
+          >
+            <span>Fly Out</span>
+          </button>
+
+          <button
+            type="button"
+            className="tl-icon-btn"
+            style={{
+              width: 'auto',
+              padding: '0 7px',
+              fontSize: 10.5,
+              fontWeight: 700,
+              gap: 3,
+              ...(autoKeyEnabled ? { background: '#ef4444', color: '#ffffff', borderColor: '#ef4444' } : {}),
+            }}
+            title={autoKeyEnabled ? 'Auto-Key ON: 3D moves automatically record keyframes!' : 'Manual Mode: click to enable Auto-Key recording'}
+            onClick={() => onToggleAutoKey?.()}
+          >
+            <span>{autoKeyEnabled ? '● Auto' : 'Auto'}</span>
           </button>
 
           <button
