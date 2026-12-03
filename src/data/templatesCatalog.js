@@ -3,7 +3,14 @@
  * Every template and animation preset drives real 3D camera + device keyframes & optional Text Behind / Front overlays.
  */
 
+import {
+  FIRSTBANK_ANIMATION_PRESETS,
+  FIRSTBANK_CLIP_TEMPLATES,
+  FIRSTBANK_FULL_TEMPLATES,
+} from './firstbankTemplatesPack';
+
 export const ANIMATION_PRESETS = [
+  ...FIRSTBANK_ANIMATION_PRESETS,
   {
     id: 'anim-tilted-zoom-out',
     name: 'Tilted Zoom Out',
@@ -613,6 +620,8 @@ function makeTextOv(opts) {
 }
 
 export const CLIP_TEMPLATES = [
+  // FirstBank 3D Presentation — All 16 Standalone Frame & Animation Templates
+  ...FIRSTBANK_CLIP_TEMPLATES,
   // v5.0 Flat-First Zero-Shadow Minimalist Templates (Prioritized First!)
   {
     ...makeClipTemplate({
@@ -818,6 +827,8 @@ export const CLIP_TEMPLATES = [
 ];
 
 export const FULL_TEMPLATES = [
+  // FirstBank Mobile · Complete 1m 50s Multi-Scene 3D Presentation Template
+  ...FIRSTBANK_FULL_TEMPLATES,
   // v6.1 Flagship 100% Editable Flat-First Kinetic Motion Templates (Zero Shadows!)
   {
     id: 'full-v61-saas-launch-hero',

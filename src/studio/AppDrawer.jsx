@@ -14,6 +14,48 @@ import { getResolvedVaultUrlSync, saveMediaToVault } from './storageEngine';
 const DEVICE_MAP = Object.fromEntries(db.devices.map((d) => [d.id, d]));
 
 function MiniTemplateThumb({ item }) {
+  if (item.previewImage) {
+    return (
+      <div
+        className="dash-card-thumb"
+        style={{
+          background: '#03286A',
+          overflow: 'hidden',
+          padding: 0,
+        }}
+      >
+        <img
+          src={item.previewImage}
+          alt={item.name}
+          loading="lazy"
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            objectPosition: 'center 35%',
+            display: 'block',
+          }}
+        />
+        {item.badge && (
+          <span
+            style={{
+              position: 'absolute',
+              top: 8,
+              right: 8,
+              padding: '2px 7px',
+              borderRadius: 99,
+              background: 'rgba(1,20,58,0.88)',
+              color: '#FFCE14',
+              fontSize: 9.5,
+              fontWeight: 700,
+            }}
+          >
+            {item.badge}
+          </span>
+        )}
+      </div>
+    );
+  }
   const slide = item.slides ? item.slides[0] : item;
   const firstDev = slide.devices?.[0];
   const spec = DEVICE_MAP[firstDev?.deviceId] || db.devices[0];
@@ -114,11 +156,13 @@ export default function AppDrawer({
   const filteredTemplates = useMemo(() => {
     const q = query.trim().toLowerCase();
     const pool =
-      tplFilter === 'Full Promos'
-        ? FULL_TEMPLATES
-        : tplFilter === 'All'
-          ? ALL_TEMPLATES
-          : CLIP_TEMPLATES.filter((t) => t.deviceType === tplFilter);
+      tplFilter === 'FirstBank 3D'
+        ? ALL_TEMPLATES.filter((t) => t.pack === 'firstbank-3d')
+        : tplFilter === 'Full Promos'
+          ? FULL_TEMPLATES
+          : tplFilter === 'All'
+            ? ALL_TEMPLATES
+            : CLIP_TEMPLATES.filter((t) => t.deviceType === tplFilter);
     return pool.filter((t) => {
       if (q && !t.name.toLowerCase().includes(q)) return false;
       const ds = getTemplateDesignStyle(t);
@@ -317,7 +361,7 @@ export default function AppDrawer({
               </div>
 
               <div className="dash-tabs-row">
-                {['All', 'Full Promos', 'Phone', 'Laptop', 'Tablet', 'Monitor', 'Watch', 'Universal'].map((cat) => (
+                {['All', 'FirstBank 3D', 'Full Promos', 'Phone', 'Laptop', 'Tablet', 'Monitor', 'Watch', 'Universal'].map((cat) => (
                   <button
                     key={cat}
                     type="button"

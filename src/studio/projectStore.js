@@ -332,25 +332,45 @@ export function importProjectJson(rawInput) {
 export function createProjectFromTemplate(templateId, forceMode = null) {
   const tpl = ALL_TEMPLATES.find((t) => t.id === templateId) || ALL_TEMPLATES[0];
   const copy = cloneDeep(tpl);
-  const slide = normalizeSlide({
-    title: 'Slide 1',
-    duration: copy.duration || 4.0,
-    background: copy.background,
-    environment: copy.environment,
-    camera: copy.camera,
-    cameraAnimations: copy.cameraAnimations,
-    devices: copy.devices,
-    overlays: copy.overlays,
-  });
+  const slides =
+    Array.isArray(copy.slides) && copy.slides.length > 0
+      ? copy.slides.map((s, idx) =>
+          normalizeSlide({
+            title: s.title || `Slide ${idx + 1}`,
+            duration: s.duration || 4.0,
+            background: s.background || copy.background,
+            environment: s.environment || copy.environment,
+            camera: s.camera || copy.camera,
+            cameraAnimations: s.cameraAnimations || [],
+            devices: s.devices || [],
+            overlays: s.overlays || [],
+          })
+        )
+      : [
+          normalizeSlide({
+            title: 'Slide 1',
+            duration: copy.duration || 4.0,
+            background: copy.background,
+            environment: copy.environment,
+            camera: copy.camera,
+            cameraAnimations: copy.cameraAnimations,
+            devices: copy.devices,
+            overlays: copy.overlays,
+          }),
+        ];
   return normalizeProject({
     id: makeId('proj'),
     name: copy.name,
     templateId: copy.id,
     updatedAt: Date.now(),
-    mode: forceMode || ((copy.cameraAnimations?.length || 0) > 0 || copy.category === 'Full' ? 'timeline' : 'mockup'),
+    mode:
+      forceMode ||
+      (slides.length > 1 || (copy.cameraAnimations?.length || 0) > 0 || copy.category === 'Full'
+        ? 'timeline'
+        : 'mockup'),
     aspectRatio: copy.aspectRatio || 'screen-4-3',
-    slides: [slide],
-    activeSlideId: slide.id,
+    slides,
+    activeSlideId: slides[0].id,
   });
 }
 
