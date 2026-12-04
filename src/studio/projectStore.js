@@ -1,3 +1,4 @@
+import { gzipSync, gunzipSync, strToU8, strFromU8 } from 'fflate';
 import db from '../data/db.json';
 import { ALL_TEMPLATES, ANIMATION_PRESETS } from '../data/templatesCatalog';
 import { MULTI_DEVICE_PRESETS } from '../data/shotsPresets';
@@ -1741,7 +1742,8 @@ export function getInitialStore() {
   try {
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
+      const json = raw.startsWith('gz:') ? strFromU8(gunzipSync(Uint8Array.from(atob(raw.slice(3)),c=>c.charCodeAt(0)))) : raw;
+      const parsed = JSON.parse(json);
       if (parsed && Array.isArray(parsed.projects) && parsed.projects.length > 0) {
         return {
           projects: parsed.projects.map(normalizeProject),
@@ -1792,22 +1794,29 @@ export function getInitialStore() {
 }
 
 export function saveStoreLocally(store) {
+  let saved = false;
   try {
     const safeAssets = (store.assets || [])
-      .filter((a) => !a.url?.startsWith('blob:') && (a.url?.startsWith('vault://') || (a.url?.length || 0) < 400_000))
-      .slice(0, 60);
-    localStorage.setItem(
-      LS_KEY,
-      JSON.stringify({
+      .filter((a) => !a.url?.startsWith('blob:'));
+    const json = JSON.stringify({
         projects: store.projects || [],
         assets: safeAssets,
         brandKits: store.brandKits || [],
         appearance: store.appearance || { theme: 'dark', transparency: true },
         onboardingCompleted: Boolean(store.onboardingCompleted),
-      })
-    );
+      });
+    try {
+      localStorage.setItem(LS_KEY,json);
+    } catch (err) {
+      if (err.name !== 'QuotaExceededError') throw err;
+      const bytes = gzipSync(strToU8(json),{level:1});
+      let binary = '';
+      for(let i=0;i<bytes.length;i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192));
+      localStorage.setItem(LS_KEY,'gz:'+btoa(binary));
+    }
+    saved = true;
   } catch {
-    // ignore quota errors
+    // Report local storage failure even when the development mirror exists.
   }
 
   if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) {
@@ -1816,11 +1825,12 @@ export function saveStoreLocally(store) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         projects: store.projects || [],
-        assets: (store.assets || []).filter((a) => !a.url?.startsWith('blob:')).slice(0, 80),
+        assets: (store.assets || []).filter((a) => !a.url?.startsWith('blob:')),
         brandKits: store.brandKits || [],
       }),
     }).catch(() => {});
   }
+  return saved;
 }
 
 export function formatRelativeTime(ts) {

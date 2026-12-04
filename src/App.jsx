@@ -11,9 +11,7 @@ import {
   cloneDeep,
   createBlankShotProject,
   createProjectFromTemplate,
-  exportProjectJson,
   getInitialStore,
-  importProjectJson,
   makeId,
   normalizeProject,
   refitProjectAspect,
@@ -27,9 +25,10 @@ function getSystemTheme() {
 
 export default function App() {
   const [store, setStore] = useState(() => getInitialStore());
-  const [activeProjectId, setActiveProjectId] = useState(() => getInitialStore().projects[0]?.id);
+  const [activeProjectId, setActiveProjectId] = useState(() => store.projects[0]?.id);
   const [drawerTab, setDrawerTab] = useState(null); // 'projects' | 'templates' | 'brandkits' | 'assets' | 'settings' | null
-  const [kickoffMode, setKickoffMode] = useState(() => (getInitialStore().onboardingCompleted ? null : 'onboarding')); // 'onboarding' | 'new-project' | 'edit-project' | null
+  const [kickoffMode, setKickoffMode] = useState(() => (store.onboardingCompleted ? null : 'onboarding')); // 'onboarding' | 'new-project' | 'edit-project' | null
+  const [mediaReady, setMediaReady] = useState(false);
   const [savedLabel, setSavedLabel] = useState('Saved locally');
   const [toast, setToast] = useState(null);
   const [systemTheme, setSystemTheme] = useState(() => getSystemTheme());
@@ -104,6 +103,7 @@ export default function App() {
           registerBrandCustomFont(bk.customFontName, bk.customFontUrl);
         }
       });
+      setMediaReady(true);
     });
   }, []);
 
@@ -129,8 +129,7 @@ export default function App() {
   // Debounced auto-save
   useEffect(() => {
     const timer = setTimeout(() => {
-      saveStoreLocally(store);
-      setSavedLabel('Saved locally');
+      setSavedLabel(saveStoreLocally(store) ? 'Saved locally' : 'Save failed — back up this shot');
     }, 350);
     return () => clearTimeout(timer);
   }, [store]);
@@ -196,7 +195,7 @@ export default function App() {
     const prev = historyPastRef.current.pop();
     setStore((s) => {
       const idx = s.projects.findIndex((p) => p.id === activeProject.id);
-      if (idx < 0) return s;
+      if (idx < 0 || prev.id !== activeProject.id) return s;
       historyFutureRef.current.push(cloneDeep(s.projects[idx]));
       const nextProjects = [...s.projects];
       nextProjects[idx] = prev;
@@ -212,7 +211,7 @@ export default function App() {
     const nextSnap = historyFutureRef.current.pop();
     setStore((s) => {
       const idx = s.projects.findIndex((p) => p.id === activeProject.id);
-      if (idx < 0) return s;
+      if (idx < 0 || nextSnap.id !== activeProject.id) return s;
       historyPastRef.current.push(cloneDeep(s.projects[idx]));
       const nextProjects = [...s.projects];
       nextProjects[idx] = nextSnap;
@@ -327,15 +326,13 @@ export default function App() {
 
   const handleDeleteProject = useCallback(
     (projectId) => {
-      setStore((s) => {
-        if (s.projects.length <= 1) return s;
-        const next = s.projects.filter((p) => p.id !== projectId);
-        if (projectId === activeProjectId) setActiveProjectId(next[0].id);
-        return { ...s, projects: next };
-      });
+      if (store.projects.length <= 1) return;
+      const remaining = store.projects.filter((p) => p.id !== projectId);
+      if (activeProject?.id === projectId) handleOpenProject(remaining[0].id);
+      setStore((s) => ({ ...s, projects: s.projects.filter((p) => p.id !== projectId) }));
       notify('Deleted shot');
     },
-    [activeProjectId, notify]
+    [activeProject, store.projects, handleOpenProject, notify]
   );
 
   const handleAddAsset = useCallback((asset) => {
@@ -420,29 +417,34 @@ export default function App() {
   const handleImportProjectFile = useCallback(
     async (file) => {
       try {
-        const imported = importProjectJson(await file.text());
+        const { restoreProjectBackup } = await import('./studio/projectBackup');
+        const imported = await restoreProjectBackup(file);
         setStore((s) => ({ ...s, projects: [imported, ...s.projects] }));
         handleOpenProject(imported.id);
         notify(`Imported "${imported.name}"`);
-      } catch {
-        notify('Invalid DemoPage / DemoStage project JSON');
+      } catch (error) {
+        notify(`Import failed: ${error.message}`);
       }
     },
     [handleOpenProject, notify]
   );
 
-  const handleExportProjectJson = useCallback(() => {
+  const handleExportProjectJson = useCallback(async () => {
     if (!activeProject) return;
-    const jsonStr = exportProjectJson(activeProject);
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const safeName = (activeProject.name || 'shot').replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
-    triggerBlobDownload(blob, `${safeName}.demopage.json`);
-    notify(`Saved ${safeName}.demopage.json`);
+    try {
+      const { createProjectBackup } = await import('./studio/projectBackup');
+      const blob = await createProjectBackup(activeProject);
+      const name = (activeProject.name || 'shot').replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
+      triggerBlobDownload(blob, `${name}.demopage.zip`);
+      notify('Downloaded project backup');
+    } catch (error) {
+      notify(`Backup failed: ${error.message}`);
+    }
   }, [activeProject, notify]);
 
   return (
     <>
-      {activeProject && (
+      {mediaReady && activeProject && (
         <StudioView
           key={activeProject.id}
           project={activeProject}

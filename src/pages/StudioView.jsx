@@ -38,7 +38,7 @@ import {
 } from '../studio/stageViewportController';
 import { saveCustomMotionAsset } from '../studio/svgLibraryEngine';
 import { evaluateDevicePose, LvnRotate3DEngine } from '../studio/threeEngine';
-import { evaluateAnimationTrack } from '../studio/easing';
+import { evaluateAnimationTrack, splitMotionClip } from '../studio/easing';
 import { canDecomposeEntrance, decomposeEntrance } from '../studio/entranceDecompose';
 import {
   copySnapshotToClipboard,
@@ -680,7 +680,7 @@ export default function StudioView({
     const gov = perfGovRef.current;
 
     let rafId = 0;
-    let lastTs = performance.now();
+    let lastTs = null;
     let disposed = false;
 
     const hasLivePlayingVideo = () => {
@@ -738,7 +738,7 @@ export default function StudioView({
       // legitimately costs more. 1.0s still bounds the jump after a
       // background-tab pause, but any machine that renders a frame within
       // a second now plays at true wall-clock speed.
-      const dt = Math.max(0, Math.min(1.0, (now - lastTs) / 1000));
+      const dt = Math.max(0, Math.min(1.0, (now - (lastTs ?? now)) / 1000));
       lastTs = now;
 
       const proj = renderProjRef.current;
@@ -750,10 +750,6 @@ export default function StudioView({
       if (playingRef.current) {
         const prevT = t;
         t = t + dt;
-        // Keep the playhead at 2dp: repeated float addition (0.0167/frame)
-        // accumulates binary error (2.9600000381469727) that leaks into
-        // any display or clip time that doesn't round it first.
-        t = Math.round(t * 100) / 100;
         // Fire live procedural Auto-SFX Studio Foley when crossing event beats!
         if (autoSfxRef.current) {
           const evs = collectSlideAutoSfxEvents(proj, 0, playAllRef.current && slides.length > 1);
@@ -792,6 +788,7 @@ export default function StudioView({
       });
 
       if (!shouldDraw) {
+        lastTs = null;
         return; // Sleep at 0% GPU until state changes or playback starts!
       }
       dirtyRef.current = false;
@@ -824,7 +821,7 @@ export default function StudioView({
               fromSlide: proj,
               toSlide: { ...nextSlide, mode: 'timeline' },
               fromTime: t,
-              toTime: Math.min(nextSlide.duration || 4, tp * transDur),
+              toTime: 0,
               progress: tp,
               transitionType: transType,
               width: rw,
@@ -891,6 +888,8 @@ export default function StudioView({
 
       if (playingRef.current || activeVid || Boolean(snapGuidesRef.current) || Boolean(activeStrokeRef.current) || dirtyRef.current) {
         scheduleNext();
+      } else {
+        lastTs = null;
       }
     };
 
@@ -2281,7 +2280,7 @@ export default function StudioView({
     const lastEnd = existing.reduce((mx, c) => Math.max(mx, c.endTime || 0), 0);
     const start = sequential && existing.length > 0 ? Number(lastEnd.toFixed(2)) : Math.max(0, Number(currentTime.toFixed(2)));
     const nextEnd = Number((start + 1.4).toFixed(2));
-    const nextDur = Math.max(activeSlide.duration || 4, Math.min(20, nextEnd));
+    const nextDur = Math.max(activeSlide.duration || 4, nextEnd);
     const end = Math.min(nextDur, nextEnd);
     const basePose = existing.length > 0 && sequential ? { ...existing[existing.length - 1].to } : { ...liveCamera };
     const newClip = {
@@ -2335,7 +2334,7 @@ export default function StudioView({
     const lastEnd = existing.reduce((mx, c) => Math.max(mx, c.endTime || 0), 0);
     const start = sequential && existing.length > 0 ? Number(lastEnd.toFixed(2)) : Math.max(0, Number(currentTime.toFixed(2)));
     const nextEnd = Number((start + 1.4).toFixed(2));
-    const nextDur = Math.max(activeSlide.duration || 4, Math.min(20, nextEnd));
+    const nextDur = Math.max(activeSlide.duration || 4, nextEnd);
     const end = Math.min(nextDur, nextEnd);
     const poseNow = existing.length > 0 && sequential ? { ...existing[existing.length - 1].to } : evaluateDevicePose(dev, currentTime);
     const newClip = {
@@ -2765,15 +2764,11 @@ export default function StudioView({
     if (liveSelectedAnimClip?.kind === 'camera') {
       const c = liveSelectedAnimClip.clip;
       if (t > c.startTime + 0.15 && t < c.endTime - 0.15) {
-        const midPose = { ...liveCamera };
         updateActiveSlide((s) => ({
           ...s,
           cameraAnimations: s.cameraAnimations.flatMap((item) =>
             item.id === c.id
-              ? [
-                  { ...item, endTime: t, to: midPose },
-                  { ...cloneDeep(item), id: makeId('cam'), label: `${item.label || 'Move'} (2)`, startTime: t, from: midPose },
-                ]
+              ? splitMotionClip(item, t, makeId('cam'))
               : [item]
           ),
         }));
@@ -2785,7 +2780,6 @@ export default function StudioView({
       const dev = activeSlide.devices.find((d) => d.uid === liveSelectedAnimClip.deviceUid);
       const c = liveSelectedAnimClip.clip;
       if (dev && c && t > c.startTime + 0.15 && t < c.endTime - 0.15) {
-        const midPose = evaluateDevicePose(dev, t);
         updateActiveSlide((s) => ({
           ...s,
           devices: s.devices.map((d) =>
@@ -2795,10 +2789,7 @@ export default function StudioView({
                   ...d,
                   animations: (d.animations || []).flatMap((item) =>
                     item.id === c.id
-                      ? [
-                          { ...item, endTime: t, to: { ...midPose } },
-                          { ...cloneDeep(item), id: makeId('dev'), label: `${item.label || 'Move'} (2)`, startTime: t, from: { ...midPose } },
-                        ]
+                      ? splitMotionClip(item, t, makeId('dev'))
                       : [item]
                   ),
                 }
@@ -2833,15 +2824,6 @@ export default function StudioView({
       const ov = activeSlide.overlays.find((o) => o.id === liveSelectedAnimClip.overlayId);
       const c = liveSelectedAnimClip.clip;
       if (ov && c && t > c.startTime + 0.15 && t < c.endTime - 0.15) {
-        const pose = evaluateAnimationTrack(
-          { x: ov.x || 0, y: ov.y || 0, scale: ov.scale ?? 1, opacity: ov.opacity ?? 1, blur: ov.blur || 0, rotation: ov.rotation || 0, scaleX: 1, scaleY: 1 },
-          ov.animations || [],
-          t
-        );
-        const midPose = {};
-        for (const k of ['x', 'y', 'scale', 'opacity', 'blur', 'rotation', 'scaleX', 'scaleY']) {
-          if (c.from?.[k] !== undefined || c.to?.[k] !== undefined) midPose[k] = Number(pose[k].toFixed(2));
-        }
         updateActiveSlide((s) => ({
           ...s,
           overlays: s.overlays.map((o) =>
@@ -2851,10 +2833,7 @@ export default function StudioView({
                   ...o,
                   animations: (o.animations || []).flatMap((item) =>
                     item.id === c.id
-                      ? [
-                          { ...item, endTime: t, to: { ...midPose } },
-                          { ...cloneDeep(item), id: makeId('ov'), label: `${item.label || 'Move'} (2)`, startTime: t, from: { ...midPose } },
-                        ]
+                      ? splitMotionClip(item, t, makeId('ov'))
                       : [item]
                   ),
                 }
@@ -3023,7 +3002,7 @@ export default function StudioView({
   };
 
   const handleCaptureComplete = (result, mode) => {
-    const recDur = Math.max(2.5, Math.min(20, Number(result.duration.toFixed(1))));
+    const recDur = Math.max(1, result.duration);
     if (result.screenMedia) {
       onAddAsset({ id: makeId('asset'), name: 'Captured Screen.webm', kind: 'video', url: result.screenMedia.vaultUri, createdAt: Date.now() });
     }
@@ -3481,13 +3460,10 @@ export default function StudioView({
     if (!engineRef.current || isExportingVideo) return;
     setIsPlaying(false);
     setPlayAllSlides(false);
-    const scaleMult = size === '4k' ? 1.5 : 1;
-    const maxDim = size === '4k' ? 2560 : 1440;
-    const rawW = aspectSpec.width * scaleMult;
-    const rawH = aspectSpec.height * scaleMult;
-    const clampRatio = Math.min(1, maxDim / Math.max(rawW, rawH));
-    const w = Math.round((rawW * clampRatio) / 2) * 2;
-    const h = Math.round((rawH * clampRatio) / 2) * 2;
+    const longEdge = size === '4k' ? 3840 : 1920;
+    const scale = longEdge / Math.max(aspectSpec.width, aspectSpec.height);
+    const w = Math.max(2, Math.round(aspectSpec.width * scale / 2) * 2);
+    const h = Math.max(2, Math.round(aspectSpec.height * scale / 2) * 2);
     const safeName = (project.name || 'lvnrotate-video').replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
     const exportFullReel = scope === 'all' && project.slides.length > 1;
 
@@ -3533,7 +3509,7 @@ export default function StudioView({
           slides: exportFullReel ? project.slides : [activeSlide],
           width: w,
           height: h,
-          frameCount: 24,
+          fps,
           mediaCache: mediaCacheRef.current,
           onProgress: (p) => setExportProgress(p),
           signal: controller.signal,
@@ -3965,7 +3941,7 @@ export default function StudioView({
           <div className="shots-stage-top-bar">
             <div className="shots-stage-top-left">
               <div className="shots-title-pill">
-                <span className="shots-saved-dot" title={savedLabel} />
+                {savedLabel.startsWith('Save failed') ? <span role="alert">{savedLabel}</span> : <span className="shots-saved-dot" title={savedLabel} />}
                 <input
                   value={project.name}
                   aria-label="Project title"

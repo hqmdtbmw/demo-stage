@@ -107,7 +107,7 @@ async function renderTimelineInstant({
 
   if (nextSeg && seg.transDur > 0 && localT >= seg.duration - seg.transDur) {
     const tp = (localT - (seg.duration - seg.transDur)) / Math.max(0.01, seg.transDur);
-    const nextLocalT = Math.min(nextSeg.duration, tp * seg.transDur);
+    const nextLocalT = 0;
     await syncSlideVideosToClock(nextSeg.slide, nextLocalT, mediaCache, { exactSeek: true });
     renderTransitionedFrame({
       targetCanvas: canvas,
@@ -182,6 +182,9 @@ export async function exportDeterministicVideo({
   };
   const bitrate = bitrates[quality] || bitrates.high;
 
+  const macroblocks = Math.ceil(evenW / 16) * Math.ceil(evenH / 16);
+  const avcCodec = macroblocks > 8704 || macroblocks * fps > 522240
+    ? 'avc1.640034' : macroblocks * fps > 245760 ? 'avc1.64002a' : 'avc1.640028';
   const canUseWebCodecs = typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
   let avcSupported = false;
   // Dogfood (blank-canvas export): the gate MUST probe the exact config
@@ -195,7 +198,7 @@ export async function exportDeterministicVideo({
   if (canUseWebCodecs) {
     try {
       const support = await VideoEncoder.isConfigSupported({
-        codec: 'avc1.640028',
+        codec: avcCodec,
         width: evenW,
         height: evenH,
         bitrate,
@@ -209,7 +212,7 @@ export async function exportDeterministicVideo({
     if (!avcSupported) {
       try {
         const swSupport = await VideoEncoder.isConfigSupported({
-          codec: 'avc1.640028',
+          codec: avcCodec,
           width: evenW,
           height: evenH,
           bitrate,
@@ -224,9 +227,10 @@ export async function exportDeterministicVideo({
     }
   }
 
-  if (!avcSupported) {
-    // Graceful fallback to real-time MediaRecorder exporter
-    return exportStudioVideo({
+  // Pre-render deterministic master audio mix (Auto-SFX + Music + Voiceover with Auto-Ducking)
+  const masterAudioBuf = await renderMasterAudioMixToBuffer(slides, { autoSfx, sampleRate: 48000 });
+  const fallbackToRecorder = () =>
+    exportStudioVideo({
       engine,
       project: slides[0],
       slides,
@@ -234,17 +238,14 @@ export async function exportDeterministicVideo({
       height: evenH,
       fps,
       quality,
+      masterAudioBuf,
       mediaCache,
       onProgress,
       signal,
     });
-  }
-
-  // Pre-render deterministic master audio mix (Auto-SFX + Music + Voiceover with Auto-Ducking)
-  let masterAudioBuf = null;
+  if (!avcSupported) return fallbackToRecorder();
   let canEncodeAudio = false;
   try {
-    masterAudioBuf = await renderMasterAudioMixToBuffer(slides, { autoSfx, sampleRate: 48000 });
     if (masterAudioBuf && typeof AudioEncoder !== 'undefined' && typeof AudioData !== 'undefined') {
       const aSup = await AudioEncoder.isConfigSupported({
         codec: 'mp4a.40.2',
@@ -255,9 +256,10 @@ export async function exportDeterministicVideo({
       canEncodeAudio = Boolean(aSup?.supported);
     }
   } catch {
-    masterAudioBuf = null;
     canEncodeAudio = false;
   }
+
+  if (masterAudioBuf && !canEncodeAudio) return fallbackToRecorder();
 
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({
@@ -280,19 +282,6 @@ export async function exportDeterministicVideo({
   // encoder works.
   let encoderError = null;
   let videoEncoder = null;
-  const fallbackToRecorder = () =>
-    exportStudioVideo({
-      engine,
-      project: slides[0],
-      slides,
-      width: evenW,
-      height: evenH,
-      fps,
-      quality,
-      mediaCache,
-      onProgress,
-      signal,
-    });
   try {
     let chunkCount = 0;
     videoEncoder = new VideoEncoder({
@@ -304,7 +293,7 @@ export async function exportDeterministicVideo({
 
     try {
       videoEncoder.configure({
-        codec: 'avc1.640028',
+        codec: avcCodec,
         width: evenW,
         height: evenH,
         bitrate,
@@ -316,7 +305,7 @@ export async function exportDeterministicVideo({
       // one retry in software before giving up to the MediaRecorder fallback.
       if (hwAccel !== 'prefer-software') {
         videoEncoder.configure({
-          codec: 'avc1.640028',
+          codec: avcCodec,
           width: evenW,
           height: evenH,
           bitrate,
@@ -519,11 +508,11 @@ export async function exportAnimatedGif({
   onProgress,
   signal,
 }) {
-  const gw = Math.min(900, Math.max(240, Math.round(width)));
-  const gh = Math.min(900, Math.max(180, Math.round(height)));
+  const gw = Math.max(1, Math.round(width));
+  const gh = Math.max(1, Math.round(height));
   const { segments, totalDuration } = buildSegments(slides);
-  const totalFrames = Math.max(8, Math.min(180, Math.ceil(totalDuration * fps)));
-  const delayCs = Math.max(4, Math.round(100 / fps));
+  const totalFrames = Math.max(1, Math.ceil(totalDuration * fps));
+  const frameCentiseconds = totalDuration * 100 / totalFrames;
 
   // Build uniform 6x7x6 (252) + 4 grayscale = 256-color RGB palette
   const palette = new Uint8Array(256 * 3);
@@ -590,7 +579,7 @@ export async function exportAnimatedGif({
     }
 
     const gce = [0x21, 0xf9, 0x04, 0x04];
-    pushU16(gce, delayCs);
+    pushU16(gce, Math.max(1,Math.round((i+1)*frameCentiseconds)-Math.round(i*frameCentiseconds)));
     gce.push(0x00, 0x00);
     // Image Descriptor
     gce.push(0x2c);
@@ -629,7 +618,7 @@ export async function exportTransparentPngZip({
   slides,
   width,
   height,
-  frameCount = 24,
+  fps = 30,
   mediaCache,
   onProgress,
   signal,
@@ -639,10 +628,11 @@ export async function exportTransparentPngZip({
   canvas.width = width;
   canvas.height = height;
   const files = {};
+  const frameCount = Math.max(1, Math.ceil(totalDuration * fps));
 
   for (let i = 0; i < frameCount; i++) {
     if (signal?.aborted) throw new DOMException('PNG Sequence cancelled', 'AbortError');
-    const globalT = (i / Math.max(1, frameCount - 1)) * totalDuration;
+    const globalT = i / fps;
     await renderTimelineInstant({
       canvas,
       engine,
@@ -651,7 +641,7 @@ export async function exportTransparentPngZip({
       globalT,
       width,
       height,
-      fps: 30,
+      fps,
       motionBlur: null,
       mediaCache,
     });
@@ -712,7 +702,7 @@ export async function exportTransparentAlphaVideo({
       slides: alphaSlides,
       width: evenW,
       height: evenH,
-      frameCount: Math.min(90, Math.max(24, Math.round(alphaSlides.reduce((s, x) => s + (x.duration || 4), 0) * 12))),
+      fps,
       mediaCache,
       onProgress,
       signal,

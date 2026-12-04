@@ -520,11 +520,10 @@ export default function TimelinePanel({
               type="number"
               step="0.5"
               min="1"
-              max="20"
               value={Number(duration.toFixed(2))}
               onChange={(e) => {
                 const v = parseFloat(e.target.value);
-                if (!Number.isNaN(v)) onChangeDuration(Math.max(1, Math.min(20, v)));
+                if (!Number.isNaN(v)) onChangeDuration(Math.max(1, v));
               }}
             />
             <span style={{ color: 'var(--primary-60)', fontSize: 10 }}>s</span>

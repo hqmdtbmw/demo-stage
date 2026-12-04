@@ -3,7 +3,7 @@
  * 100% local Web Audio synthesis — zero copyright risk, zero external audio assets.
  */
 
-import { getResolvedVaultUrlSync, saveMediaToVault } from './storageEngine';
+import { getResolvedVaultUrlSync, resolveVaultUrl, saveMediaToVault } from './storageEngine';
 
 const waveformCache = new Map();
 let liveAudioCtx = null;
@@ -394,7 +394,7 @@ export async function extractWaveformPeaks(url, barCount = 96) {
  * PLUS procedural Auto-SFX events into a single stereo OfflineAudioContext AudioBuffer for video export!
  */
 export async function renderMasterAudioMixToBuffer(slides = [], { autoSfx = true, sampleRate = 48000 } = {}) {
-  if (typeof OfflineAudioContext === 'undefined' || !Array.isArray(slides) || slides.length === 0) return null;
+  if (!slides.length) return null;
 
   let totalDur = 0;
   const segments = slides.map((s) => {
@@ -411,6 +411,7 @@ export async function renderMasterAudioMixToBuffer(slides = [], { autoSfx = true
   const hasUserAudio = segments.some((seg) => (seg.slide.audioTracks || []).some((a) => !a.muted && a.url));
   if (!hasUserAudio && sfxEvents.length === 0) return null;
 
+  if (typeof OfflineAudioContext === 'undefined') throw new Error('This browser cannot mix the soundtrack.');
   const offCtx = new OfflineAudioContext(2, Math.max(sampleRate, Math.ceil(totalDur * sampleRate)), sampleRate);
 
   // Schedule Auto-SFX events
@@ -420,17 +421,23 @@ export async function renderMasterAudioMixToBuffer(slides = [], { autoSfx = true
     }
   }
 
-  // Decode & schedule user audio tracks (with auto-ducking if voiceover exists!)
+  const decodedTracks = new Map();
+  // Decode each loop once even when several scenes use different offsets.
   for (const seg of segments) {
     const activeTracks = (seg.slide.audioTracks || []).filter((t) => !t.muted && t.url);
     const hasVoiceover = activeTracks.some((t) => t.isVoiceover);
 
     for (const tr of activeTracks) {
       try {
-        const resolved = getResolvedVaultUrlSync(tr.url) || tr.url;
-        const res = await fetch(resolved);
-        const arr = await res.arrayBuffer();
-        const buf = await offCtx.decodeAudioData(arr);
+        const resolved = await resolveVaultUrl(tr.url);
+        if (!resolved) throw new Error('Media is unavailable');
+        let buf = decodedTracks.get(resolved);
+        if (!buf) {
+          const res = await fetch(resolved);
+          if (!res.ok) throw new Error('Audio file could not be read');
+          buf = await offCtx.decodeAudioData(await res.arrayBuffer());
+          decodedTracks.set(resolved,buf);
+        }
         const src = offCtx.createBufferSource();
         src.buffer = buf;
         src.loop = !tr.isVoiceover;
@@ -450,15 +457,11 @@ export async function renderMasterAudioMixToBuffer(slides = [], { autoSfx = true
         src.connect(gainNode);
         gainNode.connect(offCtx.destination);
         src.start(seg.start, Math.max(0, tr.trimStart ?? 0), seg.dur);
-      } catch {
-        // skip undecodable audio
+      } catch (error) {
+        throw new Error(`Cannot export audio track "${tr.name || tr.id}": ${error.message}`);
       }
     }
   }
 
-  try {
-    return await offCtx.startRendering();
-  } catch {
-    return null;
-  }
+  return offCtx.startRendering();
 }

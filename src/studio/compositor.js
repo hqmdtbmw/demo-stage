@@ -1,3 +1,4 @@
+import { syncSlideVideosToClock } from './mediaClock';
 import { evalEasing, evaluateAnimationTrack } from './easing';
 import { renderWallpaperToCanvas } from './proceduralTextures';
 import { MAGIC_TEXT_FILLS } from '../data/shotsPresets';
@@ -1567,8 +1568,12 @@ export function triggerBlobDownload(blobOrDataUrl, filename) {
   }
 }
 
-export function pickSupportedVideoMime() {
-  const candidates = [
+export function pickSupportedVideoMime(withAudio = false) {
+  const candidates = withAudio ? [
+    { mime: 'video/mp4;codecs=avc1,mp4a.40.2', ext: 'mp4', label: 'MP4 (H.264/AAC)' },
+    { mime: 'video/webm;codecs=vp9,opus', ext: 'webm', label: 'WebM (VP9/Opus)' },
+    { mime: 'video/webm;codecs=vp8,opus', ext: 'webm', label: 'WebM (VP8/Opus)' },
+  ] : [
     { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4', label: 'MP4 (H.264)' },
     { mime: 'video/mp4', ext: 'mp4', label: 'MP4' },
     { mime: 'video/webm;codecs=vp9', ext: 'webm', label: 'WebM (VP9)' },
@@ -1586,6 +1591,7 @@ export async function exportStudioVideo({
   engine,
   project,
   slides = null,
+  masterAudioBuf = null,
   width,
   height,
   fps = 30,
@@ -1594,7 +1600,7 @@ export async function exportStudioVideo({
   onProgress,
   signal,
 }) {
-  const codec = pickSupportedVideoMime();
+  const codec = pickSupportedVideoMime(Boolean(masterAudioBuf));
   if (!codec) {
     throw new Error('This browser does not support client-side MediaRecorder video export.');
   }
@@ -1632,154 +1638,96 @@ export async function exportStudioVideo({
   });
   const totalDuration = Math.max(0.5, cursor);
 
-  // Optional Web Audio mixing for any unmuted audio tracks across exported slides
-  let audioCtx = null;
-  const audioSources = [];
   const videoStream = exportCanvas.captureStream(fps);
-  // Headless / software rendering never presents this offscreen canvas, so
-  // captureStream() on its own records the first frame frozen for the whole
-  // export. The track is asked for a fresh frame after every draw below.
   const videoTrack = videoStream.getVideoTracks()[0];
+  let audioCtx;
+  let source;
   let recordStream = videoStream;
-
-  const activeAudioItems = [];
-  segments.forEach((seg) => {
-    (seg.slide.audioTracks || []).forEach((tr) => {
-      if (!tr.muted && tr.url) {
-        activeAudioItems.push({ url: tr.url, offsetSec: seg.start, durSec: seg.duration });
-      }
-    });
-  });
-
-  if (activeAudioItems.length > 0 && typeof AudioContext !== 'undefined') {
-    try {
-      audioCtx = new AudioContext();
-      const dest = audioCtx.createMediaStreamDestination();
-      const baseStart = audioCtx.currentTime + 0.05;
-      let attached = 0;
-      for (const item of activeAudioItems) {
-        try {
-          const res = await fetch(item.url);
-          const arr = await res.arrayBuffer();
-          const buf = await audioCtx.decodeAudioData(arr);
-          const src = audioCtx.createBufferSource();
-          src.buffer = buf;
-          src.loop = true;
-          src.connect(dest);
-          src.start(baseStart + item.offsetSec, 0, item.durSec);
-          audioSources.push(src);
-          attached++;
-        } catch {
-          // Ignore individual undecodable audio files
-        }
-      }
-      if (attached > 0 && dest.stream.getAudioTracks().length > 0) {
-        recordStream = new MediaStream([...videoStream.getVideoTracks(), ...dest.stream.getAudioTracks()]);
-      } else {
-        await audioCtx.close().catch(() => {});
-        audioCtx = null;
-      }
-    } catch {
-      if (audioCtx) await audioCtx.close().catch(() => {});
-      audioCtx = null;
-      recordStream = videoStream;
-    }
-  }
-
-  const cleanupAudio = () => {
-    audioSources.forEach((s) => {
-      try {
-        s.stop();
-      } catch {
-        // ignore
-      }
-    });
-    if (audioCtx) {
-      audioCtx.close().catch(() => {});
-      audioCtx = null;
-    }
-  };
-
-  const chunks = [];
   let recorder;
   try {
+    if (masterAudioBuf) {
+      audioCtx = new AudioContext();
+      await audioCtx.resume();
+      const dest = audioCtx.createMediaStreamDestination();
+      source = audioCtx.createBufferSource();
+      source.buffer = masterAudioBuf;
+      source.connect(dest);
+      recordStream = new MediaStream([videoTrack, ...dest.stream.getAudioTracks()]);
+    }
     recorder = new MediaRecorder(recordStream, { mimeType: codec.mime, videoBitsPerSecond });
-  } catch {
-    cleanupAudio();
-    recorder = new MediaRecorder(videoStream, { mimeType: codec.mime, videoBitsPerSecond });
-  }
+    const chunks = [];
+    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const donePromise = new Promise((resolve, reject) => {
+      recorder.onstop = () => resolve({ blob: new Blob(chunks, { type: codec.mime }), ext: codec.ext,
+        label: codec.label, width, height, slideCount: exportSlides.length });
+      recorder.onerror = (event) => reject(event.error || new Error('Video recording failed'));
+    });
+    // Observe errors while the frame loop is active; awaiting below still propagates them.
+    donePromise.catch(() => {});
+    recorder.start(120);
 
-  recorder.ondataavailable = (e) => {
-    if (e.data && e.data.size > 0) chunks.push(e.data);
-  };
+    source?.start();
+    const started = performance.now();
+    for (let i = 0; ; i++) {
+      if (signal?.aborted) {
+        recorder.stop();
+        throw new DOMException('Export cancelled', 'AbortError');
+      }
+      const globalT = Math.min(totalDuration, (performance.now() - started) / 1000);
+      if (recorder.state === 'inactive') throw new Error('Recorder stopped during export');
+      let segIdx = segments.findIndex((s) => globalT >= s.start && globalT <= s.end);
+      if (segIdx < 0) segIdx = segments.length - 1;
+      const seg = segments[segIdx];
+      const localT = Math.max(0, Math.min(seg.duration, globalT - seg.start));
+      const nextSeg = segments[segIdx + 1];
+      await syncSlideVideosToClock(seg.slide, localT, mediaCache, { exactSeek: true });
 
-  const totalFrames = Math.max(15, Math.ceil(totalDuration * fps));
-  const frameIntervalMs = 1000 / fps;
+      if (nextSeg && seg.transDur > 0 && localT >= seg.duration - seg.transDur) {
+        const tp = (localT - (seg.duration - seg.transDur)) / Math.max(0.01, seg.transDur);
+        await syncSlideVideosToClock(nextSeg.slide, 0, mediaCache, { exactSeek: true });
+        renderTransitionedFrame({
+          targetCanvas: exportCanvas,
+          engine,
+          fromSlide: seg.slide,
+          toSlide: nextSeg.slide,
+          fromTime: localT,
+          toTime: 0,
+          progress: tp,
+          transitionType: seg.transType,
+          width,
+          height,
+          mediaCache,
+          isExport: true,
+        });
+      } else {
+        renderCompositeFrame({
+          targetCanvas: exportCanvas,
+          engine,
+          project: seg.slide,
+          time: localT,
+          width,
+          height,
+          mediaCache,
+          isExport: true,
+        });
+      }
 
-  const donePromise = new Promise((resolve, reject) => {
-    recorder.onstop = () => {
-      cleanupAudio();
-      const blob = new Blob(chunks, { type: codec.mime });
-      resolve({ blob, ext: codec.ext, label: codec.label, width, height, slideCount: exportSlides.length });
-    };
-    recorder.onerror = (err) => {
-      cleanupAudio();
-      reject(err);
-    };
-  });
-
-  recorder.start(120);
-
-  for (let i = 0; i <= totalFrames; i++) {
-    if (signal?.aborted) {
-      recorder.stop();
-      throw new DOMException('Export cancelled', 'AbortError');
-    }
-    const globalT = Math.min(totalDuration, (i / totalFrames) * totalDuration);
-    let segIdx = segments.findIndex((s) => globalT >= s.start && globalT <= s.end);
-    if (segIdx < 0) segIdx = segments.length - 1;
-    const seg = segments[segIdx];
-    const localT = Math.max(0, Math.min(seg.duration, globalT - seg.start));
-    const nextSeg = segments[segIdx + 1];
-
-    if (nextSeg && seg.transDur > 0 && localT >= seg.duration - seg.transDur) {
-      const tp = (localT - (seg.duration - seg.transDur)) / Math.max(0.01, seg.transDur);
-      renderTransitionedFrame({
-        targetCanvas: exportCanvas,
-        engine,
-        fromSlide: seg.slide,
-        toSlide: nextSeg.slide,
-        fromTime: localT,
-        toTime: Math.min(nextSeg.duration, tp * seg.transDur),
-        progress: tp,
-        transitionType: seg.transType,
-        width,
-        height,
-        mediaCache,
-        isExport: true,
-      });
-    } else {
-      renderCompositeFrame({
-        targetCanvas: exportCanvas,
-        engine,
-        project: seg.slide,
-        time: localT,
-        width,
-        height,
-        mediaCache,
-        isExport: true,
-      });
+      if (onProgress) onProgress(Math.min(0.99, globalT / totalDuration), i, Math.ceil(totalDuration * fps));
+      videoTrack?.requestFrame?.();
+      if (globalT >= totalDuration) break;
+      const wait = started + (Math.floor(globalT * fps) + 1) * 1000 / fps - performance.now();
+      await new Promise((r) => setTimeout(r, Math.max(0, wait)));
     }
 
-    if (onProgress) onProgress(Math.min(0.99, i / totalFrames), i, totalFrames);
-    videoTrack?.requestFrame?.();
-    await new Promise((r) => setTimeout(r, Math.max(12, Math.round(frameIntervalMs * 0.72))));
+    recorder.stop();
+    const result = await donePromise;
+    if (onProgress) onProgress(1);
+    return result;
+  } finally {
+    if (recorder?.state === 'recording') recorder.stop();
+    recordStream.getTracks().forEach(track => track.stop());
+    if (audioCtx) await audioCtx.close().catch(() => {});
   }
-
-  recorder.stop();
-  const result = await donePromise;
-  if (onProgress) onProgress(1, totalFrames, totalFrames);
-  return result;
 }
 
 

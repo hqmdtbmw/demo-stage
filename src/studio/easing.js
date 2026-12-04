@@ -216,6 +216,33 @@ export function lerpPose(from, to, t) {
   return out;
 }
 
+// Preserve the original easing curve over each trimmed interval, including
+// spring overshoots where two endpoints may have the same value.
+function sampleClip(clip, t) {
+  const range = clip.curveRange;
+  const ease = (u) => evalEasing(clip.easing || 'inOutCubic', u, clip);
+  if (!range) return lerpPose(clip.from, clip.to, ease(t));
+  const { start, end, delta } = range;
+  const pose = lerpPose(clip.from, clip.to, t);
+  const residual = ease(lerp(start, end, t)) - lerp(ease(start), ease(end), t);
+  for (const key of Object.keys(pose)) pose[key] += (delta[key] || 0) * residual;
+  return pose;
+}
+
+export function splitMotionClip(clip, time, id) {
+  const t = (time - clip.startTime) / (clip.endTime - clip.startTime);
+  const mid = sampleClip(clip, t);
+  const delta = Object.fromEntries(Object.keys(mid).map(key =>
+    [key, (clip.to?.[key] ?? clip.from?.[key] ?? 0) - (clip.from?.[key] ?? 0)]));
+  const range = clip.curveRange || { start: 0, end: 1, delta };
+  const cut = lerp(range.start, range.end, t);
+  return [
+    { ...clip, endTime: time, to: mid, curveRange: { ...range, end: cut } },
+    { ...clip, id, label: `${clip.label || 'Move'} (2)`, startTime: time, from: mid,
+      curveRange: { ...range, start: cut } },
+  ];
+}
+
 /**
  * Evaluates a sorted list of animation clips (each with startTime, endTime, easing, from, to,
  * plus optional easingMode 'preset'|'bezier'|'spring', bezier, spring) at time `t`.
@@ -246,10 +273,9 @@ export function evaluateAnimationTrack(basePose, clips, time) {
     const start = clip.startTime;
     const end = Math.max(start + 0.001, clip.endTime);
     const rawT = (time - start) / (end - start);
-    const easedT = evalEasing(clip.easing || 'inOutCubic', rawT, clip);
     return {
       ...basePose,
-      ...lerpPose(clip.from, clip.to, easedT),
+      ...sampleClip(clip, rawT),
     };
   }
 
@@ -264,10 +290,9 @@ export function evaluateAnimationTrack(basePose, clips, time) {
     }
     if (time >= start && time <= end) {
       const rawT = (time - start) / (end - start);
-      const easedT = evalEasing(clip.easing || 'inOutCubic', rawT, clip);
       return {
         ...basePose,
-        ...lerpPose(clip.from, clip.to, easedT),
+        ...sampleClip(clip, rawT),
       };
     }
     current = { ...basePose, ...clip.to };

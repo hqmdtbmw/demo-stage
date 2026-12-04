@@ -197,7 +197,7 @@ export default function AppDrawer({
       <input
         ref={importInputRef}
         type="file"
-        accept=".json,.lvnrotate.json"
+        accept=".zip,.json,.lvnrotate.json"
         style={{ display: 'none' }}
         onChange={(e) => {
           if (e.target.files?.[0]) {
@@ -279,7 +279,7 @@ export default function AppDrawer({
                 </button>
                 <button type="button" className="shots-pill-btn" onClick={() => importInputRef.current?.click()}>
                   <Icon name="upload" size={14} />
-                  <span>Import .lvnrotate</span>
+                  <span>Import Project</span>
                 </button>
                 <button type="button" className="shots-pill-btn" onClick={onExportProjectJson}>
                   <Icon name="download" size={14} />

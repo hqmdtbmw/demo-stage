@@ -70,11 +70,12 @@ export async function saveMediaToVault(fileOrBlob, name = 'media') {
   const vaultUri = `vault://${id}`;
   runtimeObjectUrls.set(vaultUri, objectUrl);
 
+  let stored = false;
   // 1. Persist into IndexedDB
   try {
     const db = await openVaultDb();
     if (db) {
-      await new Promise((resolve) => {
+      stored = await new Promise((resolve) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         tx.objectStore(STORE_NAME).put({
           id,
@@ -84,6 +85,7 @@ export async function saveMediaToVault(fileOrBlob, name = 'media') {
           blob: fileOrBlob,
           createdAt: Date.now(),
         });
+        tx.onabort = () => resolve(false);
         tx.oncomplete = () => resolve(true);
         tx.onerror = () => resolve(false);
       });
@@ -110,6 +112,11 @@ export async function saveMediaToVault(fileOrBlob, name = 'media') {
     }
   }
 
+  if (!stored && !diskUrl) {
+    runtimeObjectUrls.delete(vaultUri);
+    URL.revokeObjectURL(objectUrl);
+    throw new Error('Media could not be saved. Check available storage and try again.');
+  }
   return { id, vaultUri, objectUrl, diskUrl, mime, size: fileOrBlob?.size || 0 };
 }
 
@@ -225,30 +232,13 @@ export async function deleteVaultMedia(uri) {
  * image, webcam PiP, audio track, and custom font is ready immediately on startup.
  */
 export async function hydrateProjectMediaVault(projects = [], assets = [], brandKits = []) {
-  const uris = new Set();
-  const collect = (u) => {
-    if (isVaultUri(u)) uris.add(u);
-  };
-  for (const a of assets || []) collect(a?.url);
-  for (const bk of brandKits || []) {
-    collect(bk?.logoUrl);
-    collect(bk?.customFontUrl);
+  await Promise.all([...collectVaultUris([projects, assets, brandKits])].map(resolveVaultUrl));
+}
+
+export function collectVaultUris(value, found = new Set()) {
+  if (isVaultUri(value)) found.add(value);
+  else if (value && typeof value === 'object') {
+    for (const child of Object.values(value)) collectVaultUris(child, found);
   }
-  for (const p of projects || []) {
-    for (const s of p?.slides || []) {
-      collect(s?.background?.customImageUrl);
-      for (const d of s?.devices || []) {
-        collect(d?.customScreenUrl);
-        collect(d?.customModelUrl);
-      }
-      for (const ov of s?.overlays || []) {
-        collect(ov?.imageUrl);
-        collect(ov?.videoUrl);
-      }
-      for (const au of s?.audioTracks || []) {
-        collect(au?.url);
-      }
-    }
-  }
-  await Promise.all(Array.from(uris).map((u) => resolveVaultUrl(u)));
+  return found;
 }
