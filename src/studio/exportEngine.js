@@ -184,6 +184,14 @@ export async function exportDeterministicVideo({
 
   const canUseWebCodecs = typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
   let avcSupported = false;
+  // Dogfood (blank-canvas export): the gate MUST probe the exact config
+  // configure() will use. It used to probe without hardwareAcceleration
+  // and then configure with 'prefer-hardware' — on a software-only
+  // machine isConfigSupported said yes and configure threw
+  // InvalidStateError ("Encoder creation error") asynchronously, which
+  // the error callback re-threw into the void: the export hung forever
+  // with no download and no toast. Probe hardware first, then software.
+  let hwAccel = 'prefer-hardware';
   if (canUseWebCodecs) {
     try {
       const support = await VideoEncoder.isConfigSupported({
@@ -192,10 +200,27 @@ export async function exportDeterministicVideo({
         height: evenH,
         bitrate,
         framerate: fps,
+        hardwareAcceleration: 'prefer-hardware',
       });
       avcSupported = Boolean(support?.supported);
     } catch {
       avcSupported = false;
+    }
+    if (!avcSupported) {
+      try {
+        const swSupport = await VideoEncoder.isConfigSupported({
+          codec: 'avc1.640028',
+          width: evenW,
+          height: evenH,
+          bitrate,
+          framerate: fps,
+          hardwareAcceleration: 'prefer-software',
+        });
+        avcSupported = Boolean(swSupport?.supported);
+        if (avcSupported) hwAccel = 'prefer-software';
+      } catch {
+        avcSupported = false;
+      }
     }
   }
 
@@ -242,111 +267,192 @@ export async function exportDeterministicVideo({
     fastStart: 'in-memory',
   });
 
-  const videoEncoder = new VideoEncoder({
-    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
-    error: (err) => {
-      throw err;
-    },
-  });
-
-  videoEncoder.configure({
-    codec: 'avc1.640028',
-    width: evenW,
-    height: evenH,
-    bitrate,
-    framerate: fps,
-    hardwareAcceleration: 'prefer-hardware',
-  });
-
-  const exportCanvas = document.createElement('canvas');
-  exportCanvas.width = evenW;
-  exportCanvas.height = evenH;
-
-  const totalFrames = Math.max(15, Math.ceil(totalDuration * fps));
-  const frameDurationUs = Math.round(1_000_000 / fps);
-
-  for (let i = 0; i <= totalFrames; i++) {
-    if (signal?.aborted) {
-      videoEncoder.close();
-      throw new DOMException('Export cancelled', 'AbortError');
-    }
-    const globalT = Math.min(totalDuration, (i / totalFrames) * totalDuration);
-    await renderTimelineInstant({
-      canvas: exportCanvas,
+  // WebCodecs can report a config as supported and still fail to create the
+  // encoder (headless Chromium / SwiftShader reports avc1 support but throws
+  // "Encoder creation error"). The encoder's error callback must not throw —
+  // a throw there is an uncaught page error and the export promise never
+  // settles, so the UI spins forever with no file and no toast. Capture the
+  // failure and fall back to the MediaRecorder path instead.
+  // Merged with Dogfood B: configure uses the gate's hwAccel (prefer-hardware
+  // first, prefer-software if that is all the machine supports) with one
+  // synchronous software retry — configuring 'prefer-hardware'
+  // unconditionally throws on software-only machines even when the software
+  // encoder works.
+  let encoderError = null;
+  let videoEncoder = null;
+  const fallbackToRecorder = () =>
+    exportStudioVideo({
       engine,
-      segments,
-      totalDuration,
-      globalT,
+      project: slides[0],
+      slides,
       width: evenW,
       height: evenH,
       fps,
-      motionBlur,
+      quality,
       mediaCache,
+      onProgress,
+      signal,
+    });
+  try {
+    let chunkCount = 0;
+    videoEncoder = new VideoEncoder({
+      output: (chunk, meta) => { chunkCount++; muxer.addVideoChunk(chunk, meta); },
+      error: (err) => {
+        encoderError = err;
+      },
     });
 
-    const frame = new VideoFrame(exportCanvas, {
-      timestamp: i * frameDurationUs,
-      duration: frameDurationUs,
-    });
-    videoEncoder.encode(frame, { keyFrame: i % (fps * 2) === 0 });
-    frame.close();
-
-    // Yield periodically to keep UI progress bar buttery responsive
-    if (i % 4 === 0) {
-      if (onProgress) onProgress(Math.min(0.92, (i / totalFrames) * 0.92), i, totalFrames);
-      await new Promise((r) => setTimeout(r, 0));
-    }
-  }
-
-  await videoEncoder.flush();
-  videoEncoder.close();
-
-  // Encode Master Audio PCM -> AAC track inside MP4
-  if (canEncodeAudio && masterAudioBuf) {
-    const audioEncoder = new AudioEncoder({
-      output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
-      error: () => {},
-    });
-    audioEncoder.configure({
-      codec: 'mp4a.40.2',
-      sampleRate: masterAudioBuf.sampleRate,
-      numberOfChannels: 2,
-      bitrate: 192_000,
-    });
-    const ch0 = masterAudioBuf.getChannelData(0);
-    const ch1 = masterAudioBuf.numberOfChannels > 1 ? masterAudioBuf.getChannelData(1) : ch0;
-    const chunkFrames = 4096;
-    for (let off = 0; off < masterAudioBuf.length; off += chunkFrames) {
-      const count = Math.min(chunkFrames, masterAudioBuf.length - off);
-      const planar = new Float32Array(count * 2);
-      planar.set(ch0.subarray(off, off + count), 0);
-      planar.set(ch1.subarray(off, off + count), count);
-      const ad = new AudioData({
-        format: 'f32-planar',
-        sampleRate: masterAudioBuf.sampleRate,
-        numberOfFrames: count,
-        numberOfChannels: 2,
-        timestamp: Math.round((off / masterAudioBuf.sampleRate) * 1_000_000),
-        data: planar,
+    try {
+      videoEncoder.configure({
+        codec: 'avc1.640028',
+        width: evenW,
+        height: evenH,
+        bitrate,
+        framerate: fps,
+        hardwareAcceleration: hwAccel,
       });
-      audioEncoder.encode(ad);
-      ad.close();
+    } catch (err) {
+      // Synchronous configure failure (gate raced the real encoder):
+      // one retry in software before giving up to the MediaRecorder fallback.
+      if (hwAccel !== 'prefer-software') {
+        videoEncoder.configure({
+          codec: 'avc1.640028',
+          width: evenW,
+          height: evenH,
+          bitrate,
+          framerate: fps,
+          hardwareAcceleration: 'prefer-software',
+        });
+      } else {
+        throw err;
+      }
     }
-    await audioEncoder.flush();
-    audioEncoder.close();
-  }
+    if (encoderError) throw encoderError;
 
-  muxer.finalize();
-  if (onProgress) onProgress(1, totalFrames, totalFrames);
-  const blob = new Blob([target.buffer], { type: 'video/mp4' });
-  return {
-    blob,
-    ext: 'mp4',
-    label: 'MP4 (WebCodecs H.264)',
-    width: evenW,
-    height: evenH,
-    slideCount: slides.length,
-  };
+    const exportCanvas = document.createElement('canvas');
+    exportCanvas.width = evenW;
+    exportCanvas.height = evenH;
+
+    const totalFrames = Math.max(15, Math.ceil(totalDuration * fps));
+    const frameDurationUs = Math.round(1_000_000 / fps);
+
+    for (let i = 0; i <= totalFrames; i++) {
+      if (signal?.aborted) {
+        videoEncoder.close();
+        throw new DOMException('Export cancelled', 'AbortError');
+      }
+      const globalT = Math.min(totalDuration, (i / totalFrames) * totalDuration);
+      await renderTimelineInstant({
+        canvas: exportCanvas,
+        engine,
+        segments,
+        totalDuration,
+        globalT,
+        width: evenW,
+        height: evenH,
+        fps,
+        motionBlur,
+        mediaCache,
+      });
+
+      const frame = new VideoFrame(exportCanvas, {
+        timestamp: i * frameDurationUs,
+        duration: frameDurationUs,
+      });
+      // Dogfood B: fail fast if the encoder already errored instead of
+      // feeding frames to a dead encoder.
+      if (encoderError) {
+        frame.close();
+        videoEncoder.close();
+        throw encoderError;
+      }
+      try {
+        videoEncoder.encode(frame, { keyFrame: i % (fps * 2) === 0 });
+      } finally {
+        // encode() throws once the encoder has errored — the frame must
+        // still be closed, or Chromium logs "VideoFrame was garbage
+        // collected without being closed" and the export stalls.
+        frame.close();
+      }
+
+      // Yield periodically to keep UI progress bar buttery responsive
+      if (i % 4 === 0) {
+        if (onProgress) onProgress(Math.min(0.92, (i / totalFrames) * 0.92), i, totalFrames);
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+
+    await videoEncoder.flush();
+    if (encoderError) throw encoderError;
+    // The encoder can fail mid-stream and deliver the error after flush()
+    // resolves (seen live: a 2-frame "success" for a 3.8s clip). flush()
+    // resolving is not proof the file is complete — the chunk count is.
+    // In quality mode every submitted frame produces exactly one chunk.
+    if (chunkCount !== totalFrames + 1) {
+      throw new Error(`WebCodecs encoder produced ${chunkCount} of ${totalFrames + 1} frames`);
+    }
+    videoEncoder.close();
+
+    // Encode Master Audio PCM -> AAC track inside MP4
+    if (canEncodeAudio && masterAudioBuf) {
+      const audioEncoder = new AudioEncoder({
+        output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+        error: () => {},
+      });
+      audioEncoder.configure({
+        codec: 'mp4a.40.2',
+        sampleRate: masterAudioBuf.sampleRate,
+        numberOfChannels: 2,
+        bitrate: 192_000,
+      });
+      const ch0 = masterAudioBuf.getChannelData(0);
+      const ch1 = masterAudioBuf.numberOfChannels > 1 ? masterAudioBuf.getChannelData(1) : ch0;
+      const chunkFrames = 4096;
+      for (let off = 0; off < masterAudioBuf.length; off += chunkFrames) {
+        const count = Math.min(chunkFrames, masterAudioBuf.length - off);
+        const planar = new Float32Array(count * 2);
+        planar.set(ch0.subarray(off, off + count), 0);
+        planar.set(ch1.subarray(off, off + count), count);
+        const ad = new AudioData({
+          format: 'f32-planar',
+          sampleRate: masterAudioBuf.sampleRate,
+          numberOfFrames: count,
+          numberOfChannels: 2,
+          timestamp: Math.round((off / masterAudioBuf.sampleRate) * 1_000_000),
+          data: planar,
+        });
+        // W3 item 8: the VideoFrame path already closes in a finally, but
+        // this AudioData did not — if encode() throws (encoder errored),
+        // close() was skipped and Chromium logs "AudioData was garbage
+        // collected without being closed". Same guard as the video frames.
+        try {
+          audioEncoder.encode(ad);
+        } finally {
+          ad.close();
+        }
+      }
+      await audioEncoder.flush();
+      audioEncoder.close();
+    }
+
+    muxer.finalize();
+    if (onProgress) onProgress(1, totalFrames, totalFrames);
+    const blob = new Blob([target.buffer], { type: 'video/mp4' });
+    return {
+      blob,
+      ext: 'mp4',
+      label: 'MP4 (WebCodecs H.264)',
+      width: evenW,
+      height: evenH,
+      slideCount: slides.length,
+    };
+  } catch (err) {
+    // A user cancel must stay cancelled — never restart it via the fallback.
+    if (err?.name === 'AbortError' || signal?.aborted) throw err;
+    try { videoEncoder?.close(); } catch { /* already closed */ }
+    console.warn('WebCodecs export failed, falling back to MediaRecorder:', encoderError || err);
+    return fallbackToRecorder();
+  }
 }
 
 /**

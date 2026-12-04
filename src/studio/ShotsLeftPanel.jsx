@@ -16,6 +16,7 @@ import { ALL_TEMPLATES } from '../data/templatesCatalog';
 import { DeviceSilhouette, Icon, LvnLogoMark } from '../design-system/components/Icons';
 import { ColorField, NumberField, ToggleSwitch } from '../design-system/components/StudioPrimitives';
 import StudioSelect from '../design-system/components/StudioSelect';
+import { evaluateAnimationTrack } from './easing';
 import { getWallpaperDataUrl, SAMPLE_SCREENS } from './proceduralTextures';
 import { buildTimedCaptionCues } from './projectStore';
 import { playSfxPreview, PROCEDURAL_MUSIC_BEDS, SFX_TYPES } from './soundEngine';
@@ -31,7 +32,7 @@ import { SHADER_BACKDROPS } from './shaderBackdrops';
 import { SPACE_TYPE_STYLES } from './spaceType3D';
 import { BENTO_LAYOUTS, CHART_TYPES } from './bentoGridRenderer';
 import { MINIMAL_SURFACES } from '../data/designSystemsRegistry';
-import { CLIPPING_MASK_SHAPES } from './shapesAndClippingEngine';
+import { CLIPPING_MASK_SHAPES, FEATURE_SHAPES_CATALOG } from './shapesAndClippingEngine';
 import { SVG_AUTO_ANIMATIONS } from './svgMathAnimator';
 import { MDTBMW_RIG_CATALOG } from './mdtbmwRigRenderer';
 
@@ -86,6 +87,7 @@ export default function ShotsLeftPanel({
   selectedOverlay,
   selectedScreenZoom = null,
   liveDevicePose,
+  currentTime = 0,
   assets,
   magicPalette,
   onSetActiveTab,
@@ -99,6 +101,7 @@ export default function ShotsLeftPanel({
   onUpdateSlide,
   onUpdateDevice,
   onUpdateDevicePoseLive,
+  onUpdateOverlayPoseLive,
   onUpdateScreenZoom,
   onDeleteScreenZoom,
   onDuplicateDevice,
@@ -118,6 +121,10 @@ export default function ShotsLeftPanel({
   onAddCursorOverlay,
   onAddDemoLayer,
   onTriggerAddImageOverlay,
+  onTriggerReplaceImageOverlay,
+  onTriggerSetShapeImage,
+  onTriggerReplaceVectorOverlay,
+  onTriggerReplaceShapeOverlay,
   focusTextNonce = 0,
   onSelectOverlay,
   onUpdateOverlay,
@@ -144,6 +151,8 @@ export default function ShotsLeftPanel({
   const glbInputRef = useRef(null);
   const bgInputRef = useRef(null);
   const textAreaRef = useRef(null);
+  const panelScrollRef = useRef(null);
+  const lastScrolledOverlayId = useRef(null);
 
   useEffect(() => {
     if (focusTextNonce > 0 && textAreaRef.current) {
@@ -152,9 +161,42 @@ export default function ShotsLeftPanel({
     }
   }, [focusTextNonce]);
 
+  // W3 findability: the selected-layer editor sits below the Layers list,
+  // so with more than a couple of layers its controls start below the fold
+  // (probe: text inspector "fully visible=false" with 1 layer, worse with
+  // 3). When the selection changes, bring the editor into view — block
+  // 'nearest' means no scroll at all when it is already fully visible.
+  useEffect(() => {
+    if (!selectedOverlay?.id || lastScrolledOverlayId.current === selectedOverlay.id) return;
+    lastScrolledOverlayId.current = selectedOverlay.id;
+    panelScrollRef.current?.querySelector('[data-selected-inspector]')?.scrollIntoView({ block: 'nearest' });
+  }, [selectedOverlay?.id]);
+
   const isTimeline = project.mode === 'timeline';
+  // Dogfood B: Scale/Opacity/Blur are pose keys, so the inspector sliders
+  // route through the pose-live updater — with Auto-Key on they record a
+  // keyframe at the playhead instead of silently writing the static value.
+  // Falls back to the plain static write when the caller has no live
+  // updater (e.g. a render that never passes it).
+  const updateOverlayPose = (id, patch) =>
+    onUpdateOverlayPoseLive ? onUpdateOverlayPoseLive(id, patch) : onUpdateOverlay(id, patch);
   const selectedDevice = slide.devices.find((d) => d.uid === selectedDeviceUid) || slide.devices[0] || null;
   const selectedSpec = selectedDevice ? DEVICE_MAP[selectedDevice.deviceId] || db.devices[0] : null;
+  // W3 item 5: the pose sliders must show the LIVE keyframed value at the
+  // playhead, not the static base. Scale clips store factors on the static
+  // scale, so live scale = static x factor(t); opacity/blur are absolute
+  // in the clip model, so the evaluated value IS the live value.
+  const liveOverlayPose = useMemo(() => {
+    if (!selectedOverlay || !(selectedOverlay.animations || []).length) return null;
+    return evaluateAnimationTrack(
+      { x: selectedOverlay.x || 0, y: selectedOverlay.y || 0, scale: 1, opacity: selectedOverlay.opacity ?? 1, blur: selectedOverlay.blur || 0 },
+      selectedOverlay.animations,
+      currentTime
+    );
+  }, [selectedOverlay, currentTime]);
+  const liveOverlayScale = (selectedOverlay?.scale ?? 1) * (liveOverlayPose?.scale ?? 1);
+  const liveOverlayOpacity = liveOverlayPose?.opacity ?? (selectedOverlay?.opacity ?? 1);
+  const liveOverlayBlur = liveOverlayPose?.blur ?? (selectedOverlay?.blur || 0);
   const devPose = liveDevicePose || {
     x: selectedDevice?.position?.x || 0,
     y: selectedDevice?.position?.y || 0,
@@ -320,7 +362,7 @@ export default function ShotsLeftPanel({
       </div>
 
       {/* Scrollable Inspector Body */}
-      <div className="shots-panel-scroll">
+      <div className="shots-panel-scroll" ref={panelScrollRef}>
         {/* ================= TAB 1: SLIDE (Effects, Portrait/Env, Watermark, Scene & Unified Backgrounds) ================= */}
         {activeTab === 'slide' && (
           <>
@@ -1719,6 +1761,31 @@ export default function ShotsLeftPanel({
                 </div>
               </>
             )}
+            {/* Device-free slide: the Device section must still appear, with
+                an empty state + a way to add the first device (W3 dogfood:
+                on a slide with no device the whole section vanished, so the
+                only way back in was buried in Multi-Device Presets). */}
+            {!selectedDevice && (
+              <div>
+                <div className="shots-section-label">
+                  <span>Device</span>
+                </div>
+                <div className="shots-well">
+                  <div style={{ fontSize: 11.5, lineHeight: 1.5, color: 'var(--primary-60)' }}>
+                    No device on this slide yet — add one to show your product in a phone, laptop or browser frame.
+                  </div>
+                  <button
+                    type="button"
+                    className="shots-pill-btn cta-white"
+                    style={{ width: '100%' }}
+                    onClick={() => onOpenDevicePicker('add')}
+                  >
+                    <Icon name="plus" size={13} />
+                    <span>Add device</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         )}
 
@@ -1977,7 +2044,7 @@ export default function ShotsLeftPanel({
             {selectedOverlay ? (
               leftSubMode === 'animate' && isTimeline ? (
                 /* Layer Motion Controls: Enter + Emphasis + Animate By + Timing */
-                <div className="shots-well">
+                <div className="shots-well" data-selected-inspector>
                   <div className="shots-section-label">Enter Animation</div>
                   {/* Plan 2: for kinetic text the entrance preset is a
                       no-op — the kinetic engine owns the motion and the
@@ -2093,7 +2160,10 @@ export default function ShotsLeftPanel({
                 </div>
               ) : (
                 /* Layer Style Editors: Text | Kinetic Metric Card | Animated Cursor | Logo */
-                <>
+                /* data-selected-inspector: the auto-scroll target (W3) — a
+                   flex column with the same 10px gap as the scroll area,
+                   so wrapping the wells changes no spacing. */
+                <div data-selected-inspector style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {selectedOverlay.type === 'text' ? (
                     <div className="shots-well">
                       <textarea
@@ -2283,6 +2353,104 @@ export default function ShotsLeftPanel({
                         />
                       )}
 
+                      {/* S1 (b): Dashed-outline text mode — stroke width,
+                          dash style, and hollow (outline only). The style
+                          only matters while the stroke is on; turning
+                          Hollow on with no stroke sets a visible 2px
+                          stroke so the text cannot vanish. */}
+                      <div className="shots-section-label" style={{ marginBottom: 0, marginTop: 2 }}>
+                        Outline
+                      </div>
+                      <PillSlider
+                        label="Outline Width"
+                        value={selectedOverlay.strokeWidth ?? 0}
+                        min={0}
+                        max={12}
+                        step={0.5}
+                        unit="px"
+                        onChange={(v) => onUpdateOverlay(selectedOverlay.id, { strokeWidth: v })}
+                      />
+                      {(selectedOverlay.strokeWidth || 0) > 0 && (
+                        <>
+                          <div className="shots-segmented">
+                            {['solid', 'dashed', 'dotted'].map((os) => (
+                              <button
+                                key={os}
+                                type="button"
+                                className={`shots-seg-btn ${(selectedOverlay.outlineStyle || 'solid') === os ? 'active' : ''}`}
+                                style={{ textTransform: 'capitalize', fontSize: 10.5 }}
+                                onClick={() => onUpdateOverlay(selectedOverlay.id, { outlineStyle: os })}
+                              >
+                                {os}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="insp-label" style={{ marginTop: 2 }}>Outline Color</div>
+                          <ColorField
+                            value={selectedOverlay.strokeColor || '#09090B'}
+                            onChange={(v) => onUpdateOverlay(selectedOverlay.id, { strokeColor: v, autoContrast: false })}
+                          />
+                        </>
+                      )}
+                      <div className="insp-row">
+                        <span className="insp-label">Hollow (outline only)</span>
+                        <ToggleSwitch
+                          checked={Boolean(selectedOverlay.hollowText)}
+                          onChange={(v) =>
+                            onUpdateOverlay(selectedOverlay.id, {
+                              hollowText: v,
+                              strokeWidth: v && !(selectedOverlay.strokeWidth > 0) ? 2 : selectedOverlay.strokeWidth,
+                            })
+                          }
+                        />
+                      </div>
+
+                      {/* S1 (g): Inflated balloon-letter primitive — every
+                          parameter editable here. Inflation = puffiness,
+                          Depth = 3D side-wall extrude, Shading =
+                          highlight / bottom-shade strength. */}
+                      <div className="shots-section-label" style={{ marginBottom: 0, marginTop: 2 }}>
+                        Balloon Letters
+                      </div>
+                      <div className="insp-row">
+                        <span className="insp-label">Balloon (inflated 3D)</span>
+                        <ToggleSwitch
+                          checked={Boolean(selectedOverlay.balloonText)}
+                          onChange={(v) => onUpdateOverlay(selectedOverlay.id, { balloonText: v })}
+                        />
+                      </div>
+                      {Boolean(selectedOverlay.balloonText) && (
+                        <>
+                          <PillSlider
+                            label="Inflation"
+                            value={Math.round((selectedOverlay.balloonInflation ?? 0.35) * 100)}
+                            min={0}
+                            max={100}
+                            step={5}
+                            unit="%"
+                            onChange={(v) => onUpdateOverlay(selectedOverlay.id, { balloonInflation: v / 100 })}
+                          />
+                          <PillSlider
+                            label="Depth"
+                            value={Math.round((selectedOverlay.balloonDepth ?? 0.3) * 100)}
+                            min={0}
+                            max={100}
+                            step={5}
+                            unit="%"
+                            onChange={(v) => onUpdateOverlay(selectedOverlay.id, { balloonDepth: v / 100 })}
+                          />
+                          <PillSlider
+                            label="Shading"
+                            value={Math.round((selectedOverlay.balloonShading ?? 0.6) * 100)}
+                            min={0}
+                            max={100}
+                            step={5}
+                            unit="%"
+                            onChange={(v) => onUpdateOverlay(selectedOverlay.id, { balloonShading: v / 100 })}
+                          />
+                        </>
+                      )}
+
                       {/* Expandable Fine Typography Controls (Line Height, Scale, Opacity, Blur) */}
                       <button
                         type="button"
@@ -2305,26 +2473,26 @@ export default function ShotsLeftPanel({
                           />
                           <PillSlider
                             label="Scale"
-                            value={Math.round((selectedOverlay.scale ?? 1) * 100)}
+                            value={Math.round(liveOverlayScale * 100)}
                             min={40}
                             max={220}
                             unit="%"
-                            onChange={(v) => onUpdateOverlay(selectedOverlay.id, { scale: v / 100 })}
+                            onChange={(v) => updateOverlayPose(selectedOverlay.id, { scale: v / 100 })}
                           />
                           <PillSlider
                             label="Opacity"
-                            value={Math.round((selectedOverlay.opacity ?? 1) * 100)}
+                            value={Math.round(liveOverlayOpacity * 100)}
                             min={5}
                             max={100}
                             unit="%"
-                            onChange={(v) => onUpdateOverlay(selectedOverlay.id, { opacity: v / 100 })}
+                            onChange={(v) => updateOverlayPose(selectedOverlay.id, { opacity: v / 100 })}
                           />
                           <PillSlider
                             label="Blur"
-                            value={selectedOverlay.blur ?? 0}
+                            value={liveOverlayBlur}
                             min={0}
                             max={20}
-                            onChange={(v) => onUpdateOverlay(selectedOverlay.id, { blur: v })}
+                            onChange={(v) => updateOverlayPose(selectedOverlay.id, { blur: v })}
                           />
                         </>
                       )}
@@ -2390,11 +2558,11 @@ export default function ShotsLeftPanel({
                       </div>
                       <PillSlider
                         label="Scale"
-                        value={Math.round((selectedOverlay.scale ?? 1) * 100)}
+                        value={Math.round(liveOverlayScale * 100)}
                         min={50}
                         max={180}
                         unit="%"
-                        onChange={(v) => onUpdateOverlay(selectedOverlay.id, { scale: v / 100 })}
+                        onChange={(v) => updateOverlayPose(selectedOverlay.id, { scale: v / 100 })}
                       />
                     </div>
                   ) : selectedOverlay.type === 'cursor' ? (
@@ -2766,6 +2934,19 @@ export default function ShotsLeftPanel({
                   ) : selectedOverlay.type === 'shape' ? (
                     <div className="shots-well">
                       <div className="shots-section-label" style={{ marginBottom: 0 }}>Motion Shape</div>
+                      {/* W3 findability: there was no way to swap a shape
+                          once added — the picker modal only creates new
+                          layers. This select replaces the shape in place. */}
+                      <div className="insp-label">Shape</div>
+                      <StudioSelect
+                        ariaLabel="Replace Shape"
+                        value={selectedOverlay.shapeId || 'sharp-rect'}
+                        onChange={(val) => {
+                          const def = FEATURE_SHAPES_CATALOG.find((s) => s.id === val);
+                          onUpdateOverlay(selectedOverlay.id, { shapeId: val, name: def?.name || selectedOverlay.name });
+                        }}
+                        options={FEATURE_SHAPES_CATALOG.map((s) => ({ value: s.id, label: `${s.name} · ${s.category}` }))}
+                      />
                       <StudioSelect
                         ariaLabel="Shape Animation Style"
                         value={selectedOverlay.animStyle || 'outline-draw'}
@@ -2793,8 +2974,61 @@ export default function ShotsLeftPanel({
                           </button>
                         ))}
                       </div>
+                      <div className="insp-label" style={{ marginTop: 2 }}>Stroke Color</div>
                       <ColorField value={selectedOverlay.strokeColor || '#09090B'} onChange={(v) => onUpdateOverlay(selectedOverlay.id, { strokeColor: v, autoContrast: false })} />
+                      {/* W1 (d): the shape editor had NO fill-colour control — only
+                          stroke colour + a Fill Opacity slider — so recolouring a
+                          shape's fill was impossible from the panel. Picking a fill
+                          colour also lifts Fill Opacity off 0 (fresh outline-only
+                          shapes carry fillOpacity 0, so a colour pick alone would
+                          silently show nothing). */}
+                      <div className="insp-label" style={{ marginTop: 2 }}>Fill Color</div>
+                      <ColorField
+                        value={selectedOverlay.fillColor && selectedOverlay.fillColor !== 'transparent' ? selectedOverlay.fillColor : selectedOverlay.strokeColor || '#09090B'}
+                        onChange={(v) =>
+                          onUpdateOverlay(selectedOverlay.id, {
+                            fillColor: v,
+                            fillOpacity: (selectedOverlay.fillOpacity ?? 0) > 0 ? selectedOverlay.fillOpacity : 100,
+                          })
+                        }
+                      />
                       <PillSlider label="Fill Opacity" value={selectedOverlay.fillOpacity ?? 0} min={0} max={100} unit="%" onChange={(v) => onUpdateOverlay(selectedOverlay.id, { fillOpacity: v, fillColor: selectedOverlay.fillColor === 'transparent' ? selectedOverlay.strokeColor || '#09090B' : selectedOverlay.fillColor })} />
+                      {/* Image Fill (creative freedom): a shape overlay can already
+                          clip an image inside itself in the engine
+                          (clipImageUrl, cover-fit, centred) but no UI exposed
+                          it. Set/Change opens the vault upload flow and stores
+                          the vault URI as clipImageUrl; Remove clears it back
+                          to null and the shape returns to its fill colour. */}
+                      <div className="insp-label" style={{ marginTop: 2 }}>Image Fill</div>
+                      {selectedOverlay.clipImageUrl ? (
+                        <>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                            <img
+                              data-testid="shape-image-thumb"
+                              src={getResolvedVaultUrlSync(selectedOverlay.clipImageUrl)}
+                              alt="Shape image fill"
+                              style={{ width: 56, height: 40, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--hatch-widget-border, #e4e4e7)', flexShrink: 0 }}
+                            />
+                            <div style={{ fontSize: 11, lineHeight: 1.35, opacity: 0.75 }}>
+                              Image fills this shape (cover fit). The fill colour is hidden while an image is set.
+                            </div>
+                          </div>
+                          <div className="insp-grid-2">
+                            <button type="button" data-testid="shape-image-change-btn" className="shots-pill-btn cta-white" style={{ height: 30, fontSize: 11 }} onClick={() => onTriggerSetShapeImage?.()}>
+                              <Icon name="image" size={12} />
+                              <span>Change image…</span>
+                            </button>
+                            <button type="button" data-testid="shape-image-remove-btn" className="shots-pill-btn" style={{ height: 30, fontSize: 11 }} onClick={() => onUpdateOverlay(selectedOverlay.id, { clipImageUrl: null })}>
+                              <span>Remove image</span>
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <button type="button" data-testid="shape-image-set-btn" className="shots-pill-btn cta-white" style={{ width: '100%', height: 30, fontSize: 11 }} onClick={() => onTriggerSetShapeImage?.()}>
+                          <Icon name="image" size={12} />
+                          <span>Set image…</span>
+                        </button>
+                      )}
                       <PillSlider label="Corner Radius" value={selectedOverlay.cornerRadius ?? 6} min={0} max={80} unit="px" onChange={(v) => onUpdateOverlay(selectedOverlay.id, { cornerRadius: v })} />
                       <button type="button" className="shots-pill-btn" style={{ height: 28, fontSize: 11 }} onClick={() => onSaveMotionAsset?.(selectedOverlay)}>
                         Save Animation
@@ -2803,6 +3037,18 @@ export default function ShotsLeftPanel({
                   ) : selectedOverlay.type === 'svg' ? (
                     <div className="shots-well">
                       <div className="shots-section-label" style={{ marginBottom: 0 }}>Vector Motion</div>
+                      {/* W3 findability: the only way to change the vector
+                          was delete + re-add. Replace keeps position, size
+                          and timing and just swaps the artwork. */}
+                      <button
+                        type="button"
+                        className="shots-pill-btn cta-white"
+                        style={{ width: '100%', height: 30, fontSize: 11 }}
+                        onClick={() => onTriggerReplaceVectorOverlay?.()}
+                      >
+                        <Icon name="wand" size={12} />
+                        <span>Replace Vector…</span>
+                      </button>
                       <StudioSelect
                         ariaLabel="SVG Animation Style"
                         value={selectedOverlay.animStyle || 'whiteboard-draw'}
@@ -2915,6 +3161,18 @@ export default function ShotsLeftPanel({
                   ) : (
                     <div className="shots-well">
                       <div style={{ fontWeight: 600 }}>{selectedOverlay.name || 'Image / Logo'}</div>
+                      {/* W3 findability: the only way to change the picture
+                          was delete + re-add. Replace keeps position, size
+                          and timing and just swaps the file. */}
+                      <button
+                        type="button"
+                        className="shots-pill-btn cta-white"
+                        style={{ width: '100%', height: 30, fontSize: 11 }}
+                        onClick={() => onTriggerReplaceImageOverlay?.()}
+                      >
+                        <Icon name="image" size={12} />
+                        <span>Replace Image…</span>
+                      </button>
                       <div className="shots-section-label" style={{ marginBottom: 0 }}>Clipping Mask</div>
                       <StudioSelect
                         ariaLabel="Clipping Mask Shape"
@@ -3026,7 +3284,7 @@ export default function ShotsLeftPanel({
                       <span>Del</span>
                     </button>
                   </div>
-                </>
+                </div>
               )
             ) : (
               <div className="shots-well" style={{ textAlign: 'center', padding: '18px 12px', color: 'var(--primary-60)' }}>

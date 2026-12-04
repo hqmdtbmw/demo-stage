@@ -702,7 +702,7 @@ export default function AppDrawer({
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px 12px', fontSize: 12 }}>
                   <span>Play / Pause Timeline</span><code>Space</code>
                   <span>Nudge Playhead ±0.1s</span><code>← / →</code>
-                  <span>Razor Split Clip at Playhead</span><code>B</code>
+                  <span>Razor Split Clip / Layer at Playhead</span><code>B</code>
                   <span>Add Beat Marker</span><code>M</code>
                   <span>Duplicate Selected Layer</span><code>Ctrl + D</code>
                   <span>Mark Smart Zoom (Recording)</span><code>Ctrl + Shift + M</code>

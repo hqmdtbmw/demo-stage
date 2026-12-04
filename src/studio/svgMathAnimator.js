@@ -44,7 +44,20 @@ function getTransparentSvgRaster(svgXml = '', inkColor = null) {
     img.decoding = 'async';
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(clean)}`;
     rec = { img };
-    if (svgRasterCache.size > 80) svgRasterCache.clear();
+    // Plan 2 Phase 2 engine fix: the old `if (size > 80) clear()` wiped
+    // the WHOLE cache the moment a template held 81+ raster SVGs, and
+    // every dropped image then had to reload async (getTransparentSvgRaster
+    // returns null until img.complete), so at least 4 overlays were always
+    // missing and which ones rotated frame to frame — Scene 8's crack
+    // split (84 rasters: 35 daisies + 32 bubbles + 12 cracks + dust +
+    // bursts + screen) rendered cracks/dust nondeterministically at
+    // t=1.4/1.6. Evict only the single oldest entry (Map keeps insertion
+    // order) and raise the cap to 240, so a template's working set stays
+    // cached and the bound still applies across a long session.
+    if (svgRasterCache.size >= 240) {
+      const oldest = svgRasterCache.keys().next().value;
+      if (oldest !== undefined) svgRasterCache.delete(oldest);
+    }
     svgRasterCache.set(key, rec);
   }
   return rec.img.complete && rec.img.naturalWidth > 0 ? rec.img : null;
@@ -286,6 +299,68 @@ export function sampleSvgPathData(d = '', stepsPerCurve = 16) {
   return subpaths;
 }
 
+export function multiplySvgMatrices(m1, m2) {
+  // Product m1 * m2: m2 applies first, then m1.
+  return {
+    a: m1.a * m2.a + m1.c * m2.b,
+    b: m1.b * m2.a + m1.d * m2.b,
+    c: m1.a * m2.c + m1.c * m2.d,
+    d: m1.b * m2.c + m1.d * m2.d,
+    e: m1.a * m2.e + m1.c * m2.f + m1.e,
+    f: m1.b * m2.e + m1.d * m2.f + m1.f,
+  };
+}
+
+/**
+ * SVG transform-list parser + 2D affine matrix helpers (S1 (e)).
+ * SVG matrix convention: x' = a*x + c*y + e, y' = b*x + d*y + f.
+ * A transform list applies left to right; the accumulated matrix is
+ * the product in listed order (leftmost = outermost).
+ */
+export function parseSvgTransform(str = '') {
+  const identity = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  let m = { ...identity };
+  if (!str) return m;
+  const re = /(translate|rotate|scale|matrix|skewX|skewY)\s*\(([^)]*)\)/g;
+  let mm;
+  while ((mm = re.exec(str)) !== null) {
+    const fn = mm[1];
+    const nums = mm[2].trim().split(/[\s,]+/).filter(Boolean).map(Number).filter(Number.isFinite);
+    let t = { ...identity };
+    if (fn === 'translate') {
+      t.e = nums[0] || 0;
+      t.f = nums[1] || 0;
+    } else if (fn === 'rotate') {
+      const ang = ((nums[0] || 0) * Math.PI) / 180;
+      const cos = Math.cos(ang);
+      const sin = Math.sin(ang);
+      const cx = nums[1] || 0;
+      const cy = nums[2] || 0;
+      // Rotate about (cx, cy) = T(cx,cy) * R * T(-cx,-cy).
+      t = { a: cos, b: sin, c: -sin, d: cos, e: cx - cx * cos + cy * sin, f: cy - cx * sin - cy * cos };
+    } else if (fn === 'scale') {
+      t.a = nums[0] ?? 1;
+      t.d = nums.length > 1 ? nums[1] : t.a;
+    } else if (fn === 'matrix' && nums.length >= 6) {
+      t = { a: nums[0], b: nums[1], c: nums[2], d: nums[3], e: nums[4], f: nums[5] };
+    } else if (fn === 'skewX') {
+      t.c = Math.tan(((nums[0] || 0) * Math.PI) / 180);
+    } else if (fn === 'skewY') {
+      t.b = Math.tan(((nums[0] || 0) * Math.PI) / 180);
+    }
+    m = multiplySvgMatrices(m, t);
+  }
+  return m;
+}
+
+export function applySvgMatrix(m, x, y) {
+  return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f };
+}
+
+export function isIdentitySvgMatrix(m) {
+  return !m || (m.a === 1 && m.b === 0 && m.c === 0 && m.d === 1 && m.e === 0 && m.f === 0);
+}
+
 function parseAttr(tagStr, name) {
   const m = tagStr.match(new RegExp(`\\b${name}\\s*=\\s*["']([^"']*)["']`, 'i'));
   return m ? m[1] : null;
@@ -330,22 +405,153 @@ export function analyzeSvgGeometry(svgXml = '') {
   const rootFill = parseAttr(svgTag, 'fill');
   const rootStroke = parseAttr(svgTag, 'stroke');
 
+  // Per-element opacity (fill-opacity / stroke-opacity / opacity) — the
+  // math path previously ignored these, so faint clouds and stars in
+  // procedural SVGs (e.g. earthBgSvg) rendered solid. `opacity` scales
+  // both fill and stroke, matching the SVG spec and the raster path.
+  const opNum = (v) => { const n = parseFloat(v ?? '1'); return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 1; };
+
+  // S1 (d): <text> glyphs are real parts too. The parser used to match
+  // only geometry tags, so every glyph baked into a procedural SVG
+  // (video #3/#6 "31", video #6 "S" tile) silently never rendered —
+  // the catalog even comments "No <text> (the renderer cannot do
+  // it)". The alternation below matches <text>…</text> in document
+  // order alongside the geometry tags, so a glyph keeps its z-order
+  // against the shapes around it.
+  const decodeSvgEntities = (s) => String(s || '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'").replace(/&#39;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&amp;/g, '&');
+
+  // S1 (e): <g> ancestry for each element. The math path used to
+  // ignore <g> entirely, so a group's transform and presentation
+  // attributes never reached its children (rotated light-streak
+  // ellipses rendered level; <g stroke> children rendered
+  // un-stroked). Group open/close tags are collected with their
+  // offsets first; the element loop advances the stack as it passes
+  // them, so every element knows its enclosing groups in order.
+  // (SVGs whose <g> carries a transform are routed to the browser
+  // raster path by isComplexHierarchicalSvg, which already honours
+  // transforms; this stack covers the math path: element-level
+  // transforms and <g> presentation attributes.)
+  const groupEvents = [];
+  const groupRe = /<g\b([^>]*)>|<\/g\s*>/gi;
+  let gm;
+  while ((gm = groupRe.exec(raw)) !== null) {
+    const isClose = gm[0].startsWith('</');
+    const attrs = gm[1] || '';
+    groupEvents.push({ index: gm.index, close: isClose, attrs, selfClosing: !isClose && /\/\s*$/.test(attrs) });
+  }
+  const groupStack = []; // [{ attrs, matrix }] outermost first
+  let groupEventPtr = 0;
+  const advanceGroupStack = (uptoIndex) => {
+    while (groupEventPtr < groupEvents.length && groupEvents[groupEventPtr].index < uptoIndex) {
+      const ev = groupEvents[groupEventPtr++];
+      if (ev.close) {
+        if (groupStack.length > 0) groupStack.pop();
+      } else if (!ev.selfClosing) {
+        groupStack.push({ attrs: ev.attrs, matrix: parseSvgTransform(parseAttr(ev.attrs, 'transform') || '') });
+      }
+    }
+  };
+  // Presentation-attribute inheritance: the element's own attribute
+  // wins, then the innermost enclosing <g>, outward. Matches the SVG
+  // spec for fill/stroke/opacity/font attributes.
+  const lookupAttr = (ownAttrs, name) => {
+    const own = parseAttr(ownAttrs, name);
+    if (own != null) return own;
+    for (let i = groupStack.length - 1; i >= 0; i--) {
+      const v = parseAttr(groupStack[i].attrs, name);
+      if (v != null) return v;
+    }
+    return null;
+  };
+  // Effective transform for an element: enclosing groups outermost
+  // first, then the element's own transform.
+  const effectiveMatrix = (ownAttrs) => {
+    let m = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+    for (const g of groupStack) m = multiplySvgMatrices(m, g.matrix);
+    return multiplySvgMatrices(m, parseSvgTransform(parseAttr(ownAttrs, 'transform') || ''));
+  };
+
   const rawPaths = [];
-  const tagRegex = /<(path|circle|ellipse|rect|line|polyline|polygon)\b([^>]*)\/?>/gi;
+  const tagRegex = /<(path|circle|ellipse|rect|line|polyline|polygon)\b([^>]*)\/?>|<text\b([^>]*)>([\s\S]*?)<\/text>/gi;
   let m;
   while ((m = tagRegex.exec(raw)) !== null) {
+    advanceGroupStack(m.index);
+    if (m[3] !== undefined) {
+      // <text> element (second alternative matched).
+      const attrs = m[3] || '';
+      const content = decodeSvgEntities((m[4] || '').replace(/<[^>]*>/g, '')).trim();
+      if (!content) continue;
+      const effMatrix = effectiveMatrix(attrs);
+      const tx = parseFloat(parseAttr(attrs, 'x')) || 0;
+      const ty = parseFloat(parseAttr(attrs, 'y')) || 0;
+      const fontSize = Math.max(1, parseFloat(lookupAttr(attrs, 'font-size')) || 16);
+      const elOpacity = opNum(lookupAttr(attrs, 'opacity'));
+      // Estimated bounds (pure function — no canvas measure here, so
+      // analyzeSvgGeometry stays Node-safe): ~0.62em per glyph for the
+      // bold sans these templates use, ascent 0.8em above the baseline.
+      // The estimated rect is transformed through the effective matrix
+      // for bounds/clustering; the draw-time transform (stored as
+      // `matrix`) maps the original anchor point, so rotation and
+      // flips render exactly.
+      const estW = fontSize * 0.62 * content.length;
+      const anchor = (lookupAttr(attrs, 'text-anchor') || 'start').toLowerCase();
+      const anchorW = anchor === 'middle' ? estW / 2 : anchor === 'end' ? estW : 0;
+      const rectCorners = [
+        [tx - anchorW, ty - fontSize * 0.8],
+        [tx + (estW - anchorW), ty - fontSize * 0.8],
+        [tx + (estW - anchorW), ty + fontSize * 0.25],
+        [tx - anchorW, ty + fontSize * 0.25],
+      ].map(([px, py]) => applySvgMatrix(effMatrix, px, py));
+      const minX = Math.min(...rectCorners.map((p) => p.x));
+      const maxX = Math.max(...rectCorners.map((p) => p.x));
+      const minY = Math.min(...rectCorners.map((p) => p.y));
+      const maxY = Math.max(...rectCorners.map((p) => p.y));
+      rawPaths.push({
+        kind: 'text',
+        text: content,
+        x: tx,
+        y: ty,
+        fontSize,
+        fontWeight: lookupAttr(attrs, 'font-weight') || '400',
+        fontStyle: lookupAttr(attrs, 'font-style') || 'normal',
+        fontFamily: lookupAttr(attrs, 'font-family') || 'sans-serif',
+        anchor,
+        strokeWidth: parseFloat(lookupAttr(attrs, 'stroke-width')) || 0,
+        matrix: isIdentitySvgMatrix(effMatrix) ? null : effMatrix,
+        lut: [],
+        totalLength: 0,
+        closed: false,
+        // SVG default text fill is black (unlike geometry, whose
+        // default is none) — an explicit fill wins, as in the spec.
+        fill: lookupAttr(attrs, 'fill') ?? rootFill ?? '#000000',
+        stroke: lookupAttr(attrs, 'stroke') ?? rootStroke ?? 'none',
+        fillOpacity: opNum(lookupAttr(attrs, 'fill-opacity')) * elOpacity,
+        strokeOpacity: opNum(parseAttr(attrs, 'stroke-opacity')) * elOpacity,
+        bounds: { minX, minY, maxX, maxY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, w: maxX - minX, h: maxY - minY },
+      });
+      continue;
+    }
     const tag = m[1].toLowerCase();
     const attrs = m[2] || '';
-    const fill = parseAttr(attrs, 'fill') ?? rootFill ?? 'none';
-    const stroke = parseAttr(attrs, 'stroke') ?? rootStroke ?? (fill === 'none' ? 'currentColor' : 'none');
-    // Per-element opacity (fill-opacity / stroke-opacity / opacity) — the
-    // math path previously ignored these, so faint clouds and stars in
-    // procedural SVGs (e.g. earthBgSvg) rendered solid. `opacity` scales
-    // both fill and stroke, matching the SVG spec and the raster path.
-    const opNum = (v) => { const n = parseFloat(v ?? '1'); return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 1; };
-    const elOpacity = opNum(parseAttr(attrs, 'opacity'));
-    const fillOpacity = opNum(parseAttr(attrs, 'fill-opacity')) * elOpacity;
-    const strokeOpacity = opNum(parseAttr(attrs, 'stroke-opacity')) * elOpacity;
+    // S1 (e): presentation attributes inherit from enclosing <g>
+    // elements (own attr wins, then innermost group outward).
+    const fill = lookupAttr(attrs, 'fill') ?? rootFill ?? 'none';
+    const stroke = lookupAttr(attrs, 'stroke') ?? rootStroke ?? (fill === 'none' ? 'currentColor' : 'none');
+    const elOpacity = opNum(lookupAttr(attrs, 'opacity'));
+    const fillOpacity = opNum(lookupAttr(attrs, 'fill-opacity')) * elOpacity;
+    const strokeOpacity = opNum(lookupAttr(attrs, 'stroke-opacity')) * elOpacity;
+    // S1 (e): the element's effective transform (enclosing groups,
+    // then its own transform) is baked into the sampled points, so
+    // bounds, centroids, arc lengths and pivots all see the
+    // transformed geometry. Effective stroke-width is stored on the
+    // part for the stroke-weight fix (S1 (f)).
+    const effMatrix = effectiveMatrix(attrs);
+    const effStrokeWidth = parseFloat(lookupAttr(attrs, 'stroke-width')) || 0;
 
     let subs = [];
     if (tag === 'path') {
@@ -397,6 +603,14 @@ export function analyzeSvgGeometry(svgXml = '') {
       if (pts.length >= 2) subs = [{ points: pts, closed: tag === 'polygon' }];
     }
 
+    // S1 (e): bake the effective transform into the sampled points
+    // before the arc-length LUT is built.
+    if (!isIdentitySvgMatrix(effMatrix)) {
+      for (const sub of subs) {
+        sub.points = sub.points.map((p) => applySvgMatrix(effMatrix, p.x, p.y));
+      }
+    }
+
     for (const sub of subs) {
       const { lut, totalLength } = buildArcLengthLut(sub.points);
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -414,6 +628,7 @@ export function analyzeSvgGeometry(svgXml = '') {
         closed: sub.closed,
         fill,
         stroke,
+        strokeWidth: effStrokeWidth,
         fillOpacity,
         strokeOpacity,
         bounds: { minX, minY, maxX, maxY, cx, cy, w: maxX - minX, h: maxY - minY },
@@ -694,6 +909,14 @@ export function renderAnimatedSvgLayer({
       : model.totalArcLength;
 
   let activePenTip = null;
+  // S1 (f): baseStrokeW is the FALLBACK for parts that specify no
+  // stroke-width of their own. The old code used it for EVERY part,
+  // so the rendered weight scaled with the viewBox: an element that
+  // specifies stroke-width="1" in a 200-unit viewBox got a 4.8-unit
+  // stroke (ov default 2.4), covering thin fills, while the same
+  // element in a 1280-unit viewBox got 1.28 units. The element's own
+  // stroke-width (viewBox units, the SVG spec meaning) is the
+  // intended weight — see partStrokeW below.
   const baseStrokeW = Math.max(1.2, (ov.strokeWidth ?? 2.4) * (vb.w / 100));
 
   for (const part of model.parts) {
@@ -712,9 +935,12 @@ export function renderAnimatedSvgLayer({
 
     if (pm.alpha <= 0.005) continue;
 
-    // Determine partial arc budget for sequential whiteboard ink drawing
+    // Determine partial arc budget for sequential whiteboard ink drawing.
+    // S1 (d): text parts have no arc length (totalLength 0) — the gate
+    // below would skip them outright. They pop in when the pen budget
+    // reaches them instead (see the text branch below).
     let drawDist = part.totalLength;
-    if ((animStyle === 'whiteboard-draw' || animStyle === 'outline-splash') && isTimeline) {
+    if (part.kind !== 'text' && (animStyle === 'whiteboard-draw' || animStyle === 'outline-splash') && isTimeline) {
       drawDist = Math.max(0, Math.min(part.totalLength, globalArcBudget - part.arcStart));
       if (drawDist <= 0.01) continue;
     }
@@ -749,6 +975,48 @@ export function renderAnimatedSvgLayer({
     const fillCol = resolveCol(part.fill);
     const strokeCol = resolveCol(part.stroke) || mainInk;
 
+    // S1 (d): a <text> part renders as real canvas text in viewBox
+    // space (the transform above already maps viewBox -> stage, and
+    // the per-part motion pivot applies, so glyphs ride part-stagger /
+    // character-alive like any other part). Whiteboard-style entrances
+    // reveal the glyphs when the pen budget reaches them; other styles
+    // draw at full alpha. Stroke ONLY when the element explicitly
+    // carries one — never the mainInk fallback the path branch uses
+    // (that trap covers thin fills with a ~4.8-unit stroke).
+    if (part.kind === 'text') {
+      const revealed =
+        !isTimeline ||
+        (animStyle !== 'whiteboard-draw' && animStyle !== 'outline-splash') ||
+        globalArcBudget >= part.arcStart;
+      if (revealed) {
+        const fam = (part.fontFamily || 'sans-serif').trim();
+        const famQuoted = /\s/.test(fam) && !/^['"]/.test(fam) ? `'${fam}'` : fam;
+        ctx.font = `${part.fontStyle || 'normal'} ${part.fontWeight || 400} ${part.fontSize}px ${famQuoted}`;
+        ctx.textAlign = part.anchor === 'middle' ? 'center' : part.anchor === 'end' ? 'right' : 'left';
+        ctx.textBaseline = 'alphabetic';
+        // S1 (e): the element's effective transform (group chain + own
+        // transform) maps the original anchor point — rotation, scale
+        // and flips all ride along, composed with the part-motion
+        // pivot transform above.
+        if (part.matrix) ctx.transform(part.matrix.a, part.matrix.b, part.matrix.c, part.matrix.d, part.matrix.e, part.matrix.f);
+        if (fillCol) {
+          ctx.globalAlpha = partAlpha * (part.fillOpacity ?? 1);
+          ctx.fillStyle = fillCol;
+          ctx.fillText(part.text, part.x, part.y);
+        }
+        const textStrokeCol = resolveCol(part.stroke);
+        if (textStrokeCol && (part.strokeWidth || 0) > 0) {
+          ctx.globalAlpha = partAlpha * (part.strokeOpacity ?? 1);
+          ctx.strokeStyle = textStrokeCol;
+          ctx.lineWidth = part.strokeWidth;
+          ctx.lineJoin = 'round';
+          ctx.strokeText(part.text, part.x, part.y);
+        }
+      }
+      ctx.restore();
+      continue;
+    }
+
     const tip = drawPartialLutPath(ctx, part.lut, drawDist, boilTick, boilAmp, part.index);
     if (tip && drawDist < part.totalLength - 0.1) activePenTip = tip;
 
@@ -763,7 +1031,11 @@ export function renderAnimatedSvgLayer({
 
     ctx.strokeStyle = strokeCol;
     ctx.globalAlpha = partAlpha * (part.strokeOpacity ?? 1);
-    ctx.lineWidth = baseStrokeW;
+    // S1 (f): the element's own stroke-width is the intended weight
+    // (viewBox units); the overlay formula survives only for parts
+    // that specify none. (part.strokeWidth is 0 when absent, per (e).)
+    const partStrokeW = (part.strokeWidth || 0) > 0 ? part.strokeWidth : baseStrokeW;
+    ctx.lineWidth = partStrokeW;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.stroke();
@@ -771,7 +1043,7 @@ export function renderAnimatedSvgLayer({
     // Optional procedural roughify second over-stroke pass for authentic hand-drawn feel!
     if (ov.roughify) {
       ctx.globalAlpha *= 0.45;
-      ctx.lineWidth = baseStrokeW * 0.72;
+      ctx.lineWidth = partStrokeW * 0.72;
       drawPartialLutPath(ctx, part.lut, drawDist, boilTick + 17, vb.w * 0.011, part.index + 5);
       ctx.stroke();
     }
@@ -780,7 +1052,7 @@ export function renderAnimatedSvgLayer({
     if (animStyle === 'trim-pulse-loop' && isTimeline) {
       const head = ((localT * 0.75 + part.index * 0.13) % 1) * part.totalLength;
       ctx.strokeStyle = accentInk;
-      ctx.lineWidth = baseStrokeW * 1.45;
+      ctx.lineWidth = partStrokeW * 1.45;
       ctx.setLineDash([part.totalLength * 0.18, part.totalLength]);
       ctx.lineDashOffset = -head;
       ctx.stroke();

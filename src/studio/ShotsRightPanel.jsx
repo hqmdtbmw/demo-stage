@@ -27,11 +27,17 @@ const MAGIC_FILL_CSS = Object.fromEntries(
 // Plan 2: numeric pose fields for overlay keyframe clips in the clip
 // editor. Only the keys the clip actually owns are shown — x/y are stage
 // %, scale is a multiplier on the layer's scale, opacity is 0..1, blur is
-// in the layer's blur units.
+// in the layer's blur units. S1 (a): rotation is ABSOLUTE degrees;
+// scaleX/scaleY are factors on the layer's static scaleX/scaleY (same
+// contract as `scale`), so a clip can tilt a layer or squash it on one
+// axis without touching the other.
 const OVERLAY_POSE_KEYS = [
   { key: 'x', label: 'X (%)', step: 0.5, min: -50, max: 50 },
   { key: 'y', label: 'Y (%)', step: 0.5, min: -50, max: 50 },
   { key: 'scale', label: 'Scale (×)', step: 0.05, min: 0.1, max: 5 },
+  { key: 'scaleX', label: 'Scale X (×)', step: 0.05, min: 0.1, max: 5 },
+  { key: 'scaleY', label: 'Scale Y (×)', step: 0.05, min: 0.1, max: 5 },
+  { key: 'rotation', label: 'Rotation (°)', step: 1, min: -180, max: 180 },
   { key: 'opacity', label: 'Opacity', step: 0.05, min: 0, max: 1 },
   { key: 'blur', label: 'Blur', step: 0.1, min: 0, max: 10 },
 ];
@@ -68,8 +74,13 @@ export default function ShotsRightPanel({
   selectedAnimClip,
   selectedDeviceUid = null,
   selectedOverlayId = null,
+  selectedOverlayType = null,
   selectedDeviceName = null,
   selectedOverlayName = null,
+  onTriggerReplaceImageOverlay,
+  onTriggerReplaceShapeOverlay,
+  onTriggerReplaceVectorOverlay,
+  onFocusSelectedText,
   performanceMode,
   focusMode,
   resolvedTheme = 'dark',
@@ -680,6 +691,53 @@ export default function ShotsRightPanel({
 
       {/* Contextual Right Panel Scroll Area */}
       <div className="shots-panel-scroll">
+        {/* W3 findability: when a layer is selected the right panel used to
+            show only the preset galleries — the selected element's own tools
+            lived in the left panel, below the Layers list. This strip names
+            the selection and puts its most likely action one click away:
+            change the image, replace the shape/vector, or edit the text. */}
+        {selectedOverlayId && selectedOverlayName && (
+          <div className="shots-well" style={{ gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {selectedOverlayName}
+              </span>
+              <span style={{ fontSize: 10, color: 'var(--primary-60)', flexShrink: 0 }}>
+                {selectedOverlayType === 'svg'
+                  ? 'Vector'
+                  : selectedOverlayType === 'callout'
+                    ? 'Metric Card'
+                    : selectedOverlayType
+                      ? selectedOverlayType.charAt(0).toUpperCase() + selectedOverlayType.slice(1)
+                      : 'Layer'}
+              </span>
+            </div>
+            {selectedOverlayType === 'image' && (
+              <button type="button" className="shots-pill-btn cta-white" style={{ width: '100%', height: 30, fontSize: 11 }} onClick={() => onTriggerReplaceImageOverlay?.()}>
+                <Icon name="image" size={12} />
+                <span>Change Image…</span>
+              </button>
+            )}
+            {selectedOverlayType === 'shape' && (
+              <button type="button" className="shots-pill-btn cta-white" style={{ width: '100%', height: 30, fontSize: 11 }} onClick={() => onTriggerReplaceShapeOverlay?.()}>
+                <Icon name="wand" size={12} />
+                <span>Replace Shape…</span>
+              </button>
+            )}
+            {selectedOverlayType === 'svg' && (
+              <button type="button" className="shots-pill-btn cta-white" style={{ width: '100%', height: 30, fontSize: 11 }} onClick={() => onTriggerReplaceVectorOverlay?.()}>
+                <Icon name="wand" size={12} />
+                <span>Replace Vector…</span>
+              </button>
+            )}
+            {selectedOverlayType === 'text' && (
+              <button type="button" className="shots-pill-btn cta-white" style={{ width: '100%', height: 30, fontSize: 11 }} onClick={() => onFocusSelectedText?.()}>
+                <Icon name="text" size={12} />
+                <span>Edit Text</span>
+              </button>
+            )}
+          </div>
+        )}
         {/* §5.12 — the clip editor used to REPLACE the whole scroll area, so
             applying a motion and then clicking its clip hid Motions/DOP/
             Recipes until "Done". It is now a section on top; the tab

@@ -224,6 +224,56 @@ test('v6.1 Layer Ordering & 2-Zone Stage Pointer Router (Inside Move vs Outside 
   );
 });
 
+test('v6.1 Hit test: out-of-range selected overlay never outranks visible content (W1 bug (c))', () => {
+  // S3 shape: a quadrant-sized beige background (selected at t=1.6, retained
+  // bounds) vs the visible globe at t=1.0. The retained bounds must never
+  // steal a click from visible content; they only keep the selection
+  // reachable on empty space.
+  const overlays = [
+    { id: 'bg-beige', behind: true, startTime: 1.4, duration: 0.6 },
+    { id: 'globe', behind: false, startTime: 0, duration: 1.5 },
+    { id: 'dot', behind: false, startTime: 0.7, duration: 0.8 },
+  ];
+  const bounds = new Map([
+    ['bg-beige', { x: 0, y: 240, w: 420, h: 240 }],
+    ['globe', { x: 70, y: 210, w: 410, h: 410 }],
+    ['dot', { x: 200, y: 300, w: 12, h: 8 }],
+  ]);
+  const base = {
+    cx: 300, cy: 350, cssX: 300, cssY: 350, ndcX: 0, ndcY: 0,
+    overlays,
+    overlayBounds: bounds,
+    pickDeviceFn: () => null,
+  };
+  // t=1.0: beige bg is out of range but SELECTED with retained quadrant
+  // bounds; the globe is visible at the same point -> globe wins.
+  assert.deepEqual(
+    resolveStagePointerHit({ ...base, activeOverlayId: 'bg-beige', time: 1.0, isTimeline: true }),
+    { kind: 'overlay', id: 'globe' }
+  );
+  // t=1.0, empty BL point (no visible overlay there): the retained selected
+  // bg is still reachable on empty space (step 5 fallback).
+  assert.deepEqual(
+    resolveStagePointerHit({ ...base, cx: 40, cy: 450, cssX: 40, cssY: 450, activeOverlayId: 'bg-beige', time: 1.0, isTimeline: true }),
+    { kind: 'overlay', id: 'bg-beige' }
+  );
+  // t=1.6: beige bg IS in range; clicking empty BL space selects it (step 4).
+  assert.deepEqual(
+    resolveStagePointerHit({ ...base, cx: 40, cy: 450, cssX: 40, cssY: 450, activeOverlayId: null, time: 1.6, isTimeline: true }),
+    { kind: 'overlay', id: 'bg-beige' }
+  );
+  // In-range active overlay keeps first priority over content beneath it.
+  assert.deepEqual(
+    resolveStagePointerHit({ ...base, activeOverlayId: 'globe', time: 1.0, isTimeline: true }),
+    { kind: 'overlay', id: 'globe' }
+  );
+  // Mockup mode ignores time ranges entirely (old behaviour).
+  assert.deepEqual(
+    resolveStagePointerHit({ ...base, activeOverlayId: 'bg-beige', time: 1.0, isTimeline: false }),
+    { kind: 'overlay', id: 'bg-beige' }
+  );
+});
+
 test('v6.1 Atomic Start Over Reset guarantees fresh selectable device UID, zero shadows & flat canvas', () => {
   const ds = buildProjectDesignSystem('minimal-flat');
   const { slide, selectedDeviceUid } = buildCleanResetSlide({ id: 'slide-1', title: 'Shot 1' }, ds);

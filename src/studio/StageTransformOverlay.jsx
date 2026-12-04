@@ -180,9 +180,13 @@ export default function StageTransformOverlay({
     const onMove = (ev) => {
       const angleRad = Math.atan2(ev.clientY - centerY, ev.clientX - centerX) + Math.PI / 2;
       let deg = Math.round((angleRad * 180) / Math.PI);
+      // W3 item 6: the knob MUST snap to 15° as its tooltip promises. The
+      // old ±3° magnet window meant most drags never snapped at all (drag
+      // to 25° and the badge stayed 25°), so the knob and its label
+      // disagreed. Now it always lands on a 15° multiple; hold Alt for
+      // free rotation.
       if (!ev.altKey) {
-        const snap = Math.round(deg / 15) * 15;
-        if (Math.abs(deg - snap) <= 3) deg = snap;
+        deg = Math.round(deg / 15) * 15;
       }
       setLiveBadge(`${deg}°`);
       if (targetKind === 'device') {
@@ -202,6 +206,17 @@ export default function StageTransformOverlay({
 
   const topToolbarY = box.y > 46 ? -38 : box.h + 10;
 
+  // The knob parks 56px above the box — but when the box sits near the top
+  // of the stage the knob lands above the stage frame, under the app header.
+  // The header is transparent there, so the knob still SHOWS — but the
+  // header wins the hit test, and rotate drags silently do nothing (Worker A
+  // probe: Phone Spin Up knob at viewport y≈11, elementFromPoint at its
+  // centre returned the header div; dispatching the pointerdown straight
+  // onto the knob rotated the device fine). Park the knob just inside the
+  // box instead when there is no room for the stem above it.
+  const knobInside = box.y < 64;
+  const knobTop = knobInside ? 10 : -56;
+
   return (
     <div
       style={{
@@ -218,19 +233,33 @@ export default function StageTransformOverlay({
         zIndex: 18,
       }}
     >
-      {/* Top Rotation Knob */}
-      <div
-        style={{
-          position: 'absolute',
-          left: '50%',
-          top: -22,
-          width: 1.5,
-          height: 15,
-          background: '#09090B',
-          boxShadow: '0 0 0 1px rgba(255,255,255,0.85)',
-          transform: 'translateX(-50%)',
-        }}
-      />
+      {/* Top Rotation Knob — parked ABOVE the floating action bar: the bar
+          sits at top -38..-8 (centred, same axis), so a knob at -31 was
+          covered by it and rotate drags silently did nothing (W3 probe:
+          elementFromPoint at the knob centre returned the "Behind 3D"
+          button; shape rotate was a no-op). Knob now at -56..-42 with a
+          4px gap above the bar; the stem runs behind the bar to the knob.
+          EXCEPT when the box sits near the top of the stage (knobInside):
+          the knob would land above the stage frame, under the app header —
+          the header is transparent there so the knob still SHOWS, but it
+          wins the hit test and rotate drags silently do nothing (Worker A
+          probe: Phone Spin Up knob at viewport y≈11, elementFromPoint
+          returned the header div). Then the knob parks just INSIDE the box
+          (top: 10) and the stem is hidden. */}
+      {!knobInside && (
+        <div
+          style={{
+            position: 'absolute',
+            left: '50%',
+            top: -56,
+            width: 1.5,
+            height: 49,
+            background: '#09090B',
+            boxShadow: '0 0 0 1px rgba(255,255,255,0.85)',
+            transform: 'translateX(-50%)',
+          }}
+        />
+      )}
       <button
         type="button"
         title="Drag to Rotate (Snaps 15°)"
@@ -239,7 +268,7 @@ export default function StageTransformOverlay({
         style={{
           position: 'absolute',
           left: '50%',
-          top: -31,
+          top: knobTop,
           width: 14,
           height: 14,
           borderRadius: '50%',

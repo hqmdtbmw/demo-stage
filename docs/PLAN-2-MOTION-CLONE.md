@@ -542,7 +542,662 @@ face; the LED pill is solid, not the 3-segment pill. Commit
 e45288f. Catalog after Scene 1: 116 templates (66 clips + 50
 full, read from the app drawer — never hand-count).
 
-**Next:** video #6 Scene 2 "Case Edge · LED Strip" (1.3–2.5s).
+**Next:** video #6 Scene 2 "Case Edge · LED Strip" (1.3–2.5s) —
+REBUILT + VERIFIED 4 Dec 2026 (see below).
+
+**Scene 2 ("Case Edge · LED Strip", 1.3–2.5s) — REBUILT + VERIFIED
+4 Dec 2026.** Template `full-clone-case-edge-led-strip` (1.3s,
+16:9, black→grey). The first spec and the WIP commit ea68d30 were
+wrong on every count (re-measured 4 Dec from frames at
+1.3–2.5s): the shot PANS DOWN the case edge — LED pill rides
+frame y 120 → 347 (linear, ~189 ref px/s), the sheen band rides
+down with it (subject y ~−27), the panels' gradient is
+subject-fixed and dims ~20%, the background is STATIC; the dots
+do NOT fade (the fixed strip box tracked the panel dimming as
+the pill moved out of it) — they stay white 255, and dot 3
+switches on between 1.6–1.7s; there is NO silver edge strip
+(x<310 is background). Rebuilt: tall panels SVG (subject
+−223..737, y −14.3 → +16.7, opacity 1 → 0.8), separate sheen
+SVG, LED slot + 3 dot shapes (dot 3 = unlit + lit copies),
+`aspectRatio: 'youtube-16-9'` (the WIP rendered 4:3).
+Verified live (verify.cjs + canvas-shot, zero page errors):
+9 keyframe clip bars, 3/3 seeks land, clip editor opens;
+pill centre y within ±1 ref px at t=0/0.6/1.2 (121/233/346 vs
+ref 120/234/347), 2 lit dots at t=0, 3 lit at t=0.6/1.2,
+seam dark (10–13), panel brightness within ±8. Editability:
+8 overlays, each with its own clips. Residuals: panels are
+flat 2D, the dim is an opacity clip (blends the panel bottom
+toward the light floor), the sheen is a flat soft-edged band.
+Spec: `.reanimate/nothing-ear/scene2-spec.md` (corrected).
+Catalog after Scene 2: 117 templates (66 clips + 51 full, read
+from the app drawer — never hand-count).
+
+**Next:** video #6 Scene 3 "Talk Button · Red Dot" (2.6–4.4s) —
+DONE 4 Dec 2026 (see below).
+
+**Scene 3 ("Talk Button · Red Dot", 2.6–4.4s) — DONE 4 Dec 2026.**
+Template `full-clone-talk-button-red-dot` (1.9s, 16:9). Diagonal
+case corner: the whole case slides down-left as it slowly turns
+(red dot (760,323) → (495,459), linear, measured; every case
+overlay shares the (−20.7,+18.9) slide); the 3D turn is faked
+as a crossfade (USB-C strip → wide panel 0.6–1.2s) and the bud
+well turns away (fades 0.9–1.5s). Verified live (verify.cjs +
+canvas-shot, zero page errors): 11 keyframe clip bars, 3/3
+seeks land, clip editor opens; red dot centre exact at t=0/0.9/
+1.8; TALK letter boxes within 9px at t=0; USB zone mean R
+52/87/118 vs ref 78/132/142. Editability: 11 overlays, each
+with its own clips. Residuals: flat 2D case (no true turn —
+TALK pill ends ~45px too far left, right face does not widen,
+second bud well top-right not modelled). Spec:
+`.reanimate/nothing-ear/scene3-spec.md`. Catalog after Scene 3:
+118 templates (66 clips + 52 full, read from the app drawer —
+never hand-count).
+
+**Next:** video #6 Scene 4 "Buds Float · Settle" (4.5–6.0s) —
+DONE 4 Dec 2026 (see below).
+
+**Scene 4 ("Buds Float · Settle", 4.5–6.0s) — DONE 4 Dec 2026.**
+Template `full-clone-buds-float-settle` (1.6s, 16:9). Two buds
+seated in their wells, seen from above. The spec map's "buds
+float / slowly rotating" was wrong — the composition is STATIC
+(well-rim centroids stable within ~13px); the motion is a LIGHT
+RAMP (case surface 52 → 160, opacity 0.30 → 1.0 inOutQuad)
+with the cavities catching the light late (wells 0.15 → 1.0,
+buds 0 → 1.0). Verified live (verify.cjs + canvas-shot, zero
+page errors): 5 keyframe clip bars, 3/3 seeks land, clip editor
+opens; surface 46/98/151 vs ref 52/~114/160, bud 40/87/114 vs
+ref 1/70/101. Editability: 6 overlays, each with its own clips.
+Residuals: wells are tilted ellipses, not true teardrops; buds
+are dome + tip + ring, not 3D; the ramp is an opacity crossfade.
+Spec: `.reanimate/nothing-ear/scene4-spec.md`. Catalog after
+Scene 4: 119 templates (66 clips + 53 full, read from the app
+drawer — never hand-count).
+
+**Next:** video #6 Scene 5 "Buds Dock · Case Recedes" (6.1–7.9s) —
+DONE 4 Dec 2026 (see below).
+
+**Scene 5 ("Buds Dock · Case Recedes", 6.1–7.9s) — DONE 4 Dec 2026.**
+Template `full-clone-buds-dock-case-recedes` (1.9s, 16:9). A
+dramatic zoom-out from the wells close-up to the full open case,
+small in frame, front-on, on a grey floor. Measured from frames
+at 6.1/6.5/6.9/7.5/7.9s: L well (300,400) → (340,345) → (565,330)
+→ (550,270), width 520 → 460 → 190 → 140 (scale 1.0 → 0.88 →
+0.37 → 0.27, slow-fast-slow). Faked as a two-group crossfade
+(Scene 7 morph pattern): Group A (Scene 4 close-up art) scales
+1.0 → 0.87 and fades out 0.5–0.9s; Group B (wide case drawn at
+the 7.9s pose — top slab x 430–850 y 220–390, lid seam, front
+face y 402–480 with TALK pill ~(740,455) and red-dot pill
+~(800,455)) scales 1.25 → 1.0 and fades in 0.5–0.9s; the front
+details are separate overlays scaled about the group centre
+(640,350), fading in later (0.8–1.2s). An opaque black shape
+under everything — the first crossfade leaked the base slide's
+dashboard through the semi-transparent overlays. ENGINE FINDING:
+an overlay WITH clips is HIDDEN whenever no clip is active
+(gap = hidden, not literal values) — the first build's 0.3–0.5s
+gap rendered t=0.4/0.5 all black; clips must be contiguous
+(hold clips where nothing moves). Same finding implies a latent
+Scene 3 defect (bud-well and USB overlays hidden before their
+clips start at 0.9/0.6s) — left for the fix phase. Verified live
+(verify.cjs + canvas-shot, zero page errors): 21 keyframe clip
+bars, 4/4 seeks land (0/0.5/0.9/1.8s), clip editor opens;
+t=0 close-up = Scene 4 end frame, t=0.4 wells slightly shrunk
+(matches ref 6.5s), t=0.7 mid-crossfade reads as a zoom blur,
+t=1.8 wide case in the right place/size with TALK + red dot
+(matches ref 7.9s). Editability: 13 overlays, each with its own
+clips. Residuals: flat 2D case, no true 3D turn; mid-crossfade
+double image; wide-shot wells are plain ellipses; brand mark
+omitted at the wide shot. **Fix 4 Dec 2026 (commit e50db01):**
+Group A durations 0.9 → 1.9 — the opening frame was black (an
+overlay whose duration equals its last clip's endTime is hidden
+at t=0; see Scene 6). Spec:
+`.reanimate/nothing-ear/scene5-spec.md`. Catalog after Scene 5:
+120 templates (66 clips + 54 full, read from the app drawer —
+never hand-count).
+
+**Next:** video #6 Scene 6 "Case Opens · Buds Rise" (8.0–9.7s) —
+DONE 4 Dec 2026 (see below).
+
+**Scene 6 ("Case Opens · Buds Rise", 8.0–9.7s) — DONE 4 Dec 2026.**
+Template `full-clone-case-opens-buds-rise` (1.8s, 16:9). Two beats:
+the lid swings open (closed slab → vertical panel, top edge rising
+with the hinge fixed at y ~290) and the buds sit revealed in the
+tray; then the buds rise out and float, tilted, as the camera
+pushes in and the lid turns to glass. Measured from frames at
+8.0/8.4/8.8/9.2/9.7s: lid closed x 480–790 y 215–350; lid open
+y 175–290 → 150–290 → 130–290; body tray x 470–810 y 290–420,
+front face y 420–490, TALK (760,465), red dot (800,465); buds
+seated L ear tip (520,350) + stem (600,350), R ear tip (760,350)
++ stem (680,350); buds risen L centre (535,400) tilted +40°,
+R centre (740,450) tilted +15°; glass lid x 480–800 y 340–650.
+Faked with a lid crossfade 0–0.4s, a hinge-scale grow 0.4–1.2s,
+a seated→tilted bud crossfade 1.2–1.5s, and a body scale 1 → 1.35
++ drop 1.2–1.8s (TALK / red dot ride the same transform).
+ENGINE FINDINGS (new): (1) full-stage viewBox SVGs anchor on the
+viewBox centre — the overlay's x/y positions (640,360), not the
+drawn art; the first build rendered the lid cut off at the top and
+the buds outside the tray until the overlays were re-centred on
+(0,0); rotation is about the overlay centre, so rotating art needs
+a tight viewBox (the buds use 180×120); (2) an overlay whose
+`duration` exactly equals its last clip's `endTime` is hidden at
+exactly t=0 — Scene 6's lid-closed and Scene 5's Group A both had
+black opening frames until their durations were extended to the
+template duration (Scene 5 fixed in commit e50db01); always set
+overlay duration to the template duration; (3) positive rotation
+is clockwise — the L bud needed +40°, not −40°. Verified live
+(verify.cjs + canvas-shot, zero page errors): 25 keyframe clip
+bars, 5/5 seeks land (0/0.4/0.8/1.2/1.7s), clip editor opens;
+t=0 closed case, t=0.8 lid open with buds seated, t=1.7 buds
+risen and tilted with the glass lid behind (all match the ref).
+Editability: 14 overlays, each with its own clips. Residuals:
+flat 2D lid swing; buds are ear-tip + stem + red dot, not 3D;
+glass lid is a flat panel; the risen L bud's tilt is approximate.
+Spec: `.reanimate/nothing-ear/scene6-spec.md`. Catalog after
+Scene 6: 121 templates (66 clips + 55 full, read from the app
+drawer — never hand-count).
+
+**Next:** video #6 Scene 7 "Earbud Hero · Slow Turn" (9.8–11.9s) —
+DONE 4 Dec 2026 (see below).
+
+**Scene 7 ("Earbud Hero · Slow Turn", 9.8–11.9s) — DONE 4 Dec 2026.**
+Template `full-clone-earbud-hero-slow-turn` (2.2s, 16:9). One bud
+turns on its vertical axis: 3/4 view → frontal (ear-tip ring, stem
+front with white dot and dotted label) → side view (ear-tip dome
+left, finned driver circle right). Measured from frames at
+9.8/10.3/10.8/11.4/11.9s. Faked with three state SVGs crossfaded
+(A→B 0.3–0.8s, B→C 1.6–2.1s) over a slow shared push-in (scale
+1.0 → 1.08, y 0 → −2%, interpolated identically across the states
+so the bud does not jump size). The stem's dotted label is
+genericised to NOTE (1) as a separate rotated text overlay whose
+y follows the bud's scale about (0,0). Verified live (verify.cjs +
+canvas-shot, zero page errors): 9 keyframe clip bars, 4/4 seeks
+land (0/0.5/1.2/2.1s), clip editor opens; t=0 three-quarter view,
+t=1.2 frontal, t=2.1 driver side (all match the ref). Editability:
+6 overlays, each with its own clips. Residuals: flat 2D turn; the
+dome is flat white with no shading or blur; the driver fins are
+schematic; the housing crescent needed two reshapes before it read
+as one bud. Spec: `.reanimate/nothing-ear/scene7-spec.md`.
+Catalog after Scene 7: 122 templates (66 clips + 56 full, read
+from the app drawer — never hand-count).
+
+**Next:** video #6 Scene 8 "Exploded View · Driver · Reassemble" (12.0–14.9s) —
+DONE 4 Dec 2026 (see below).
+
+**Scene 8 ("Exploded View · Driver · Reassemble", 12.0–14.9s) — DONE 4 Dec 2026.**
+Template `full-clone-exploded-view-driver-reassemble` (3.0s, 16:9).
+The bud flies apart (tip left, driver centre, shell + stem right),
+the driver holds alone as the hero, then the parts fly back and the
+bud reassembles. Measured from frames at 12.0/12.5/13.0/13.5/14.0/
+14.5/14.9s. Five part overlays (tight viewBoxes) fly on x/y +
+opacity clips; the driver is the through-line (centres 0–0.5s,
+holds 0.5–1.5s, moves left, fades out 2.0–2.5s); a whole-bud
+overlay crossfades in 2.5–2.9s as the parts fade out. ENGINE
+FINDINGS (new): (1) the compositor ignores `transform` on SVG
+elements — rotated rects do not render; diagonal fins must be
+`<polygon>` points in absolute coordinates; (2) `<g>` presentation
+attributes (fill/stroke) are ignored — set them on each element;
+(3) stroke width scales with the viewBox — `<line>` fins did not
+render in a tight 300-unit viewBox (sub-pixel) while the same
+lines rendered in a 1280-unit viewBox (Scene 7); use filled
+shapes, not strokes, for fine detail in tight viewBoxes. Verified
+live (verify.cjs + canvas-shot, zero page errors): 19 keyframe
+clip bars, 4/4 seeks land (0/1.0/2.0/2.9s), clip editor opens;
+t=0 exploded, t=1.0 driver hero with bright radial fins, t=2.9
+reassembled bud (all match the ref). Editability: 7 overlays,
+each with its own clips. Residuals: flat 2D parts; the driver
+does not slowly turn during its hold; 8 bold fin spokes, not the
+ref's ~20 fine fins; the shell is a plain dark blob. Spec:
+`.reanimate/nothing-ear/scene8-spec.md`. Catalog after Scene 8:
+123 templates (66 clips + 57 full, read from the app drawer —
+never hand-count).
+
+**Scene 9 ("Case Corner · Ports · LEDs", 15.0–17.1s) — DONE 4 Dec 2026.**
+Template `full-clone-case-corner-ports-leds` (2.2s, 16:9).
+Close-up of the case corner: TALK + red dot on the left face,
+USB-C port + mic holes on the right face, printed text on the
+dark bottom panel. The case turns a touch toward the camera
+(shared drift x +1.5%, scale 1.0 → 1.02) and the two corner
+LEDs switch on (top green, bottom red) between 0.5s and 1.0s.
+Measured from frames at 15.0/15.5/16.0/16.5/17.1s. The case is
+one full-stage SVG of flat polygons (no transform — Scene 8
+finding); TALK pill/text, red-dot pill, red dot are separate
+overlays sharing the drift clip; the LEDs are unlit grey copies
+with lit green/red copies fading in 0.5–1.0s. Verified live
+(verify.cjs + canvas-shot, zero page errors): 13 keyframe clip
+bars, 3/3 seeks land (0/1.0/2.1s), clip editor opens; canvas vs
+ref (connected-component measurement): TALK pill (444,431) vs
+ref (430,430), red-dot pill (576,370) vs ref (560,370), USB
+strip (1009,442) vs ref ~(1000,435), green LED (674,319) vs ref
+(655,320), red dot exact (559,360), corner edge at ref 677 vs
+ref ~660–700; LEDs off at t=0, on at t=1.0/2.1. Editability: 12
+overlays, each with its own clips. Residuals: flat 2D faces (no
+brushed-metal texture, no true 3D turn); printed text is three
+grey bars; mic holes are plain dark discs, not mesh. Spec:
+`.reanimate/nothing-ear/scene9-spec.md`. Catalog after Scene 9:
+124 templates (66 clips + 58 full, read from the app drawer —
+never hand-count).
+
+**Scene 10 ("Case Edge · Recede · Flip", 17.2–20.0s) — DONE 4 Dec 2026.**
+Template `full-clone-case-edge-recede-flip` (2.9s, 16:9).
+The case recedes (scales down) and flips forward toward the
+camera, revealing its white bottom panel with two bud wells.
+Measured from frames at 17.2/18.5/20.0s. Two states (Scene 7
+pattern): A = the big frontal case at 17.2s (top slab, lid seam,
+port strip with USB-C slot + two mic holes, bottom rim),
+shrinking 1.0 → 0.27 as it recedes and fading out 0.9–1.9s;
+C = the small flipped case at 20.0s (thin top face, port strip,
+white bottom panel with two dark wells + printed marks),
+fading in 0.9–1.9s. Verified live (verify.cjs + canvas-shot,
+zero page errors): 6 keyframe clip bars, 3/3 seeks land
+(0/1.3/2.8s), clip editor opens; t=0 big frontal case (matches
+ref 17.2s), t=1.3 mid-crossfade double image at ~0.5 scale with
+the bottom panel appearing (matches ref 18.5s), t=2.8 small
+flipped case with white bottom panel and two wells (matches ref
+20.0s). Editability: 4 overlays, each with its own clips.
+Residuals: flat 2D flip (crossfade, no true 3D rotation);
+mid-crossfade double image; wells are plain dark ellipses.
+Spec: `.reanimate/nothing-ear/scene10-spec.md`. Catalog after
+Scene 10: 125 templates (66 clips + 59 full, read from the app
+drawer — never hand-count).
+
+**Scene 11 ("Floating Case · Bud Rise · Settle", 20.1–25.1s) — DONE 4 Dec 2026.**
+Template `full-clone-floating-case-bud-rise-settle` (5.1s, 16:9).
+The final scene: the open case floats above a grey floor with a
+soft shadow, one bud risen above its well; it turns front-on
+with both buds seated, then closes and settles as the closed
+case with its two domes on top and the brand mark at the
+bottom-left. Measured from frames at 20.1/21.0/22.0/23.0/25.0s.
+Three states (Scene 7 pattern): A (20.1s) → B (21.0s) 0.5–1.2s,
+B → C (23.0s) 1.5–2.2s, C settles with a slow push-in (scale
+1.0 → 1.05, y 0 → −1%) 2.2–5.0s. The floor + shadow is a shared
+static SVG; the brand mark is a separate text overlay ("NOTE",
+genericised) whose settle clip follows the case's scale about
+the stage centre. Verified live (verify.cjs + canvas-shot, zero
+page errors): 14 keyframe clip bars, 4/4 seeks land
+(0/0.8/1.8/5.0s), clip editor opens; t=0 open case with a
+seated bud and a risen bud with red dot (matches ref 20.1s),
+t=0.8 mid-crossfade A→B, t=1.8 mid-crossfade B→C reading as the
+case closing, t=5.0 closed case with two domes + NOTE mark
+(matches ref 25.0s; case bbox 501–777 × 230–469 vs ref 510–770
+× 240–470). Editability: 6 overlays, each with its own clips.
+Residuals: flat 2D turn/close (crossfades, no true 3D); the
+domes are round ellipses, not tilted teardrops; the TALK
+letters are omitted on the small front face; mid-crossfade
+double images. Spec: `.reanimate/nothing-ear/scene11-spec.md`.
+Catalog after Scene 11: 126 templates (66 clips + 60 full,
+read from the app drawer — never hand-count).
+
+**Video #6 (Nothing Ear) is now COMPLETE — all 11 scenes cloned and probe-verified.**
+
+## Video #7 — Slack "Work Simplified" (slack-work-simplified.mp4, 53.79s, 1280×720, 24fps)
+
+Flat-illustration ad: one continuous camera pan right through a
+huge illustrated world (parallax: foreground moves faster than
+background). Palette sampled from frames: purple `#422446`, gold
+`#E3AE06`, teal `#74D5DB`, magenta `#D1005E`. No hard cuts —
+scenes are time ranges over the one continuous pan. Full scene
+map: `.reanimate/slack/spec.md`. Per-scene specs live there too.
+
+**Scene 1 ("Alarm Phone · Morning Hand", 0–6.5s) — DONE 4 Dec 2026.**
+Template `full-clone-alarm-phone-morning` (6.1s, 16:9). Fade in
+from solid purple (1.2–1.5s); a gold hand holds a teal phone on
+a 45° purple/white diagonal split (edge x = 894 − y, measured);
+glass of water + gold sun at right; the phone shows "6:00 /
+Alarm!" with slider + green dot, then crossfades at 3.5–3.8s to
+a notification list (8 new chats / 17 new emails / 3 new texts /
+6 meetings today / 2 missed calls / 5 new comments) that scrolls
+up ~110 ref px by 6.0s. Parallax pan is an ease-in (inQuad):
+phone/hand −16.5%, glass −11.3%, sun −4%, split −12% — measured
+phone left edge 497 (2s) → ~432 (4s) → 267 (6s). Verified live
+(verify.cjs + canvas-shot, zero page errors): 142 keyframe clip
+bars, 6/6 seeks land (0/1.4/2/3.6/4.5/6s), clip editor opens;
+canvas vs ref: phone teal (405,57)–(765,619) vs ref ~(420,60)–
+(770,600); split edge 820 @ y=5 and 298 @ y=470 vs ref 894−y
+(894/174); sun gold x 917–1279 y 5–333 vs ref centre (1170,80)
+r 250; t=0 solid purple; t=6 cards match (top card "17 new
+emails", "8 new chats" just scrolling off). Editability: 29
+overlays, each with its own clips; every notification card is
+its own shape + text + icon (individually editable). Engine
+lessons: clip x/y are ABSOLUTE poses, not deltas — a clip's
+from/to must include the overlay's literal base position (the
+first build's cards jumped to x=0); the pan accelerates, so the
+scroll is split into two linear segments (x follows the ease
+curve, y stays linear). Residuals: hand/thumb/magenta are
+stylised flat polygons (thumb capsule approximated, magenta
+sleeve right edge ~67px short); the phone's thin outline is a
+separate polygon, not a true 3D slab edge. Catalog after Scene 1:
+127 templates (66 clips + 61 full, read from the app drawer —
+never hand-count).
+
+**Next:** video #7 is now COMPLETE — all 10 scenes cloned and probe-verified (Scenes 1 + 10 by Worker I, Scenes 2–9 by Worker J).
+
+**Scene 9 ("White Drift · Clouds", 44–48s) — DONE 4 Dec 2026.**
+Template `full-clone-white-drift-clouds` (4.0s, 16:9). The golden
+hill drifts left with three people working at an outdoor desk
+(teal woman, white-shirt man with laptop, magenta woman drinking)
+under floating "S" notification cards; a teal curve, a gold frame
+outline, a cloud and leaf outlines drift through the white field.
+Measured from frames at 45/47s. Verified live (verify.cjs +
+canvas-shot, zero page errors): 14 keyframe clip bars, 3/3 seeks
+land (1/3/3.9s), clip editor opens; canvas vs ref: t=3 magenta
+dress (426,490) vs ref (427,491) and teal woman (228,292) vs ref
+(229,294) — exact; t=1 hill gold (94,120)–(622,356) vs ref
+(98,118)–(590,354) and teal woman exact. Editability: 6 overlays,
+each with its own clips (hill, desk, cards, curve/frame/cloud,
+leaves). Residuals: at t=1 the magenta woman sits ~69 ref px left
+of the ref (she is at a slightly different depth than the teal
+woman, who lands exactly); the fourth "S" card at the right edge
+at 45s is omitted. Catalog after Scene 9: 136 templates (66 clips
++ 70 full, read from the app drawer — never hand-count).
+
+**Video #7 (Slack "Work Simplified") is now COMPLETE — all 10 scenes cloned and probe-verified.**
+
+**Scene 8 ("Hillside Work · Outdoor Desks", 38–44s) — DONE 4 Dec 2026.**
+Template `full-clone-hillside-work-outdoor-desks` (6.0s, 16:9). A
+tablet with the channel list (teal sidebar with checkboxes, message
+rows, file/chat/doc/video cards, input bar, green dot, gold hands)
+slides in from the right and is swiped left by a gold hand; a
+golden hill rises with a walking man (white shirt, green pants),
+a woman working at an outdoor desk under floating "S" notification
+cards, plants and leaf outlines; the blue hill and gold sun from
+Scene 7 pan off left. Measured from frames at 39/41/43s. Verified
+live (verify.cjs + canvas-shot, zero page errors): 10 keyframe clip
+bars, 3/3 seeks land (1/3/5s), clip editor opens; canvas vs ref:
+t=3 tablet full with channel list matches frame 41; t=5 tablet
+exiting (frame right edge canvas 393–410 vs expected ~409), gold
+hill + woman teal (14264 px) + walking man white (6420 px on gold)
+match frame 43. Editability: 5 overlays, each with its own clips
+(blue hill, gold hill, tablet, swipe hand). Residuals: the swipe
+hand is a separate overlay from the tablet's hands (it tracks the
+tablet's right edge, ~250 ref px off the ref hand at 43s); the
+walking man's white shirt is partly invisible against the white
+sky above the hill. Catalog after Scene 8: 135 templates (66 clips
++ 69 full, read from the app drawer — never hand-count).
+
+**Scene 7 ("Tablet Swipe · Hillside", 32–38s) — DONE 4 Dec 2026.**
+Template `full-clone-tablet-swipe-hillside` (6.0s, 16:9). The
+hand-held phone shows the four-colour mark full-screen (gold/green/
+magenta quadrants + white centre + "S"), then crossfades to the
+channel list (teal header, "S"-icon rows) as it pans left and off;
+a big screen with text lines, a man seen from behind (teal shirt,
+gold hair), a woman at a desk and a walking man (white shirt, green
+pants) appear over a blue hill and gold sun with plants and a cloud.
+Measured from frames at 33/35/37s. Verified live (verify.cjs +
+canvas-shot, zero page errors): 18 keyframe clip bars, 3/3 seeks
+land (1/3/5s), clip editor opens; canvas vs ref: t=1 S phone centre
+with mark; t=3 crossfade mid-point, manback shirt teal (407,297)–
+(589,473), walker panel (745,133)–(797,238); t=5 hill teal
+(392,236)–(837,409) vs expected (393,230)–(838,408), sun gold
+(550,120)–(669,243). Engine lesson (new): `<text>` inside an SVG
+overlay does NOT render in the compositor — the "S" was invisible
+(0 dark px in the square) until it was rebuilt as a real text
+overlay (1036 dark px after the fix). The same applies to the small
+"31" glyphs in Scenes 3/6 and the "S" on Scene 6's mark tile (all
+still read as cards/tiles without the glyph). Editability: 7
+overlays, each with its own clips (hills/screen, woman, man from
+behind, S phone, list phone, "S" letter). Residuals: the crossfade
+mid-point shows a double phone image (as in the ref's fast pan);
+the walking man glides with the hills group. Catalog after Scene 7:
+134 templates (66 clips + 68 full, read from the app drawer —
+never hand-count).
+
+**Scene 6 ("Channel List · Calm Desk", 27–32s) — DONE 4 Dec 2026.**
+Template `full-clone-channel-list-calm-desk` (5.0s, 16:9). The
+purple wall pans through with two teal diagonal panels at different
+parallax depths (A −31% then −60%, B −18% then −45%); four workers
+sit calmly at a white table with small envelope/chat/video cards
+and a tilted calendar "31"; a teal phone with a 15-tile app grid
+(video/mail/chat/list + the four-colour "S" tile, red dots, green
+home dot, gold hand) enters from the right. Measured from frames at
+29/31s. Verified live (verify.cjs + canvas-shot, zero page errors):
+10 keyframe clip bars, 3/3 seeks land (2/4/4.9s), clip editor opens;
+canvas vs ref: t=2 workers + panels + cards match frame 29; t=4.9
+phone app grid with "S" tile matches frame 31. Fix during verify:
+the panels' purple diagonal was too shallow (teal triangle only
+reached mid-height) — re-measured from frame 29 pixel sampling
+(teal = bottom-right triangle, diagonal top-right → bottom-left)
+and corrected; re-probed: teal (244,30)–(624,356) vs expected
+(238,26)–(622,237) + workers. Editability: 6 overlays, each with
+its own clips (wall, panel A, panel B, table, phone). Residuals:
+workers are big flat trapezoids with small heads (no legs visible
+below the desk line); the calendar "31" pans with the table group
+(~300 ref px left of the ref at 31s); S5's wall panels carry the
+same shallow-diagonal residual (not re-opened). Catalog after
+Scene 6: 133 templates (66 clips + 67 full, read from the app
+drawer — never hand-count).
+
+**Scene 5 ("App Grid · Mark Reveal", 22–27s) — DONE 4 Dec 2026.**
+Template `full-clone-app-grid-mark-reveal` (5.0s, 16:9). The phone
+slides off left; a grid of seven workers at desks pans through on
+magenta/teal/gold/purple panels with small video/chat/mail cards and
+green clocks; the bottom band pans faster (foreground); a purple
+wall with teal diagonal panels enters from the right with a
+green-suited walker with a gold briefcase and a seated woman in a
+magenta dress. Measured from frames at 24/25/26/27s. Verified live
+(verify.cjs + canvas-shot, zero page errors): 11 keyframe clip bars,
+3/3 seeks land (2/4/4.9s), clip editor opens; canvas vs ref:
+walker torso green (552,199)–(696,316) vs expected (560,197)–
+(697,303) at t=2; briefcase gold (424,318)–(481,362) vs expected
+(427,316)–(485,362) at t=4.9; dress magenta (709,265)–(767,429)
+vs expected (707,250)–(766,429). Editability: 6 overlays, each
+with its own clips (phone, grid, bottom band, wall, walker).
+Residuals: workers are a repeated seated-figure helper (same pose,
+7 colour/hair variants); the walker glides rather than walking;
+the wall's teal panels are flat triangles, not the ref's framed
+panels. Catalog after Scene 5: 132 templates (66 clips + 66 full,
+read from the app drawer — never hand-count).
+
+**Scene 4 ("Email Ping-Pong · Phone Messages", 17–22s) — DONE 4 Dec 2026.**
+Template `full-clone-email-pingpong-phone-messages` (5.0s, 16:9).
+The magenta meeting table pans off left; cards fly between desks
+(purple panel with small cards, desk table with gold/teal/green
+workers, white door panel); a big gold hand brings a teal phone in
+from the right in the last second and it lands centre showing the
+email thread — "I'll send you an email" / "Here's that email" /
+"5 missed calls" / "Get my email?" — each card its own shape + text
++ icon, flying in staggered 4.0–5.0s. Measured from frames at
+19/21/22s: phone (490–860 × 0–600) at 22s, door (850–1050) at 21s →
+(310–490) at 22s, table (300–700) at 21s. Verified live (verify.cjs
++ canvas-shot, zero page errors): 35 keyframe clip bars, 3/3 seeks
+land (2/4/4.9s), clip editor opens; canvas vs ref: t=4.9 phone +
+4 cards + green clock + magenta/teal panels match frame 22; t=2
+all teal blobs (phone edge, teal woman, monitor, blue-man shirt)
+land within measurement tolerance of the pan math. Editability: 15
+overlays, each with its own clips (4 cards × shape + text, icons,
+phone/hand, door, table, purple panel, meeting). Residuals: the
+green top-down circle figure at 19s is omitted (transitional); the
+thumb is a stylised ellipse that reads slightly detached from the
+palm; card text is smaller than the ref. Catalog after Scene 4: 131
+templates (66 clips + 65 full, read from the app drawer —
+never hand-count).
+
+**Scene 3 ("Notification Chaos · Buried Workers", 11–17s) — DONE 4 Dec 2026.**
+Template `full-clone-notification-chaos-buried-workers` (6.0s, 16:9).
+The office door exits left; stairs + stacked notification cards
+(magenta/teal/gold/purple, clock icons) pan off; a big green-suited
+man runs across with a gold briefcase; a worker is buried in a pile
+of small cards at a desk (gold floor, woman at a laptop); a magenta
+meeting table enters from the right with three people and a
+foreground blue figure. Measured from frames at 11/13/15/17s.
+Verified live (verify.cjs + canvas-shot, zero page errors): 17
+keyframe clip bars, 4/4 seeks land (0/2/4/5.9s), clip editor opens;
+canvas vs ref: t=2 runner centre with gold briefcase, stairs +
+card pile at left; t=4 buried worker + card pile + gold floor +
+woman at laptop; t=5.9 three table heads land within ~10 canvas px
+of ref (586/685/471 vs expected 584/695/482). Editability: 7
+overlays, each with its own clips (door, dress woman, stairs/pile,
+runner, buried desk, meeting table). Residuals: figures are
+stylised flat polygons (no walk cycle — the runner glides; the
+buried man's spread arms are small nubs); the runner's head is
+clipped at the top edge at t=2 as in the ref. Catalog after Scene 3:
+130 templates (66 clips + 64 full, read from the app drawer —
+never hand-count).
+
+**Scene 2 ("Street Walk · Office Door", 6.5–11s) — DONE 4 Dec 2026.**
+Template `full-clone-street-walk-office-door` (4.5s, 16:9). The
+phone/hand slide off left (0–1.5s); the gold sun sweeps across
+(centre 1150 → 655 → 140); the glass of water exits left; three
+walkers (green-suited man with gold briefcase, woman in white/red,
+gold man with phone) stride past; the office entrance (magenta
+counter band, door, gold wall, coffee cup, calendar "31" card,
+magenta-dress woman) enters from the right. Each layer pans in two
+linear segments (7s→9s, 9s→11s) so checkpoints land exactly.
+Measured from frames at 7/9/11s: sun centre (1050,115) → (655,120)
+→ (140,115); glass left 710 → 85 → off; door left 920 → 350;
+walkers at 9s: green man 390–500, woman 490–590, gold man 710–770;
+dress woman 1130–1230 → 430–560. Verified live (verify.cjs +
+canvas-shot, zero page errors): 22 keyframe clip bars, 3/3 seeks
+land (0.5/2.5/4.4s), clip editor opens; canvas vs ref: sun gold
+(277,3)–(580,129) vs ref (278,3)–(580,129) at t=2.5 (exact);
+walkers green (257,219)–(500,356) vs ref (256,197)–(505,356);
+door/dress magenta within ~30 ref px at t=4.4. Editability: 10
+overlays, each with its own clips (sun, walkers, glass, door,
+dress woman, calendar card + text, phone, hand). Residuals: the
+three walkers are stylised flat polygons (heads small, no walk
+cycle — they glide); the dress woman's pan is a separate clip
+(~130 ref px faster than the door at 11s in the ref, matched
+here); the phone exit reuses the Scene 1 phone/hand SVGs.
+Catalog after Scene 2: 129 templates (66 clips + 63 full, read
+from the app drawer — never hand-count).
+
+**Scene 10 ("Logo Lockup · Dots to Mark", 48.0–53.8s) — DONE 4 Dec 2026.**
+Template `full-clone-logo-lockup-dots-to-mark` (5.9s, 16:9). Four
+coloured dots (magenta/green/gold/teal) converge on the mark
+centre and fade 0.3–0.9s; four pill bars grow in staggered
+0.5–1.2s into a tilted hash mark; the wordmark forms from
+coloured stroke segments (1.0–1.8s) and crossfades to the dark
+wordmark (2.0–2.8s), holding to 5.9s; a gold hill slides away
+bottom-left (0–1.0s) and two clouds drift. Wordmark genericised
+to "chat" (product UI never carries the source brand). Measured
+from frames at 48/49/50/51/52/53.5s: mark ref (439,302)–(556,417),
+word ref (576,292)–(849,390), dots at 48s (560,190)/(655,175)/
+(675,170)/(655,215). Verified live (verify.cjs + canvas-shot,
+zero page errors): 36 keyframe clip bars, 4/4 seeks land
+(0.2/1.5/2.4/5.8s), clip editor opens; canvas vs ref: mark
+(428,296)–(551,425) vs ref (439,302)–(556,417); word
+(562,315)–(790,390) vs ref (576,292)–(849,390) (narrower —
+4 letters, genericised). Editability: 14 overlays, each with its
+own clips (4 dots, 4 bars, segments, word, hill, 2 clouds, bg).
+Engine lesson (new): the compositor MULTIPLIES the literal scale
+by the clip scale — a literal `scale: 0` zeroes an overlay
+forever (the four bars were invisible until their literals were
+set to 1; clips carry the 0→1). Residuals: the mark is a flat
+4-bar build (the ref's bars are two-tone halves); the wordmark
+segments are straight-line letter approximations; the hill is a
+flat polygon. Catalog after Scene 10: 128 templates (66 clips +
+62 full, 127 + 1).
+
+**Next:** video #7 Scene 2 "Street Walk · Office Door" (6.5–11s) — still open; Scenes 2–9 not yet cloned.
+
+## Video #8 — Topo Kinetic Reel (StoreGlaze "Topography Kinetic" preview, 12.0s, 480×480 square)
+
+Source: https://www.storeglaze.com/motion/previews/topo-kinetic-reel.webm
+(public StoreGlaze template-preview file, no login/paywall; local copy
+`.reanimate/video8/topo-kinetic-reel.webm`). A "Taskly" app promo in the
+topo-contour style — living green contour-relief backgrounds, elastic
+kinetic typography, a 4-card bento grid, a light-tunnel logo lockup.
+Product UI uses generic copy only (no source brand in template names/text).
+Scene boundaries from 4fps frame-diffs: ~3.0s, ~6.25–6.5s, ~9.75–10.25s.
+Full scene map + Scene 1 spec: `.reanimate/topo-kinetic/spec.md`.
+
+**Scene 1 ("Plan Your Day · Kinetic Type", 0–3.0s) — DONE 4 Dec 2026.**
+Template `full-clone-plan-your-day-kinetic` (3.1s, square-1-1). Green
+topo field (seeded procedural contours, #3BC7A2 on #002919); "Plan your
+day in seconds" pops in word by word (Plan 0–0.15, your 0.25–0.375,
+day 0.625–0.75, in 0.875–1.0, seconds 1.125–1.375, measured from 8fps
+x-max growth); "Your day, beautifully organized" fades in 1.1–1.5s;
+whole line slowly zooms (scale 1→1.04). Verified live (verify.cjs +
+canvas-shot, zero page errors): 18 keyframe clip bars, 6/6 seeks land,
+clip editor opens; canvas vs ref at t=2.5: headline x 23–453 vs ref
+28–453, y 197–225 vs 196–229; subtitle x 98–381 vs ref 101–385,
+y 291–310 vs 288–310; word-reveal checkpoints at 0.5 ("Plan your")
+and 1.0 ("Plan your day in") match. Editability: 8 overlays, each
+with its own clips (topo SVG, 5 word texts, subtitle). Round 1 fixes:
+headline fontSize 70→68, y −6.5→−5.8; subtitle 40→48; topo density
+14→22 centres (green px 3888→10552). Engine lesson: the topo SVG's
+`<linearGradient>` forces the compositor's raster path, so XML
+stroke-widths are honoured (math path would rescale them). Residuals:
+topo is a seeded procedural contour field, not the ref's live shader
+morph (slow scale/drift stands in); pop-ins are whole-word fades +
+rises, not per-letter staggers. Catalog after
+Scene 1: 137 templates (66 clips + 71 full, read from the app drawer
+— never hand-count).
+
+**Scene 2 ("Faster Sharper · Stay on Track", 3.0–6.25s) — DONE 4 Dec 2026.**
+Template `full-clone-faster-sharper-stay-on-track` (3.35s, square-1-1).
+Light topo field (`topoContourSvgLight`, #A9AED6 on #DBDEEF→#C6C9DE);
+"PLANLY / FASTER. / SHARPER." stacked type fades in line by line
+(0.45–0.95s, 24fps-measured); white card scales in 0.55–0.7s, then
+icon, title, subtitle and "v2.0 Live" pill fade in 0.65–1.05s.
+Verified live (verify.cjs + canvas-shot, zero page errors): 31
+keyframe clip bars, 3/3 seeks land, clip editor opens; canvas vs ref
+at t=2.0 (ref 5.0s): PLANLY x 179–305 vs ref 176–304, y 72–96 vs
+72–99; FASTER. x 172–308 vs 172–309, y 119–144 vs 120–147; title
+x 60–245 vs 58–247, y 321–336 vs 321–338; subtitle x 57–183 vs
+57–182, y 346–356 vs 347–356; mid-entrance at 0.7s vs ref 3.75s:
+typeDark 3117 vs 3101. Editability: 12 overlays, each with its own
+clips (bg, topo, 3 type lines, card, icon tile, diamond, title,
+subtitle, pill, pill text). Round 1 fix: shape boxW/boxH are DESIGN
+px (0–1000), not percent units — the card/icon/pill first rendered
+as 10×-too-small slivers; cornerRadius is design px too. Brand is
+generic by rule ("PLANLY" for the reference's app name). Residuals:
+Geist cap runs ~2–3 ref px shorter than the reference font at
+matched width (fontSize 76 kept for the width match); the 3.0–3.5s
+crossfade is a between-scene transition, not in the template; card
+drop shadow not modelled; topo is a seeded procedural field. Catalog
+after Scene 2: 138 templates (66 clips + 72 full, read from the app
+drawer — never hand-count).
+
+**Scene 3 ("Bento Grid · Four Cards", 6.25–9.75s) — DONE 4 Dec 2026.**
+Template `full-clone-bento-grid-four-cards` (3.6s, square-1-1). Green
+topo field; 4 dark cards (#082826) slide in from the left + fade,
+staggered (TL 0.15, TR 0.20, BL 0.25, BR 0.30, each 0.15s,
+24fps-measured); bottom strip of green tiles (#28BC8B) drifts right
+and a white pill hops right with label changes (AI Studio → Camera
+→ Shaders → Export, measured hop times/positions). Verified live
+(verify.cjs + canvas-shot, zero page errors): 118 keyframe clip bars
+(= expected count: 60 card + 1 topo + 30 strip + 9 pill + 18 labels),
+4/4 seeks land, clip editor opens; canvas vs ref at t=2.25 (ref
+8.5s): TL title x 47–182 vs ref 46–182, y 158–171 vs 158–171; TR
+263–383 vs 262–383; BL 47–164 vs 46–167, y 286–302 vs 287–304; BR
+263–353 vs 262–353; pill white x 212–267 vs 212–267, y 349–365 vs
+348–367 (exact). Editability: 36 overlays — each card is 5 separate
+overlays (body, icon tile, glyph SVG, stat, title), each strip tile
+is tile + icon, pill + 4 label overlays. Round 1 fixes: title
+fontSize 38→44 (Geist runs narrower than the reference font at
+matched cap), strip tiles 108→125 design px, card entrance 0.2→0.15s.
+Engine note: glyph SVGs carry a dummy <linearGradient> so the
+compositor takes the raster path (isComplexHierarchicalSvg) and
+honours XML fills. Residuals: stat-text colours are estimates from
+noisy samples; the marquee's exact wrap/step mechanics are a slow
+drift + hops; topo is a seeded procedural field. Catalog after
+Scene 3: 139 templates (66 clips + 73 full, read from the app drawer
+— never hand-count).
+
+**Scene 4 ("Light Tunnel · Logo Lockup", 9.75–12.0s) — DONE 4 Dec 2026.**
+Template `full-clone-light-tunnel-logo-lockup` (2.35s, square-1-1).
+White flash (peaks ~10.0s) clears into a dark purple radial tunnel
+with a cyan-white centre glow; a pink ring expands (radius ~115→170
+ref px, 24fps-measured) with a fainter outer purple ring; the app
+icon pops in 0.35–0.5s, the wordmark fades in 0.45–0.7s, the
+"Download free" pill pops in 0.6–0.75s. Verified live (verify.cjs +
+canvas-shot, zero page errors): 25 keyframe clip bars (= expected
+count), 3/3 seeks land, clip editor opens; canvas vs ref at t=1.25
+(ref 11.0s): wordmark x 178–305 vs ref 183–307, y 245–267 vs
+245–274; pill sat-blue x 129–351 vs 126–353, y 347–382 vs ~348–382;
+ring right edge x 359 vs ref 357; flash at 0.25s mean 252.7 vs ref
+~213–247 at peak. Editability: 10 overlays, each with its own clips
+(bg, tunnel glow, 2 rings, icon, star, wordmark, pill, pill text,
+flash). Round 1 fix: wordmark fontSize 60→65 + letterSpacing 10
+(the reference tracks the wordmark wide — Geist at matched cap ran
+42 ref px narrower). Engine note: ring/star SVGs carry a dummy
+<linearGradient> so the compositor takes the raster path. Residuals:
+the tunnel's multi-ring pulse is one pink + one purple ring; the
+icon gradient is a flat fill; the post-flash glow pulse is not
+modelled; bg corner asymmetry not modelled. Catalog after Scene 4:
+140 templates (66 clips + 74 full, read from the app drawer — never
+hand-count).
+
+**Video #8 COMPLETE: all 4 scenes cloned and verified.**
 
 ## Re-verification pass (Daniel, 3 Dec 2026 ~16:31 WAT — after the demo video)
 
@@ -551,7 +1206,8 @@ Five read-only analysts re-compared all 32 shipped templates
 creative-freedom check. Fixes are applied centrally afterwards,
 one commit per fix, never pushed. **Video #6 is PAUSED at Scene
 2 (WIP commit ea68d30, canvas check still pending) until this
-pass is done.**
+pass is done.** (Update 4 Dec 2026: video #6 resumed — Scene 2
+rebuilt + verified, see the video #6 section; Scenes 3–11 remain.)
 
 **Video #3 fomo — ANALYSED 3 Dec 2026 (1 template). Verdict: NOT
 clean. 13 deviations, 4 major.** Probe: 177 clip bars == 177

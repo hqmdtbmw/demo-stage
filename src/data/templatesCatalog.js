@@ -759,6 +759,192 @@ function gridWindowSvg(gap = 60, color = '#34D399', w = 1280, h = 720) {
   for (let y = 0; y <= h; y += gap) s += `<line x1="0" y1="${y}" x2="${w}" y2="${y}" stroke="${color}" stroke-width="2"/>`;
   return s + '</svg>';
 }
+// Plan 2 (video #8 "Topo Kinetic", Scene 1 "Plan Your Day"): the reference
+// background is a living topographic-contour shader — dense wobbly closed
+// contour rings in bright green on a dark green-black field. topoContourSvg
+// builds a seeded procedural stand-in: nested wobbly rings (Catmull-Rom
+// smoothed polar blobs) around scattered centres, stroked #3BC7A2 with a
+// few #6BFFDE accents, over a dark vertical gradient. The <linearGradient>
+// forces the compositor's raster path (isComplexHierarchicalSvg), so the
+// XML stroke-widths are honoured by the browser instead of the math path's
+// ov.strokeWidth scaling. Spec: .reanimate/topo-kinetic/spec.md.
+function topoContourSvg(seed = 11, w = 1000, h = 1000) {
+  let v = seed;
+  const rnd = () => { v = (v * 16807) % 2147483647; return v / 2147483647; };
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="tbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#032B1D"/><stop offset="1" stop-color="#01170F"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#tbg)"/>`;
+  const centres = 22;
+  for (let c = 0; c < centres; c++) {
+    const cx = rnd() * w, cy = rnd() * h;
+    const rings = 3 + Math.floor(rnd() * 4);
+    const baseR = 25 + rnd() * 75;
+    const p1 = rnd() * Math.PI * 2, p2 = rnd() * Math.PI * 2;
+    for (let r = 0; r < rings; r++) {
+      const R = baseR + r * (22 + rnd() * 14);
+      const pts = [];
+      const n = 14;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const wob = 1 + 0.28 * Math.sin(3 * a + p1) + 0.16 * Math.sin(5 * a + p2);
+        pts.push([cx + R * wob * Math.cos(a), cy + R * wob * Math.sin(a)]);
+      }
+      let d = `M ${pts[0][0].toFixed(0)} ${pts[0][1].toFixed(0)}`;
+      for (let i = 0; i < n; i++) {
+        const p0 = pts[(i - 1 + n) % n], pa = pts[i], pb = pts[(i + 1) % n], pc = pts[(i + 2) % n];
+        const c1x = pa[0] + (pb[0] - p0[0]) / 6, c1y = pa[1] + (pb[1] - p0[1]) / 6;
+        const c2x = pb[0] - (pc[0] - pa[0]) / 6, c2y = pb[1] - (pc[1] - pa[1]) / 6;
+        d += ` C ${c1x.toFixed(0)} ${c1y.toFixed(0)} ${c2x.toFixed(0)} ${c2y.toFixed(0)} ${pb[0].toFixed(0)} ${pb[1].toFixed(0)}`;
+      }
+      const bright = rnd() < 0.18;
+      const op = (0.35 + rnd() * 0.55).toFixed(2);
+      s += `<path d="${d} Z" fill="none" stroke="${bright ? '#6BFFDE' : '#3BC7A2'}" stroke-width="3" stroke-opacity="${op}"/>`;
+    }
+  }
+  return s + '</svg>';
+}
+// Plan 2 (video #8 "Topo Kinetic", Scene 2 "Faster Sharper"): the same
+// seeded procedural contour field as topoContourSvg, but on the light
+// lavender-grey palette the reference cuts to at 3.0s — settled bg mean
+// (208,211,229), corner mean (176,178,208), contour lines median
+// (187,190,220). Same <linearGradient> trick, so the compositor's raster
+// path honours the XML stroke-widths. Spec: .reanimate/topo-kinetic/spec.md.
+function topoContourSvgLight(seed = 23, w = 1000, h = 1000) {
+  let v = seed;
+  const rnd = () => { v = (v * 16807) % 2147483647; return v / 2147483647; };
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="tbgL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DBDEEF"/><stop offset="1" stop-color="#C6C9DE"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#tbgL)"/>`;
+  const centres = 22;
+  for (let c = 0; c < centres; c++) {
+    const cx = rnd() * w, cy = rnd() * h;
+    const rings = 3 + Math.floor(rnd() * 4);
+    const baseR = 25 + rnd() * 75;
+    const p1 = rnd() * Math.PI * 2, p2 = rnd() * Math.PI * 2;
+    for (let r = 0; r < rings; r++) {
+      const R = baseR + r * (22 + rnd() * 14);
+      const pts = [];
+      const n = 14;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const wob = 1 + 0.28 * Math.sin(3 * a + p1) + 0.16 * Math.sin(5 * a + p2);
+        pts.push([cx + R * wob * Math.cos(a), cy + R * wob * Math.sin(a)]);
+      }
+      let d = `M ${pts[0][0].toFixed(0)} ${pts[0][1].toFixed(0)}`;
+      for (let i = 0; i < n; i++) {
+        const p0 = pts[(i - 1 + n) % n], pa = pts[i], pb = pts[(i + 1) % n], pc = pts[(i + 2) % n];
+        const c1x = pa[0] + (pb[0] - p0[0]) / 6, c1y = pa[1] + (pb[1] - p0[1]) / 6;
+        const c2x = pb[0] - (pc[0] - pa[0]) / 6, c2y = pb[1] - (pc[1] - pa[1]) / 6;
+        d += ` C ${c1x.toFixed(0)} ${c1y.toFixed(0)} ${c2x.toFixed(0)} ${c2y.toFixed(0)} ${pb[0].toFixed(0)} ${pb[1].toFixed(0)}`;
+      }
+      const bright = rnd() < 0.18;
+      const op = (0.35 + rnd() * 0.55).toFixed(2);
+      s += `<path d="${d} Z" fill="none" stroke="${bright ? '#C6C9E8' : '#A9AED6'}" stroke-width="3" stroke-opacity="${op}"/>`;
+    }
+  }
+  return s + '</svg>';
+}
+// Plan 2 (video #8 "Topo Kinetic", Scene 3 "Bento Grid"): glyph SVGs for
+// the card icons and the bottom tile strip. Each SVG carries a
+// <linearGradient> (same colour both stops) so the compositor takes the
+// raster path (isComplexHierarchicalSvg) and honours the XML fills — the
+// math path would rescale strokes and mangle paths. Gradient ids are
+// unique per overlay (prefix) so several glyphs can coexist.
+function tk3GlyphSvg(kind, color, gid) {
+  const inner = kind === 'bolt'
+    ? `<polygon points="18,2 8,16 14,16 12,28 23,12 16,12" fill="url(#${gid})"/>`
+    : kind === 'diamond'
+      ? `<polygon points="15,4 26,15 15,26 4,15" fill="url(#${gid})"/>`
+      : `<circle cx="15" cy="15" r="9" fill="none" stroke="url(#${gid})" stroke-width="3"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}"/><stop offset="1" stop-color="${color}"/></linearGradient></defs>${inner}</svg>`;
+}
+function tk3StripIconSvg(kind, gid) {
+  const inner = kind === 'x'
+    ? `<path d="M9 9 L21 21 M21 9 L9 21" stroke="url(#${gid})" stroke-width="3" stroke-linecap="round" fill="none"/>`
+    : kind === 'diamond'
+      ? `<polygon points="15,6 24,15 15,24 6,15" fill="url(#${gid})"/>`
+      : kind === 'target'
+        ? `<circle cx="15" cy="15" r="9" fill="none" stroke="url(#${gid})" stroke-width="3"/><circle cx="15" cy="15" r="3.5" fill="url(#${gid})"/>`
+        : `<polygon points="12,7 24,15 12,23" fill="url(#${gid})"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient></defs>${inner}</svg>`;
+}
+// One bento card = 5 separate overlays (body, icon tile, glyph, stat,
+// title) sharing one slide-in (from x-8, opacity 0 → settled, 0.2s).
+function tk3CardClips(p, x, y, t0) {
+  return [
+    { id: p + '-hide', label: 'Holds', startTime: 0, endTime: t0, easing: 'linear', from: { x: x - 8, y, scale: 1, opacity: 0 }, to: { x: x - 8, y, scale: 1, opacity: 0 } },
+    { id: p + '-in', label: 'Slides In', startTime: t0, endTime: t0 + 0.15, easing: 'outCubic', from: { x: x - 8, y, scale: 1, opacity: 0 }, to: { x, y, scale: 1, opacity: 1 } },
+    { id: p + '-hold', label: 'Holds', startTime: t0 + 0.15, endTime: 3.6, easing: 'linear', from: { x, y, scale: 1, opacity: 1 }, to: { x, y, scale: 1, opacity: 1 } },
+  ];
+}
+function tk3CardOverlays(o) {
+  const glyphColor = o.glyph === 'bolt' ? '#F0C93C' : '#2FD0A0';
+  return [
+    { id: 'shp-' + o.p + '-card', type: 'shape', name: 'Card · ' + o.label, shapeId: 'sharp-rect', boxW: 431, boxH: 198, fillColor: '#082826', fillOpacity: 100, strokeColor: '#082826', strokeWidth: 0, cornerRadius: 25, rotation: 0, animStyle: 'none', animation: 'none', x: o.cx, y: o.cy, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.6, speed: 1, animations: tk3CardClips(o.p + '-card', o.cx, o.cy, o.t0) },
+    { id: 'shp-' + o.p + '-tile', type: 'shape', name: 'Card Icon · ' + o.label, shapeId: 'sharp-rect', boxW: 67, boxH: 67, fillColor: '#0E332C', fillOpacity: 100, strokeColor: '#0E332C', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', animation: 'none', x: o.ix, y: o.iy, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.6, speed: 1, animations: tk3CardClips(o.p + '-tile', o.ix, o.iy, o.t0) },
+    { id: 'svg-' + o.p + '-glyph', type: 'svg', name: 'Card Glyph · ' + o.label, svgXml: tk3GlyphSvg(o.glyph, glyphColor, o.p + '-g'), boxW: 30, boxH: 30, color: glyphColor, accentColor: glyphColor, overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: o.ix, y: o.iy, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.6, speed: 1, animations: tk3CardClips(o.p + '-glyph', o.ix, o.iy, o.t0) },
+    makeTextOv({ id: 'txt-' + o.p + '-stat', name: 'Card Stat · ' + o.stat, text: o.stat, fontSize: 31, fontWeight: 600, color: o.statColor, autoContrast: false, rotation: 0, x: o.sx, y: o.sy, opacity: 0, startTime: 0, duration: 3.6, animation: 'none', kineticPreset: 'none', animations: tk3CardClips(o.p + '-stat', o.sx, o.sy, o.t0) }),
+    makeTextOv({ id: 'txt-' + o.p + '-title', name: 'Card Title · ' + o.title, text: o.title, fontSize: 44, fontWeight: 700, color: '#EAFBFC', autoContrast: false, rotation: 0, x: o.tx, y: o.ty, opacity: 0, startTime: 0, duration: 3.6, animation: 'none', kineticPreset: 'none', animations: tk3CardClips(o.p + '-title', o.tx, o.ty, o.t0) }),
+  ];
+}
+// One bottom-strip tile: green tile + white icon, rising in 0.65–1.0s
+// then drifting right at 6.25 stage units/s. x0 = x at t=1.0.
+// Real marquee: tiles drift right at the measured 6.25 units/s and WRAP —
+// a tile that runs fully off the right edge (x = +56.25) teleports to the
+// left end (x = -53.3, one 7-tile span back) and drifts in again, so the
+// strip never empties. 7 tiles at 15.65 pitch span 109.55 units, wider
+// than the 100-unit stage, so coverage is continuous.
+function tk3StripTile(o) {
+  const P = 15.65;
+  const V = 6.25;
+  const RIGHT = 56.25;
+  const SPAN = P * 7;
+  const segs = [];
+  let t = 1.0, x = o.x0;
+  while (t < 3.6 - 1e-9) {
+    const tw = t + (RIGHT - x) / V;
+    const tn = Math.min(3.6, tw);
+    segs.push([t, tn, x, x + V * (tn - t)]);
+    if (tn >= 3.6 - 1e-9) break;
+    t = tn; x = RIGHT - SPAN;
+  }
+  const drift = segs.map((sg, i) => ({ id: o.p + '-drift' + i, label: 'Marquee', startTime: +sg[0].toFixed(3), endTime: +sg[1].toFixed(3), easing: 'linear', from: { x: +sg[2].toFixed(2), y: o.y, scale: 1, opacity: 1 }, to: { x: +sg[3].toFixed(2), y: o.y, scale: 1, opacity: 1 } }));
+  const rise = (id, x) => [
+    { id: id + '-hide', label: 'Holds', startTime: 0, endTime: 0.65, easing: 'linear', from: { x, y: o.y + 12, scale: 1, opacity: 0 }, to: { x, y: o.y + 12, scale: 1, opacity: 0 } },
+    { id: id + '-in', label: 'Rises In', startTime: 0.65, endTime: 1.0, easing: 'outCubic', from: { x, y: o.y + 12, scale: 1, opacity: 0 }, to: { x, y: o.y, scale: 1, opacity: 1 } },
+    ...drift,
+  ];
+  return [
+    { id: 'shp-' + o.p + '-tile', type: 'shape', name: 'Strip Tile · ' + o.icon, shapeId: 'sharp-rect', boxW: 125, boxH: 125, fillColor: '#28BC8B', fillOpacity: 100, strokeColor: '#28BC8B', strokeWidth: 0, cornerRadius: 20, rotation: 0, animStyle: 'none', animation: 'none', x: o.x0, y: o.y, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.6, speed: 1, animations: rise(o.p + '-tile', o.x0) },
+    { id: 'svg-' + o.p + '-icon', type: 'svg', name: 'Strip Icon · ' + o.icon, svgXml: tk3StripIconSvg(o.icon, o.p + '-g'), boxW: 30, boxH: 30, color: '#FFFFFF', accentColor: '#FFFFFF', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: o.x0, y: o.y, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.6, speed: 1, animations: rise(o.p + '-icon', o.x0) },
+  ];
+}
+// One pill label: visible only during its hop window [t0, t1], at the
+// pill's x for that window; fades out in 0.05s when the pill hops on.
+function tk3PillLabel(o) {
+  const outEnd = Math.min(o.t1 + 0.05, 3.6);
+  const clips = [
+    { id: o.p + '-hide', label: 'Holds', startTime: 0, endTime: o.t0, easing: 'linear', from: { x: o.x, y: 24.4, scale: 1, opacity: 0 }, to: { x: o.x, y: 24.4, scale: 1, opacity: 0 } },
+    { id: o.p + '-in', label: 'Shows', startTime: o.t0, endTime: Math.min(o.t0 + 0.1, o.t1), easing: 'linear', from: { x: o.x, y: 24.4, scale: 1, opacity: 0 }, to: { x: o.x, y: 24.4, scale: 1, opacity: 1 } },
+    { id: o.p + '-hold', label: 'Holds', startTime: Math.min(o.t0 + 0.1, o.t1), endTime: o.t1, easing: 'linear', from: { x: o.x, y: 24.4, scale: 1, opacity: 1 }, to: { x: o.x, y: 24.4, scale: 1, opacity: 1 } },
+  ];
+  if (o.t1 < 3.6) {
+    clips.push(
+      { id: o.p + '-out', label: 'Hides', startTime: o.t1, endTime: outEnd, easing: 'linear', from: { x: o.x, y: 24.4, scale: 1, opacity: 1 }, to: { x: o.x, y: 24.4, scale: 1, opacity: 0 } },
+      { id: o.p + '-gone', label: 'Holds', startTime: outEnd, endTime: 3.6, easing: 'linear', from: { x: o.x, y: 24.4, scale: 1, opacity: 0 }, to: { x: o.x, y: 24.4, scale: 1, opacity: 0 } },
+    );
+  }
+  return [makeTextOv({ id: 'txt-' + o.p, name: 'Strip Pill · ' + o.text, text: o.text, fontSize: 28, fontWeight: 600, color: '#23232B', autoContrast: false, rotation: 0, x: o.x, y: 24.4, opacity: 0, startTime: 0, duration: 3.6, animation: 'none', kineticPreset: 'none', animations: clips })];
+}
+// Plan 2 (video #8 "Topo Kinetic", Scene 4 "Light Tunnel"): ring + star
+// SVGs. Each carries a <linearGradient> so the compositor takes the
+// raster path (isComplexHierarchicalSvg) and honours the XML stroke /
+// fill widths — the math path would rescale them.
+function tk4RingSvg(color, gid, width) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${color}"/><stop offset="1" stop-color="${color}"/></linearGradient></defs><circle cx="500" cy="500" r="240" fill="none" stroke="url(#${gid})" stroke-width="${width}"/></svg>`;
+}
+function tk4StarSvg(gid) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient></defs><polygon points="28,0 33,23 56,28 33,33 28,56 23,33 0,28 23,23" fill="url(#${gid})"/></svg>`;
+}
+function tk4BgSvg() {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><defs><radialGradient id="tk4bg" cx="0.5" cy="0.5" r="0.75"><stop offset="0" stop-color="#CDF0EC"/><stop offset="0.35" stop-color="#7A5CD6"/><stop offset="0.7" stop-color="#3A1E6E"/><stop offset="1" stop-color="#14062A"/></radialGradient></defs><rect width="1000" height="1000" fill="url(#tk4bg)"/></svg>`;
+}
 function flowerOutlineSvg(size = 720) {
   const c = size / 2, R = size * 0.30, r = size * 0.20;
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">`;
@@ -903,6 +1089,153 @@ function fomoBarsSvg(w = 120, h = 60) {
   return s + '</svg>';
 }
 
+// Plan 2 re-verify (Worker E, 4 Dec 2026): the fomo charts were ONE fused
+// SVG each — individual candles/bars not UI-editable. The fomo*Shapes
+// helpers below split each chart into per-candle / per-bar shape overlays
+// with the parent's clips re-based to each piece's own centre, so the
+// motion is unchanged. Render identity: the SVG math path strokes every
+// rect with a 1.2-unit line in its own colour (ov.strokeWidth 0 -> the
+// 1.2 floor), so each split shape carries the same fill + a 1.2 stroke
+// in the same colour. Geometry: every chart overlay maps its viewBox 1:1
+// onto design px (boxW/boxH == viewBox), and stage % maps to design px
+// at 11.9 px per x-% / 10 px per y-% (1190x1000 design canvas, fb-post).
+const FOMO_PX_PER_XPCT = 11.9;
+const FOMO_PX_PER_YPCT = 10;
+const fomoR2 = (v) => Math.round(v * 100) / 100;
+function fomoChartShape(id, name, cxPct, cyPct, boxW, boxH, fill, opts, clips, startTime, duration) {
+  return {
+    id: 'shp-' + id, type: 'shape', name, shapeId: opts.shapeId || 'sharp-rect',
+    boxW, boxH, fillColor: fill, fillOpacity: opts.fillOpacity ?? 100,
+    strokeColor: opts.strokeColor || fill, strokeWidth: opts.strokeWidth ?? 1.2,
+    cornerRadius: opts.cornerRadius || 0, rotation: 0, animStyle: 'none',
+    x: cxPct, y: cyPct, scale: 1, opacity: opts.opacity ?? 1,
+    behind: false, hidden: false, shadow: false,
+    startTime, duration, speed: 1, animations: clips,
+  };
+}
+function fomoPlaceholderImg(color) {
+  // Solid-colour placeholder for an avatar/coin image slot: a 64x64 SVG
+  // data URI, so the slot renders exactly like the flat circle it replaces
+  // (same fill, clipped to a circle by the overlay's clipMask) until the
+  // user drops a real image in via the inspector's "Replace Image…". The
+  // # in the colour must be percent-encoded, so the whole SVG goes through
+  // encodeURIComponent (same pattern as getTransparentSvgRaster).
+  return 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="' + color + '"/></svg>');
+}
+function fomoHypeCandleShapes() {
+  // HYPE phone chart: fomoCandlesSvg(200,150) at (24.75, 38.75), box
+  // 200x150, clips fomoIn 0-0.1 + fomoOutUp 1.8-1.9, startTime 0, dur 1.9.
+  // seq/tops/hts copied from fomoCandlesSvg (20 candles, step 10, body
+  // 5.5 wide, wick 1.2 wide, wick extends 0.06h past the body each end).
+  // The dashed guide line (y 41%) renders SOLID in the math path
+  // (dasharray is ignored, 1.2-unit stroke, 50% opacity), so it becomes
+  // one pill shape (round caps) at the same size and opacity.
+  const seq = [0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1];
+  const tops = [0.05, 0.12, 0.08, 0.15, 0.35, 0.45, 0.55, 0.65, 0.30, 0.25, 0.20, 0.28, 0.50, 0.55, 0.45, 0.60, 0.55, 0.50, 0.45, 0.55];
+  const hts = [0.25, 0.30, 0.35, 0.25, 0.30, 0.25, 0.20, 0.15, 0.25, 0.30, 0.35, 0.25, 0.20, 0.25, 0.30, 0.20, 0.25, 0.30, 0.25, 0.20];
+  const left = 24.75 * FOMO_PX_PER_XPCT - 100; // chart left edge, design px
+  const top = 38.75 * FOMO_PX_PER_YPCT - 75; // chart top edge, design px
+  const out = [];
+  for (let i = 0; i < 20; i++) {
+    const col = seq[i] === 1 ? '#22C55E' : '#EF4444';
+    const cx = fomoR2((left + 10 * i + 5) / FOMO_PX_PER_XPCT);
+    const cy = fomoR2((top + tops[i] * 150 + (hts[i] * 150) / 2) / FOMO_PX_PER_YPCT);
+    const n = String(i + 1).padStart(2, '0');
+    const clips = (p) => [...fomoIn(p, cx, cy, 0, 0.1), ...fomoOutUp(p, cx, cy, 1.8, 1.9)];
+    out.push(fomoChartShape(`fomo-h-c${n}w`, `HYPE Candles · C${i + 1} Wick`, cx, cy, 1.2, fomoR2(hts[i] * 150 + 18), col, {}, clips(`fomo-h-c${n}w`), 0, 1.9));
+    out.push(fomoChartShape(`fomo-h-c${n}b`, `HYPE Candles · C${i + 1} Body`, cx, cy, 5.5, fomoR2(hts[i] * 150), col, {}, clips(`fomo-h-c${n}b`), 0, 1.9));
+  }
+  const lineY = fomoR2((top + 0.41 * 150) / FOMO_PX_PER_YPCT);
+  // NOTE: the 50% alpha lives in fillOpacity, NOT overlay opacity — a
+  // clip-keyed opacity is absolute and wins over the static value while
+  // the clip covers the playhead (compositor.js), so static opacity 0.5
+  // would render at 1.0 between the in/out clips. fillOpacity is never
+  // keyed by these clips. It is 12, not 50: the SVG math path renders the
+  // 1.2-unit line ~4-5x fainter than the naive model (measured base peak
+  // +15 green at a clean gap vs +66 for a 1px pill at fillOpacity 50), and
+  // the shape engine floors the pill to 1 canvas px, so 12 matches the
+  // fused SVG's peak at this stage size.
+  out.push(fomoChartShape('fomo-h-line', 'HYPE Candles · Guide Line', 24.75, lineY, 200, 1.2, '#22C55E',
+    { shapeId: 'pill', strokeWidth: 0, cornerRadius: 0.6, fillOpacity: 12 },
+    [...fomoIn('fomo-h-line', 24.75, lineY, 0, 0.1), ...fomoOutUp('fomo-h-line', 24.75, lineY, 1.8, 1.9)], 0, 1.9));
+  return out;
+}
+
+function fomoBtcCandleShapes() {
+  // BTC trade-card chart: fomoCandlesTallSvg(180,397) at (-42.45, 0), box
+  // 180x397, one Slide In clip 3.0-3.5, startTime 3.0, dur 1.0.
+  // seq/tops/hts copied from fomoCandlesTallSvg (8 candles, step 22.5,
+  // body 13.95 wide, wick 3.15 wide, wick extends 0.08h past the body
+  // each end). The parent's clip slides from x -56.7 to -42.45 (delta
+  // -14.25) with no scale/blur keys, so each piece's clip mirrors that
+  // exactly: from {x: cx - 14.25, y: cy, opacity: 0} to {x: cx, y: cy,
+  // opacity: 1}.
+  const seq = [1, 0, 1, 0, 0, 1, 0, 1];
+  const tops = [0.15, 0.0, 0.25, 0.10, 0.35, 0.20, 0.30, 0.45];
+  const hts = [0.55, 0.40, 0.50, 0.60, 0.30, 0.45, 0.35, 0.25];
+  const left = -42.45 * FOMO_PX_PER_XPCT - 90; // chart left edge, design px
+  const top = 0 * FOMO_PX_PER_YPCT - 198.5; // chart top edge, design px
+  const out = [];
+  for (let i = 0; i < 8; i++) {
+    const col = seq[i] === 1 ? '#22C55E' : '#EF4444';
+    const cx = fomoR2((left + 22.5 * i + 11.25) / FOMO_PX_PER_XPCT);
+    const cy = fomoR2((top + tops[i] * 397 + (hts[i] * 397) / 2) / FOMO_PX_PER_YPCT);
+    const n = String(i + 1).padStart(2, '0');
+    const clips = (pr) => [{ id: pr + '-in', label: 'Slide In', startTime: 3.0, endTime: 3.5, easing: 'outCubic', from: { x: fomoR2(cx - 14.25), y: cy, opacity: 0 }, to: { x: cx, y: cy, opacity: 1 } }];
+    out.push(fomoChartShape(`fomo-btc-c${n}w`, `BTC Candles · C${i + 1} Wick`, cx, cy, 3.15, fomoR2(hts[i] * 397 + 63.52), col, {}, clips(`fomo-btc-c${n}w`), 3.0, 1.0));
+    out.push(fomoChartShape(`fomo-btc-c${n}b`, `BTC Candles · C${i + 1} Body`, cx, cy, 13.95, fomoR2(hts[i] * 397), col, {}, clips(`fomo-btc-c${n}b`), 3.0, 1.0));
+  }
+  return out;
+}
+function fomoBarChartShapes(row) {
+  // Bar charts: fomoBarsSvg() (120x60) at (-16, -40) for r1 and (-16, 26.7)
+  // for r2. 10 bars: bh = 10 + i*5, x = 4 + i*12, width 8, rx 2, fill
+  // #6D6DF0, no stroke attr — so the math path strokes each bar with its
+  // 1.2-unit line in ov.color (#6D6DF0), like the candles. NOTE the SVG's
+  // rx=2 is DEAD for the render: the math path builds rects as sharp
+  // 4-corner polygons (svgMathAnimator.js rect branch ignores rx), so the
+  // split bars are sharp-rect with cornerRadius 0 — a cornerRadius 2
+  // would cut the fill corners the fused SVG never had.
+  // r1: clips fomoIn 0.1-0.4 + fomoOutUp 1.6-1.9, startTime 0.1, dur 1.8.
+  // r2: only fomoOutUp 3.0-3.3, startTime 0, dur 3.3.
+  const isR1 = row === 'r1';
+  const top = (isR1 ? -40 : 26.7) * FOMO_PX_PER_YPCT - 30; // chart top, design px
+  const left = -16 * FOMO_PX_PER_XPCT - 60; // chart left edge, design px
+  const out = [];
+  for (let i = 0; i < 10; i++) {
+    const bh = 10 + i * 5;
+    const cx = fomoR2((left + 12 * i + 8) / FOMO_PX_PER_XPCT);
+    const cy = fomoR2((top + 60 - bh / 2) / FOMO_PX_PER_YPCT);
+    const n = String(i + 1).padStart(2, '0');
+    const clips = isR1
+      ? (pr) => [...fomoIn(pr, cx, cy, 0.1, 0.4), ...fomoOutUp(pr, cx, cy, 1.6, 1.9)]
+      : (pr) => fomoOutUp(pr, cx, cy, 3.0, 3.3);
+    out.push(fomoChartShape(`fomo-${row}-bar${n}`, `Bar Chart ${row.toUpperCase()} · Bar ${i + 1}`, cx, cy, 8, bh, '#6D6DF0',
+      {}, clips(`fomo-${row}-bar${n}`), isR1 ? 0.1 : 0, isR1 ? 1.8 : 3.3));
+  }
+  return out;
+}
+function fomoBtcLineShape() {
+  // BTC dotted line: fomoDottedLineSvg(560) at (-29.9, 4.9), box 477x8,
+  // viewBox 560x8. It renders SOLID in the math path (dasharray ignored)
+  // as a THICK band, not a hairline: the overlay has no strokeWidth, so
+  // the math path uses its 2.4 default, scaled by vb.w/100 = 5.6 ->
+  // baseStrokeW 13.44 viewBox units = 13.44 * (477/560) = 11.45 design
+  // px wide (svgMathAnimator.js:697), with round caps extending a further
+  // half-width past each end, so the pill is 477 + 11.45 = 488.5 long.
+  // The line sits 4*0.852 = 3.41 design px below the box top (box top =
+  // 4.9*10 - 4 = 45 -> line centre y 48.41 -> 4.84%).
+  // fillOpacity 36, not 60: the band's plateau measures G 78 on black
+  // (effective alpha 0.36, ~0.6x the SVG's stroke-opacity 0.6 — same
+  // unexplained attenuation the HYPE line shows). Clips: the parent's
+  // fomoFade 3.0-3.1.
+  const lineY = fomoR2((45 + 4 * 0.852) / FOMO_PX_PER_YPCT);
+  return fomoChartShape('fomo-btc-line', 'BTC · Dotted Line', -29.9, lineY, 488.5, 11.45, '#22C55E',
+    { shapeId: 'pill', strokeWidth: 0, cornerRadius: 5.73, fillOpacity: 36 },
+    fomoFade('fomo-btc-line', -29.9, lineY, 3.0, 3.1, false), 3.0, 1.0);
+}
+
 // Plan 2 (video #1 crypto spot, 0.0-5.7s): jagged B&W rock silhouette
 // for quadrant bottoms, the orbit-ring + star wordmark, the black swirl
 // backdrop, the 3-segment red chart line, and the procedural globe.
@@ -1024,10 +1357,14 @@ function csFlagDotSvg(color) {
 function csCoinSvg() {
   // Coin dot for the S3 closing pill. Stage (-30.2, +24.9), measured
   // from ref frame 0057 (the S1 coin is a separate shape overlay).
-  // ViewBox coords from stage coords (BL quadrant centre -25, +25):
-  // vbX = (sx+50)*12.8, vbY = sy*7.2.
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">'
-    + '<circle cx="253.4" cy="179.3" r="12" fill="#1D7FD6"/></svg>';
+  // TIGHT 34x34 dot at its real position: the old 640x360 full-quadrant
+  // SVG claimed the whole BL quadrant for hit-testing, so clicking the
+  // pill (or empty space) selected this 12px dot, and once selected its
+  // retained bounds trapped every later click in the quadrant (W1 bug
+  // (c), 4 Dec 2026). Rendered diameter 34 design px matches the old
+  // 12px-radius circle in the 640x360 box.
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 34" width="34" height="34">'
+    + '<circle cx="17" cy="17" r="17" fill="#1D7FD6"/></svg>';
 }
 
 // ---- Plan 2, video #2 Island helpers ----
@@ -1220,6 +1557,23 @@ function islStatRow(o) {
 // is the full-frame starfield + planet (the planet is offset left so the
 // browser window sits over it and the edges show Earth). Only <circle>,
 // <ellipse> and M/L <path> — the renderer mangles `A` arcs (Scene 5).
+// HyperFrames logo mark: a diamond split green/blue (used for the tab icon,
+// the logo icon and the Dock's DemoPage tile).
+function diamondSvg() {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M50,8 L50,92 L8,50 Z" fill="#34D399" stroke="#34D399"/><path d="M50,8 L92,50 L50,92 Z" fill="#2563EB" stroke="#2563EB"/></svg>`;
+}
+// Portrait video-frame thumbnail: flat backdrop + person silhouette
+// (head + shoulders) + progress bar. No <text> (the renderer cannot do it).
+function thumbSvg(bg, band, skin, shirt) {
+  // Portrait video frame (ref frame 0027: thumbs ~11% wide x 24% tall).
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 250">`
+    + `<rect x="0" y="0" width="200" height="250" fill="${bg}" stroke="${bg}"/>`
+    + `<rect x="0" y="170" width="200" height="80" fill="${band}" stroke="${band}"/>`
+    + `<circle cx="100" cy="80" r="28" fill="${skin}" stroke="${skin}"/>`
+    + `<ellipse cx="100" cy="225" rx="62" ry="60" fill="${shirt}" stroke="${shirt}"/>`
+    + `<rect x="14" y="232" width="172" height="5" fill="#FFFFFF" fill-opacity="0.35" stroke="#FFFFFF" stroke-opacity="0.35"/>`
+    + `<rect x="14" y="232" width="96" height="5" fill="#FFFFFF" fill-opacity="0.9" stroke="#FFFFFF" stroke-opacity="0.9"/></svg>`;
+}
 function earthSvg(size = 400) {
   const c = size / 2, r = size * 0.46;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">`
@@ -1232,26 +1586,14 @@ function earthSvg(size = 400) {
     + `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#FFFFFF" stroke-width="5"/></svg>`;
 }
 function earthBgSvg(w = 1280, h = 720) {
-  // Deterministic starfield (seeded) + a large planet at the left edge.
-  let seed = 42;
-  const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">`
-    + `<rect width="${w}" height="${h}" fill="#0B0B12"/>`;
-  for (let i = 0; i < 160; i++) {
-    const x = (rnd() * w).toFixed(0), y = (rnd() * h).toFixed(0), r = (0.8 + rnd() * 1.6).toFixed(1);
-    s += `<circle cx="${x}" cy="${y}" r="${r}" fill="#FFFFFF" fill-opacity="${(0.3 + rnd() * 0.6).toFixed(2)}"/>`;
-  }
-  // The planet: a big blue disc centred off-frame left, so its curved
-  // limb shows at the left edge and its bulk fills the frame on zoom.
-  const cx = w * 0.18, cy = h * 0.62, r = w * 0.62;
-  s += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#1D4ED8"/>`;
-  s += `<ellipse cx="${cx - r * 0.3}" cy="${cy - r * 0.35}" rx="${r * 0.34}" ry="${r * 0.22}" fill="#22C55E" fill-opacity="0.85"/>`;
-  s += `<ellipse cx="${cx + r * 0.35}" cy="${cy + r * 0.1}" rx="${r * 0.3}" ry="${r * 0.2}" fill="#22C55E" fill-opacity="0.8"/>`;
-  s += `<ellipse cx="${cx - r * 0.05}" cy="${cy + r * 0.45}" rx="${r * 0.26}" ry="${r * 0.16}" fill="#15803D" fill-opacity="0.8"/>`;
-  s += `<ellipse cx="${cx - r * 0.45}" cy="${cy + r * 0.05}" rx="${r * 0.3}" ry="${r * 0.09}" fill="#FFFFFF" fill-opacity="0.55"/>`;
-  s += `<ellipse cx="${cx + r * 0.2}" cy="${cy - r * 0.55}" rx="${r * 0.36}" ry="${r * 0.1}" fill="#FFFFFF" fill-opacity="0.5"/>`;
-  s += `<ellipse cx="${cx + r * 0.1}" cy="${cy + r * 0.3}" rx="${r * 0.28}" ry="${r * 0.08}" fill="#FFFFFF" fill-opacity="0.45"/>`;
-  return s + '</svg>';
+  // Procedural Earth v3 (Plan 2 re-verify, S6/S7): dark navy ocean,
+  // starfield + limb arc, solid jagged-blob continents (Mexico /
+  // Central America top-centre so the 2.2x zoom lands on land),
+  // faint cloud wisps. Only <circle>/<ellipse>/M-L <path> (the
+  // renderer mangles `A` arcs); every fill carries stroke=<fill>;
+  // overlays using it set strokeWidth: 0. Generated deterministically
+  // (seed 20261203) — see /tmp/gen_earth3.py for the generator.
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="#05080F" stroke="#05080F"/><circle cx="1127" cy="26" r="0.9" fill="#FFFFFF" fill-opacity="0.35" stroke="#FFFFFF"/><circle cx="1147" cy="14" r="1.2" fill="#FFFFFF" fill-opacity="0.84" stroke="#FFFFFF"/><circle cx="883" cy="540" r="0.9" fill="#FFFFFF" fill-opacity="0.32" stroke="#FFFFFF"/><circle cx="720" cy="96" r="0.5" fill="#FFFFFF" fill-opacity="0.76" stroke="#FFFFFF"/><circle cx="591" cy="1" r="1.6" fill="#FFFFFF" fill-opacity="0.56" stroke="#FFFFFF"/><circle cx="381" cy="181" r="1.6" fill="#FFFFFF" fill-opacity="0.42" stroke="#FFFFFF"/><circle cx="534" cy="65" r="0.6" fill="#FFFFFF" fill-opacity="0.48" stroke="#FFFFFF"/><circle cx="118" cy="24" r="1.5" fill="#FFFFFF" fill-opacity="0.76" stroke="#FFFFFF"/><circle cx="592" cy="54" r="1.6" fill="#FFFFFF" fill-opacity="0.31" stroke="#FFFFFF"/><circle cx="535" cy="1" r="1.3" fill="#FFFFFF" fill-opacity="0.60" stroke="#FFFFFF"/><circle cx="176" cy="93" r="1.7" fill="#FFFFFF" fill-opacity="0.88" stroke="#FFFFFF"/><circle cx="894" cy="79" r="0.6" fill="#FFFFFF" fill-opacity="0.32" stroke="#FFFFFF"/><circle cx="166" cy="521" r="0.8" fill="#FFFFFF" fill-opacity="0.40" stroke="#FFFFFF"/><circle cx="243" cy="419" r="0.7" fill="#FFFFFF" fill-opacity="0.32" stroke="#FFFFFF"/><circle cx="162" cy="238" r="1.3" fill="#FFFFFF" fill-opacity="0.41" stroke="#FFFFFF"/><circle cx="502" cy="650" r="1.1" fill="#FFFFFF" fill-opacity="0.20" stroke="#FFFFFF"/><circle cx="454" cy="140" r="1.3" fill="#FFFFFF" fill-opacity="0.34" stroke="#FFFFFF"/><circle cx="776" cy="146" r="1.6" fill="#FFFFFF" fill-opacity="0.39" stroke="#FFFFFF"/><circle cx="442" cy="70" r="1.7" fill="#FFFFFF" fill-opacity="0.38" stroke="#FFFFFF"/><circle cx="73" cy="63" r="1.7" fill="#FFFFFF" fill-opacity="0.62" stroke="#FFFFFF"/><circle cx="213" cy="4" r="0.7" fill="#FFFFFF" fill-opacity="0.49" stroke="#FFFFFF"/><circle cx="620" cy="92" r="1.6" fill="#FFFFFF" fill-opacity="0.63" stroke="#FFFFFF"/><circle cx="1033" cy="492" r="0.7" fill="#FFFFFF" fill-opacity="0.16" stroke="#FFFFFF"/><circle cx="627" cy="10" r="0.9" fill="#FFFFFF" fill-opacity="0.72" stroke="#FFFFFF"/><circle cx="223" cy="46" r="0.9" fill="#FFFFFF" fill-opacity="0.60" stroke="#FFFFFF"/><circle cx="13" cy="18" r="0.6" fill="#FFFFFF" fill-opacity="0.46" stroke="#FFFFFF"/><circle cx="589" cy="464" r="1.1" fill="#FFFFFF" fill-opacity="0.30" stroke="#FFFFFF"/><circle cx="917" cy="705" r="1.4" fill="#FFFFFF" fill-opacity="0.29" stroke="#FFFFFF"/><circle cx="540" cy="143" r="0.8" fill="#FFFFFF" fill-opacity="0.46" stroke="#FFFFFF"/><circle cx="125" cy="150" r="1.6" fill="#FFFFFF" fill-opacity="0.60" stroke="#FFFFFF"/><circle cx="7" cy="84" r="1.4" fill="#FFFFFF" fill-opacity="0.66" stroke="#FFFFFF"/><circle cx="657" cy="123" r="1.4" fill="#FFFFFF" fill-opacity="0.85" stroke="#FFFFFF"/><circle cx="1258" cy="473" r="1.3" fill="#FFFFFF" fill-opacity="0.33" stroke="#FFFFFF"/><circle cx="824" cy="618" r="1.0" fill="#FFFFFF" fill-opacity="0.34" stroke="#FFFFFF"/><circle cx="259" cy="36" r="0.7" fill="#FFFFFF" fill-opacity="0.71" stroke="#FFFFFF"/><circle cx="952" cy="62" r="1.2" fill="#FFFFFF" fill-opacity="0.65" stroke="#FFFFFF"/><circle cx="1095" cy="171" r="0.7" fill="#FFFFFF" fill-opacity="0.39" stroke="#FFFFFF"/><circle cx="859" cy="81" r="0.6" fill="#FFFFFF" fill-opacity="0.59" stroke="#FFFFFF"/><circle cx="209" cy="25" r="1.0" fill="#FFFFFF" fill-opacity="0.72" stroke="#FFFFFF"/><circle cx="603" cy="91" r="1.0" fill="#FFFFFF" fill-opacity="0.60" stroke="#FFFFFF"/><circle cx="689" cy="253" r="1.7" fill="#FFFFFF" fill-opacity="0.32" stroke="#FFFFFF"/><circle cx="1008" cy="27" r="1.0" fill="#FFFFFF" fill-opacity="0.33" stroke="#FFFFFF"/><circle cx="728" cy="143" r="0.5" fill="#FFFFFF" fill-opacity="0.59" stroke="#FFFFFF"/><circle cx="635" cy="404" r="0.6" fill="#FFFFFF" fill-opacity="0.38" stroke="#FFFFFF"/><circle cx="407" cy="589" r="1.6" fill="#FFFFFF" fill-opacity="0.19" stroke="#FFFFFF"/><circle cx="514" cy="56" r="0.9" fill="#FFFFFF" fill-opacity="0.89" stroke="#FFFFFF"/><circle cx="760" cy="206" r="1.0" fill="#FFFFFF" fill-opacity="0.23" stroke="#FFFFFF"/><circle cx="81" cy="153" r="0.7" fill="#FFFFFF" fill-opacity="0.32" stroke="#FFFFFF"/><circle cx="198" cy="271" r="1.2" fill="#FFFFFF" fill-opacity="0.45" stroke="#FFFFFF"/><circle cx="64" cy="26" r="1.0" fill="#FFFFFF" fill-opacity="0.72" stroke="#FFFFFF"/><circle cx="225" cy="350" r="1.0" fill="#FFFFFF" fill-opacity="0.37" stroke="#FFFFFF"/><circle cx="854" cy="5" r="0.6" fill="#FFFFFF" fill-opacity="0.78" stroke="#FFFFFF"/><circle cx="235" cy="56" r="0.9" fill="#FFFFFF" fill-opacity="0.44" stroke="#FFFFFF"/><circle cx="840" cy="603" r="1.4" fill="#FFFFFF" fill-opacity="0.30" stroke="#FFFFFF"/><circle cx="862" cy="138" r="1.4" fill="#FFFFFF" fill-opacity="0.36" stroke="#FFFFFF"/><circle cx="921" cy="548" r="0.8" fill="#FFFFFF" fill-opacity="0.16" stroke="#FFFFFF"/><circle cx="743" cy="91" r="0.8" fill="#FFFFFF" fill-opacity="0.30" stroke="#FFFFFF"/><circle cx="883" cy="123" r="0.8" fill="#FFFFFF" fill-opacity="0.60" stroke="#FFFFFF"/><circle cx="545" cy="3" r="0.7" fill="#FFFFFF" fill-opacity="0.60" stroke="#FFFFFF"/><circle cx="911" cy="146" r="1.5" fill="#FFFFFF" fill-opacity="0.53" stroke="#FFFFFF"/><circle cx="181" cy="147" r="1.4" fill="#FFFFFF" fill-opacity="0.31" stroke="#FFFFFF"/><circle cx="277" cy="104" r="1.5" fill="#FFFFFF" fill-opacity="0.72" stroke="#FFFFFF"/><circle cx="771" cy="119" r="1.4" fill="#FFFFFF" fill-opacity="0.54" stroke="#FFFFFF"/><circle cx="539" cy="108" r="1.0" fill="#FFFFFF" fill-opacity="0.40" stroke="#FFFFFF"/><circle cx="117" cy="87" r="1.5" fill="#FFFFFF" fill-opacity="0.75" stroke="#FFFFFF"/><circle cx="854" cy="9" r="1.3" fill="#FFFFFF" fill-opacity="0.42" stroke="#FFFFFF"/><circle cx="251" cy="479" r="1.2" fill="#FFFFFF" fill-opacity="0.30" stroke="#FFFFFF"/><circle cx="56" cy="14" r="1.2" fill="#FFFFFF" fill-opacity="0.85" stroke="#FFFFFF"/><circle cx="584" cy="22" r="0.7" fill="#FFFFFF" fill-opacity="0.38" stroke="#FFFFFF"/><circle cx="947" cy="140" r="0.7" fill="#FFFFFF" fill-opacity="0.81" stroke="#FFFFFF"/><circle cx="77" cy="98" r="1.3" fill="#FFFFFF" fill-opacity="0.89" stroke="#FFFFFF"/><circle cx="567" cy="20" r="1.8" fill="#FFFFFF" fill-opacity="0.63" stroke="#FFFFFF"/><circle cx="868" cy="138" r="0.8" fill="#FFFFFF" fill-opacity="0.67" stroke="#FFFFFF"/><circle cx="1269" cy="107" r="1.7" fill="#FFFFFF" fill-opacity="0.66" stroke="#FFFFFF"/><circle cx="1125" cy="130" r="1.6" fill="#FFFFFF" fill-opacity="0.41" stroke="#FFFFFF"/><circle cx="754" cy="18" r="0.8" fill="#FFFFFF" fill-opacity="0.71" stroke="#FFFFFF"/><circle cx="108" cy="42" r="0.6" fill="#FFFFFF" fill-opacity="0.48" stroke="#FFFFFF"/><circle cx="692" cy="489" r="1.0" fill="#FFFFFF" fill-opacity="0.19" stroke="#FFFFFF"/><circle cx="79" cy="477" r="1.3" fill="#FFFFFF" fill-opacity="0.41" stroke="#FFFFFF"/><circle cx="1212" cy="3" r="1.0" fill="#FFFFFF" fill-opacity="0.85" stroke="#FFFFFF"/><circle cx="784" cy="144" r="1.6" fill="#FFFFFF" fill-opacity="0.32" stroke="#FFFFFF"/><circle cx="21" cy="59" r="1.6" fill="#FFFFFF" fill-opacity="0.89" stroke="#FFFFFF"/><circle cx="1193" cy="68" r="1.0" fill="#FFFFFF" fill-opacity="0.77" stroke="#FFFFFF"/><circle cx="1218" cy="88" r="1.8" fill="#FFFFFF" fill-opacity="0.78" stroke="#FFFFFF"/><circle cx="301" cy="685" r="1.0" fill="#FFFFFF" fill-opacity="0.30" stroke="#FFFFFF"/><circle cx="451" cy="127" r="1.0" fill="#FFFFFF" fill-opacity="0.85" stroke="#FFFFFF"/><circle cx="962" cy="120" r="0.8" fill="#FFFFFF" fill-opacity="0.39" stroke="#FFFFFF"/><circle cx="970" cy="20" r="1.3" fill="#FFFFFF" fill-opacity="0.52" stroke="#FFFFFF"/><circle cx="532" cy="130" r="1.1" fill="#FFFFFF" fill-opacity="0.52" stroke="#FFFFFF"/><circle cx="804" cy="148" r="0.7" fill="#FFFFFF" fill-opacity="0.43" stroke="#FFFFFF"/><circle cx="192" cy="676" r="0.7" fill="#FFFFFF" fill-opacity="0.39" stroke="#FFFFFF"/><circle cx="17" cy="220" r="1.8" fill="#FFFFFF" fill-opacity="0.16" stroke="#FFFFFF"/><circle cx="868" cy="534" r="0.5" fill="#FFFFFF" fill-opacity="0.20" stroke="#FFFFFF"/><circle cx="905" cy="142" r="0.6" fill="#FFFFFF" fill-opacity="0.65" stroke="#FFFFFF"/><circle cx="1050" cy="373" r="1.2" fill="#FFFFFF" fill-opacity="0.19" stroke="#FFFFFF"/><circle cx="1155" cy="483" r="1.1" fill="#FFFFFF" fill-opacity="0.35" stroke="#FFFFFF"/><circle cx="331" cy="59" r="0.8" fill="#FFFFFF" fill-opacity="0.84" stroke="#FFFFFF"/><circle cx="94" cy="578" r="1.4" fill="#FFFFFF" fill-opacity="0.36" stroke="#FFFFFF"/><circle cx="865" cy="142" r="0.7" fill="#FFFFFF" fill-opacity="0.56" stroke="#FFFFFF"/><circle cx="468" cy="35" r="1.0" fill="#FFFFFF" fill-opacity="0.76" stroke="#FFFFFF"/><circle cx="109" cy="47" r="1.8" fill="#FFFFFF" fill-opacity="0.65" stroke="#FFFFFF"/><circle cx="1141" cy="82" r="0.8" fill="#FFFFFF" fill-opacity="0.44" stroke="#FFFFFF"/><circle cx="850" cy="111" r="1.3" fill="#FFFFFF" fill-opacity="0.87" stroke="#FFFFFF"/><circle cx="1057" cy="123" r="1.3" fill="#FFFFFF" fill-opacity="0.41" stroke="#FFFFFF"/><circle cx="865" cy="98" r="1.0" fill="#FFFFFF" fill-opacity="0.82" stroke="#FFFFFF"/><circle cx="808" cy="137" r="1.5" fill="#FFFFFF" fill-opacity="0.79" stroke="#FFFFFF"/><circle cx="0" cy="94" r="1.3" fill="#FFFFFF" fill-opacity="0.53" stroke="#FFFFFF"/><circle cx="12" cy="25" r="1.7" fill="#FFFFFF" fill-opacity="0.45" stroke="#FFFFFF"/><circle cx="897" cy="66" r="1.7" fill="#FFFFFF" fill-opacity="0.57" stroke="#FFFFFF"/><circle cx="765" cy="138" r="1.5" fill="#FFFFFF" fill-opacity="0.49" stroke="#FFFFFF"/><circle cx="555" cy="82" r="1.6" fill="#FFFFFF" fill-opacity="0.66" stroke="#FFFFFF"/><circle cx="648" cy="202" r="1.4" fill="#FFFFFF" fill-opacity="0.30" stroke="#FFFFFF"/><circle cx="1132" cy="10" r="1.8" fill="#FFFFFF" fill-opacity="0.79" stroke="#FFFFFF"/><circle cx="322" cy="386" r="1.6" fill="#FFFFFF" fill-opacity="0.38" stroke="#FFFFFF"/><circle cx="1092" cy="467" r="1.8" fill="#FFFFFF" fill-opacity="0.30" stroke="#FFFFFF"/><circle cx="43" cy="115" r="1.1" fill="#FFFFFF" fill-opacity="0.69" stroke="#FFFFFF"/><circle cx="431" cy="679" r="1.4" fill="#FFFFFF" fill-opacity="0.30" stroke="#FFFFFF"/><circle cx="138" cy="96" r="1.5" fill="#FFFFFF" fill-opacity="0.89" stroke="#FFFFFF"/><circle cx="547" cy="78" r="0.8" fill="#FFFFFF" fill-opacity="0.88" stroke="#FFFFFF"/><circle cx="1259" cy="122" r="1.4" fill="#FFFFFF" fill-opacity="0.58" stroke="#FFFFFF"/><circle cx="1030" cy="105" r="1.5" fill="#FFFFFF" fill-opacity="0.38" stroke="#FFFFFF"/><circle cx="214" cy="80" r="0.6" fill="#FFFFFF" fill-opacity="0.68" stroke="#FFFFFF"/><circle cx="691" cy="140" r="0.8" fill="#FFFFFF" fill-opacity="0.87" stroke="#FFFFFF"/><circle cx="315" cy="22" r="1.2" fill="#FFFFFF" fill-opacity="0.51" stroke="#FFFFFF"/><circle cx="917" cy="163" r="1.7" fill="#FFFFFF" fill-opacity="0.33" stroke="#FFFFFF"/><circle cx="832" cy="113" r="0.7" fill="#FFFFFF" fill-opacity="0.48" stroke="#FFFFFF"/><circle cx="1128" cy="44" r="1.1" fill="#FFFFFF" fill-opacity="0.62" stroke="#FFFFFF"/><circle cx="236" cy="110" r="0.9" fill="#FFFFFF" fill-opacity="0.62" stroke="#FFFFFF"/><circle cx="1138" cy="171" r="1.8" fill="#FFFFFF" fill-opacity="0.38" stroke="#FFFFFF"/><circle cx="51" cy="49" r="1.0" fill="#FFFFFF" fill-opacity="0.39" stroke="#FFFFFF"/><circle cx="1161" cy="99" r="1.5" fill="#FFFFFF" fill-opacity="0.63" stroke="#FFFFFF"/><circle cx="939" cy="464" r="0.6" fill="#FFFFFF" fill-opacity="0.23" stroke="#FFFFFF"/><circle cx="871" cy="138" r="1.6" fill="#FFFFFF" fill-opacity="0.51" stroke="#FFFFFF"/><circle cx="248" cy="554" r="1.6" fill="#FFFFFF" fill-opacity="0.18" stroke="#FFFFFF"/><circle cx="502" cy="16" r="1.3" fill="#FFFFFF" fill-opacity="0.71" stroke="#FFFFFF"/><circle cx="6" cy="91" r="1.2" fill="#FFFFFF" fill-opacity="0.69" stroke="#FFFFFF"/><circle cx="499" cy="45" r="0.5" fill="#FFFFFF" fill-opacity="0.62" stroke="#FFFFFF"/><circle cx="404" cy="70" r="0.9" fill="#FFFFFF" fill-opacity="0.55" stroke="#FFFFFF"/><circle cx="1214" cy="685" r="1.7" fill="#FFFFFF" fill-opacity="0.23" stroke="#FFFFFF"/><circle cx="1184" cy="128" r="1.3" fill="#FFFFFF" fill-opacity="0.39" stroke="#FFFFFF"/><circle cx="316" cy="113" r="1.1" fill="#FFFFFF" fill-opacity="0.53" stroke="#FFFFFF"/><circle cx="227" cy="37" r="1.5" fill="#FFFFFF" fill-opacity="0.77" stroke="#FFFFFF"/><circle cx="1172" cy="17" r="1.7" fill="#FFFFFF" fill-opacity="0.71" stroke="#FFFFFF"/><circle cx="881" cy="136" r="0.8" fill="#FFFFFF" fill-opacity="0.39" stroke="#FFFFFF"/><circle cx="445" cy="35" r="0.7" fill="#FFFFFF" fill-opacity="0.72" stroke="#FFFFFF"/><circle cx="540" cy="117" r="1.4" fill="#FFFFFF" fill-opacity="0.44" stroke="#FFFFFF"/><circle cx="1045" cy="212" r="1.0" fill="#FFFFFF" fill-opacity="0.26" stroke="#FFFFFF"/><circle cx="93" cy="41" r="1.5" fill="#FFFFFF" fill-opacity="0.81" stroke="#FFFFFF"/><circle cx="775" cy="102" r="1.4" fill="#FFFFFF" fill-opacity="0.48" stroke="#FFFFFF"/><circle cx="197" cy="66" r="1.5" fill="#FFFFFF" fill-opacity="0.59" stroke="#FFFFFF"/><circle cx="250" cy="125" r="1.1" fill="#FFFFFF" fill-opacity="0.58" stroke="#FFFFFF"/><circle cx="11" cy="114" r="1.6" fill="#FFFFFF" fill-opacity="0.44" stroke="#FFFFFF"/><circle cx="12" cy="649" r="1.3" fill="#FFFFFF" fill-opacity="0.42" stroke="#FFFFFF"/><circle cx="1140" cy="21" r="1.0" fill="#FFFFFF" fill-opacity="0.47" stroke="#FFFFFF"/><circle cx="1223" cy="83" r="1.1" fill="#FFFFFF" fill-opacity="0.61" stroke="#FFFFFF"/><circle cx="2" cy="97" r="1.8" fill="#FFFFFF" fill-opacity="0.38" stroke="#FFFFFF"/><circle cx="447" cy="51" r="1.6" fill="#FFFFFF" fill-opacity="0.42" stroke="#FFFFFF"/><circle cx="705" cy="102" r="1.0" fill="#FFFFFF" fill-opacity="0.41" stroke="#FFFFFF"/><circle cx="328" cy="522" r="0.8" fill="#FFFFFF" fill-opacity="0.20" stroke="#FFFFFF"/><circle cx="279" cy="520" r="0.8" fill="#FFFFFF" fill-opacity="0.41" stroke="#FFFFFF"/><circle cx="318" cy="465" r="1.6" fill="#FFFFFF" fill-opacity="0.24" stroke="#FFFFFF"/><circle cx="65" cy="324" r="1.0" fill="#FFFFFF" fill-opacity="0.33" stroke="#FFFFFF"/><circle cx="1015" cy="124" r="1.0" fill="#FFFFFF" fill-opacity="0.84" stroke="#FFFFFF"/><circle cx="681" cy="435" r="0.6" fill="#FFFFFF" fill-opacity="0.27" stroke="#FFFFFF"/><circle cx="557" cy="143" r="1.5" fill="#FFFFFF" fill-opacity="0.33" stroke="#FFFFFF"/><circle cx="1092" cy="278" r="0.5" fill="#FFFFFF" fill-opacity="0.35" stroke="#FFFFFF"/><circle cx="239" cy="16" r="1.4" fill="#FFFFFF" fill-opacity="0.80" stroke="#FFFFFF"/><circle cx="240" cy="14" r="1.4" fill="#FFFFFF" fill-opacity="0.89" stroke="#FFFFFF"/><circle cx="125" cy="341" r="1.6" fill="#FFFFFF" fill-opacity="0.37" stroke="#FFFFFF"/><circle cx="386" cy="10" r="1.5" fill="#FFFFFF" fill-opacity="0.79" stroke="#FFFFFF"/><ellipse cx="640" cy="5050" rx="5120" ry="5000" fill="#0B1D33" fill-opacity="1.00" stroke="#0B1D33"/><ellipse cx="640" cy="330" rx="720" ry="420" fill="#14304F" fill-opacity="0.28" stroke="#14304F"/><ellipse cx="950" cy="480" rx="500" ry="300" fill="#0E2438" fill-opacity="0.25" stroke="#0E2438"/><ellipse cx="640" cy="820" rx="950" ry="320" fill="#050A12" fill-opacity="0.50" stroke="#050A12"/><ellipse cx="200" cy="300" rx="380" ry="240" fill="#10304E" fill-opacity="0.18" stroke="#10304E"/><ellipse cx="640" cy="5050" rx="5120" ry="5000" fill="none" stroke="#8FB8E8" stroke-width="4" stroke-opacity="0.5"/><path d="M655,245 L649,260 L653,277 L626,288 L599,298 L576,313 L540,319 L498,328 L463,314 L421,311 L377,303 L364,283 L348,265 L336,245 L349,226 L368,208 L396,195 L433,187 L463,176 L498,161 L540,170 L588,163 L621,178 L663,187 L705,200 L717,223 Z" fill="#3E5C30" fill-opacity="1.00" stroke="#3E5C30"/><path d="M579,228 L591,245 L575,261 L556,279 L514,284 L474,288 L429,289 L389,280 L357,266 L333,248 L338,228 L347,210 L369,194 L401,183 L439,180 L474,180 L509,180 L546,184 L579,194 L578,213 Z" fill="#4A6B35" fill-opacity="0.90" stroke="#4A6B35"/><path d="M662,266 L660,279 L641,288 L621,295 L599,299 L576,298 L546,308 L523,299 L507,289 L471,282 L472,266 L490,253 L490,238 L504,221 L538,213 L576,211 L608,221 L647,221 L672,234 L686,250 Z" fill="#8A6B42" fill-opacity="0.85" stroke="#8A6B42"/><path d="M582,215 L584,223 L593,236 L579,248 L551,249 L524,254 L506,241 L495,232 L481,225 L463,215 L467,203 L480,193 L498,183 L524,177 L553,177 L580,182 L591,195 L601,205 Z" fill="#41632E" fill-opacity="0.80" stroke="#41632E"/><ellipse cx="513" cy="237" rx="19" ry="14" fill="#7A5A38" fill-opacity="0.41" stroke="#7A5A38"/><ellipse cx="558" cy="246" rx="19" ry="16" fill="#41632E" fill-opacity="0.54" stroke="#41632E"/><ellipse cx="510" cy="313" rx="8" ry="5" fill="#7A5A38" fill-opacity="0.51" stroke="#7A5A38"/><ellipse cx="688" cy="191" rx="25" ry="16" fill="#2A4A26" fill-opacity="0.49" stroke="#2A4A26"/><ellipse cx="838" cy="275" rx="11" ry="8" fill="#6B4E2E" fill-opacity="0.58" stroke="#6B4E2E"/><ellipse cx="603" cy="279" rx="23" ry="12" fill="#7A5A38" fill-opacity="0.56" stroke="#7A5A38"/><ellipse cx="550" cy="209" rx="10" ry="8" fill="#41632E" fill-opacity="0.41" stroke="#41632E"/><ellipse cx="587" cy="290" rx="22" ry="13" fill="#6B4E2E" fill-opacity="0.63" stroke="#6B4E2E"/><ellipse cx="356" cy="266" rx="15" ry="10" fill="#2A4A26" fill-opacity="0.65" stroke="#2A4A26"/><ellipse cx="659" cy="282" rx="14" ry="10" fill="#4A6B35" fill-opacity="0.59" stroke="#4A6B35"/><ellipse cx="474" cy="241" rx="25" ry="16" fill="#8A6B42" fill-opacity="0.42" stroke="#8A6B42"/><ellipse cx="609" cy="228" rx="20" ry="12" fill="#41632E" fill-opacity="0.58" stroke="#41632E"/><ellipse cx="473" cy="221" rx="9" ry="5" fill="#8A6B42" fill-opacity="0.51" stroke="#8A6B42"/><ellipse cx="470" cy="162" rx="19" ry="14" fill="#3A5A2E" fill-opacity="0.65" stroke="#3A5A2E"/><ellipse cx="666" cy="160" rx="8" ry="5" fill="#4A6B35" fill-opacity="0.56" stroke="#4A6B35"/><ellipse cx="411" cy="323" rx="7" ry="5" fill="#41632E" fill-opacity="0.61" stroke="#41632E"/><ellipse cx="502" cy="210" rx="8" ry="6" fill="#5C6B3A" fill-opacity="0.56" stroke="#5C6B3A"/><ellipse cx="560" cy="250" rx="14" ry="12" fill="#6B4E2E" fill-opacity="0.49" stroke="#6B4E2E"/><ellipse cx="514" cy="217" rx="18" ry="13" fill="#5C4630" fill-opacity="0.50" stroke="#5C4630"/><ellipse cx="456" cy="291" rx="18" ry="14" fill="#7A5A38" fill-opacity="0.40" stroke="#7A5A38"/><ellipse cx="467" cy="211" rx="13" ry="9" fill="#41632E" fill-opacity="0.38" stroke="#41632E"/><ellipse cx="407" cy="260" rx="8" ry="5" fill="#2A2418" fill-opacity="0.58" stroke="#2A2418"/><ellipse cx="522" cy="328" rx="5" ry="3" fill="#2A4A26" fill-opacity="0.85" stroke="#2A4A26"/><ellipse cx="317" cy="256" rx="3" ry="2" fill="#8A6B42" fill-opacity="0.88" stroke="#8A6B42"/><ellipse cx="393" cy="312" rx="6" ry="4" fill="#2A4A26" fill-opacity="0.98" stroke="#2A4A26"/><ellipse cx="670" cy="304" rx="8" ry="5" fill="#7A5A38" fill-opacity="0.87" stroke="#7A5A38"/><ellipse cx="438" cy="324" rx="9" ry="7" fill="#5C6B3A" fill-opacity="0.86" stroke="#5C6B3A"/><ellipse cx="550" cy="156" rx="4" ry="3" fill="#5C6B3A" fill-opacity="0.95" stroke="#5C6B3A"/><ellipse cx="515" cy="331" rx="5" ry="3" fill="#6B4E2E" fill-opacity="0.84" stroke="#6B4E2E"/><ellipse cx="605" cy="322" rx="6" ry="4" fill="#2A4A26" fill-opacity="0.80" stroke="#2A4A26"/><ellipse cx="649" cy="184" rx="5" ry="3" fill="#41632E" fill-opacity="0.95" stroke="#41632E"/><ellipse cx="419" cy="317" rx="5" ry="4" fill="#41632E" fill-opacity="0.83" stroke="#41632E"/><ellipse cx="335" cy="281" rx="6" ry="4" fill="#8A6B42" fill-opacity="0.92" stroke="#8A6B42"/><ellipse cx="427" cy="165" rx="3" ry="2" fill="#41632E" fill-opacity="0.87" stroke="#41632E"/><ellipse cx="695" cy="210" rx="6" ry="4" fill="#2A4A26" fill-opacity="0.90" stroke="#2A4A26"/><ellipse cx="339" cy="232" rx="4" ry="3" fill="#7A5A38" fill-opacity="0.89" stroke="#7A5A38"/><path d="M901,305 L878,317 L870,329 L857,341 L842,355 L806,356 L776,362 L743,364 L711,360 L678,355 L644,348 L648,330 L624,319 L612,305 L629,291 L634,277 L657,266 L692,263 L721,262 L746,257 L773,261 L801,259 L819,269 L849,271 L856,284 L874,293 Z" fill="#4A6B35" fill-opacity="1.00" stroke="#4A6B35"/><path d="M784,294 L792,303 L789,312 L773,320 L750,322 L728,322 L704,324 L684,319 L657,315 L660,303 L660,294 L662,285 L665,275 L677,266 L698,257 L728,262 L755,259 L780,264 L790,275 L816,282 Z" fill="#5C6B3A" fill-opacity="0.90" stroke="#5C6B3A"/><path d="M880,319 L869,328 L856,336 L848,347 L821,347 L799,348 L778,346 L755,344 L747,335 L724,329 L712,319 L717,307 L743,301 L764,299 L779,293 L799,294 L823,288 L838,296 L861,300 L881,308 Z" fill="#6B4E2E" fill-opacity="0.85" stroke="#6B4E2E"/><path d="M845,286 L832,295 L819,302 L798,304 L783,309 L765,305 L746,306 L733,300 L728,293 L733,286 L722,278 L730,270 L748,268 L766,268 L783,263 L801,265 L809,273 L819,279 Z" fill="#3A5A2E" fill-opacity="0.80" stroke="#3A5A2E"/><ellipse cx="847" cy="300" rx="12" ry="6" fill="#7A5A38" fill-opacity="0.57" stroke="#7A5A38"/><ellipse cx="712" cy="290" rx="14" ry="8" fill="#6B4E2E" fill-opacity="0.63" stroke="#6B4E2E"/><ellipse cx="792" cy="280" rx="18" ry="13" fill="#3A5A2E" fill-opacity="0.38" stroke="#3A5A2E"/><ellipse cx="791" cy="320" rx="13" ry="8" fill="#4A6B35" fill-opacity="0.60" stroke="#4A6B35"/><ellipse cx="761" cy="265" rx="13" ry="10" fill="#2A4A26" fill-opacity="0.58" stroke="#2A4A26"/><ellipse cx="792" cy="324" rx="22" ry="12" fill="#2A4A26" fill-opacity="0.55" stroke="#2A4A26"/><ellipse cx="744" cy="324" rx="10" ry="6" fill="#5C6B3A" fill-opacity="0.55" stroke="#5C6B3A"/><ellipse cx="735" cy="258" rx="18" ry="13" fill="#6B4E2E" fill-opacity="0.44" stroke="#6B4E2E"/><ellipse cx="843" cy="297" rx="8" ry="5" fill="#1E3A1E" fill-opacity="0.38" stroke="#1E3A1E"/><ellipse cx="720" cy="334" rx="25" ry="13" fill="#22301E" fill-opacity="0.56" stroke="#22301E"/><ellipse cx="855" cy="302" rx="16" ry="12" fill="#1E3A1E" fill-opacity="0.57" stroke="#1E3A1E"/><ellipse cx="854" cy="320" rx="23" ry="13" fill="#2A4A26" fill-opacity="0.40" stroke="#2A4A26"/><ellipse cx="579" cy="363" rx="10" ry="8" fill="#3A5A2E" fill-opacity="0.49" stroke="#3A5A2E"/><ellipse cx="680" cy="355" rx="10" ry="5" fill="#8A6B42" fill-opacity="0.36" stroke="#8A6B42"/><ellipse cx="732" cy="345" rx="26" ry="19" fill="#8A6B42" fill-opacity="0.52" stroke="#8A6B42"/><ellipse cx="748" cy="316" rx="25" ry="20" fill="#2A2418" fill-opacity="0.50" stroke="#2A2418"/><ellipse cx="767" cy="333" rx="14" ry="8" fill="#7A5A38" fill-opacity="0.37" stroke="#7A5A38"/><ellipse cx="789" cy="351" rx="9" ry="6" fill="#1E3A1E" fill-opacity="0.50" stroke="#1E3A1E"/><ellipse cx="787" cy="327" rx="12" ry="9" fill="#2A4A26" fill-opacity="0.43" stroke="#2A4A26"/><ellipse cx="769" cy="303" rx="9" ry="5" fill="#8A6B42" fill-opacity="0.40" stroke="#8A6B42"/><ellipse cx="786" cy="276" rx="14" ry="7" fill="#6B4E2E" fill-opacity="0.36" stroke="#6B4E2E"/><ellipse cx="788" cy="323" rx="11" ry="8" fill="#1E3A1E" fill-opacity="0.55" stroke="#1E3A1E"/><ellipse cx="864" cy="338" rx="10" ry="7" fill="#3A5A2E" fill-opacity="0.97" stroke="#3A5A2E"/><ellipse cx="873" cy="329" rx="9" ry="6" fill="#41632E" fill-opacity="0.81" stroke="#41632E"/><ellipse cx="667" cy="350" rx="8" ry="5" fill="#2A4A26" fill-opacity="1.00" stroke="#2A4A26"/><ellipse cx="886" cy="321" rx="6" ry="4" fill="#3A5A2E" fill-opacity="0.86" stroke="#3A5A2E"/><ellipse cx="737" cy="358" rx="5" ry="3" fill="#5C6B3A" fill-opacity="0.80" stroke="#5C6B3A"/><ellipse cx="780" cy="251" rx="7" ry="5" fill="#6B4E2E" fill-opacity="0.94" stroke="#6B4E2E"/><ellipse cx="818" cy="250" rx="4" ry="3" fill="#7A5A38" fill-opacity="0.81" stroke="#7A5A38"/><ellipse cx="863" cy="273" rx="8" ry="6" fill="#5C4630" fill-opacity="0.98" stroke="#5C4630"/><ellipse cx="878" cy="281" rx="4" ry="3" fill="#6B4E2E" fill-opacity="0.92" stroke="#6B4E2E"/><ellipse cx="829" cy="252" rx="8" ry="5" fill="#7A5A38" fill-opacity="0.99" stroke="#7A5A38"/><ellipse cx="696" cy="256" rx="4" ry="3" fill="#6B4E2E" fill-opacity="0.97" stroke="#6B4E2E"/><ellipse cx="754" cy="360" rx="9" ry="6" fill="#3A5A2E" fill-opacity="0.91" stroke="#3A5A2E"/><ellipse cx="880" cy="323" rx="5" ry="4" fill="#5C6B3A" fill-opacity="0.86" stroke="#5C6B3A"/><ellipse cx="884" cy="324" rx="10" ry="7" fill="#6B4E2E" fill-opacity="0.82" stroke="#6B4E2E"/><path d="M966,345 L968,354 L960,363 L946,369 L936,377 L915,377 L899,380 L882,379 L865,377 L845,376 L839,367 L827,361 L823,353 L824,345 L826,337 L837,332 L848,327 L859,323 L871,320 L883,316 L898,315 L916,312 L935,314 L950,319 L948,330 L963,336 Z" fill="#3A5A2E" fill-opacity="1.00" stroke="#3A5A2E"/><path d="M905,338 L911,344 L906,350 L897,354 L888,361 L872,363 L856,362 L842,358 L830,353 L824,346 L825,338 L824,331 L833,325 L844,320 L860,320 L872,316 L885,320 L894,324 L911,325 L912,332 Z" fill="#41632E" fill-opacity="0.90" stroke="#41632E"/><path d="M959,354 L951,360 L948,367 L939,372 L923,371 L911,372 L898,372 L888,369 L875,366 L872,360 L870,354 L874,348 L875,341 L883,335 L896,331 L911,331 L925,333 L934,338 L937,344 L948,348 Z" fill="#5C4630" fill-opacity="0.85" stroke="#5C4630"/><path d="M931,333 L922,337 L918,342 L911,345 L902,348 L892,348 L883,345 L879,340 L872,337 L873,333 L874,329 L876,324 L882,321 L891,317 L902,321 L912,320 L921,323 L925,328 Z" fill="#2A4A26" fill-opacity="0.80" stroke="#2A4A26"/><ellipse cx="865" cy="326" rx="7" ry="6" fill="#22301E" fill-opacity="0.52" stroke="#22301E"/><ellipse cx="830" cy="348" rx="17" ry="10" fill="#3A5A2E" fill-opacity="0.42" stroke="#3A5A2E"/><ellipse cx="847" cy="336" rx="12" ry="7" fill="#41632E" fill-opacity="0.42" stroke="#41632E"/><ellipse cx="905" cy="367" rx="20" ry="13" fill="#1E3A1E" fill-opacity="0.35" stroke="#1E3A1E"/><ellipse cx="977" cy="322" rx="9" ry="6" fill="#3A5A2E" fill-opacity="0.47" stroke="#3A5A2E"/><ellipse cx="871" cy="338" rx="21" ry="17" fill="#5C6B3A" fill-opacity="0.46" stroke="#5C6B3A"/><ellipse cx="827" cy="340" rx="13" ry="8" fill="#5C4630" fill-opacity="0.55" stroke="#5C4630"/><ellipse cx="856" cy="360" rx="14" ry="8" fill="#4A6B35" fill-opacity="0.50" stroke="#4A6B35"/><ellipse cx="871" cy="328" rx="7" ry="4" fill="#5C6B3A" fill-opacity="0.62" stroke="#5C6B3A"/><ellipse cx="895" cy="343" rx="14" ry="7" fill="#22301E" fill-opacity="0.35" stroke="#22301E"/><ellipse cx="940" cy="356" rx="8" ry="6" fill="#3A5A2E" fill-opacity="0.56" stroke="#3A5A2E"/><ellipse cx="872" cy="330" rx="11" ry="8" fill="#41632E" fill-opacity="0.38" stroke="#41632E"/><ellipse cx="898" cy="359" rx="23" ry="19" fill="#5C6B3A" fill-opacity="0.59" stroke="#5C6B3A"/><ellipse cx="949" cy="344" rx="11" ry="9" fill="#41632E" fill-opacity="0.45" stroke="#41632E"/><ellipse cx="903" cy="337" rx="12" ry="6" fill="#1E3A1E" fill-opacity="0.47" stroke="#1E3A1E"/><ellipse cx="876" cy="353" rx="19" ry="13" fill="#41632E" fill-opacity="0.58" stroke="#41632E"/><ellipse cx="922" cy="353" rx="25" ry="17" fill="#41632E" fill-opacity="0.47" stroke="#41632E"/><ellipse cx="900" cy="316" rx="10" ry="7" fill="#22301E" fill-opacity="0.37" stroke="#22301E"/><ellipse cx="881" cy="328" rx="21" ry="17" fill="#2A2418" fill-opacity="0.44" stroke="#2A2418"/><ellipse cx="919" cy="349" rx="12" ry="8" fill="#7A5A38" fill-opacity="0.59" stroke="#7A5A38"/><ellipse cx="881" cy="332" rx="10" ry="5" fill="#2A2418" fill-opacity="0.39" stroke="#2A2418"/><ellipse cx="845" cy="345" rx="12" ry="6" fill="#4A6B35" fill-opacity="0.40" stroke="#4A6B35"/><ellipse cx="918" cy="315" rx="9" ry="6" fill="#5C6B3A" fill-opacity="0.99" stroke="#5C6B3A"/><ellipse cx="894" cy="382" rx="7" ry="5" fill="#4A6B35" fill-opacity="0.86" stroke="#4A6B35"/><ellipse cx="946" cy="326" rx="7" ry="5" fill="#5C4630" fill-opacity="0.88" stroke="#5C4630"/><ellipse cx="901" cy="309" rx="9" ry="6" fill="#7A5A38" fill-opacity="0.81" stroke="#7A5A38"/><ellipse cx="820" cy="340" rx="8" ry="6" fill="#5C4630" fill-opacity="0.83" stroke="#5C4630"/><ellipse cx="930" cy="319" rx="6" ry="4" fill="#3A5A2E" fill-opacity="0.81" stroke="#3A5A2E"/><ellipse cx="867" cy="376" rx="5" ry="4" fill="#5C6B3A" fill-opacity="0.85" stroke="#5C6B3A"/><ellipse cx="909" cy="380" rx="4" ry="3" fill="#5C4630" fill-opacity="0.86" stroke="#5C4630"/><ellipse cx="858" cy="311" rx="8" ry="5" fill="#4A6B35" fill-opacity="0.97" stroke="#4A6B35"/><ellipse cx="828" cy="367" rx="3" ry="2" fill="#2A4A26" fill-opacity="0.81" stroke="#2A4A26"/><ellipse cx="905" cy="377" rx="9" ry="6" fill="#3A5A2E" fill-opacity="0.89" stroke="#3A5A2E"/><ellipse cx="935" cy="372" rx="10" ry="7" fill="#6B4E2E" fill-opacity="0.99" stroke="#6B4E2E"/><ellipse cx="932" cy="317" rx="5" ry="4" fill="#7A5A38" fill-opacity="0.87" stroke="#7A5A38"/><ellipse cx="822" cy="334" rx="10" ry="7" fill="#41632E" fill-opacity="0.81" stroke="#41632E"/><ellipse cx="615" cy="185" rx="68" ry="36" fill="#081426" fill-opacity="1.00" stroke="#081426"/><ellipse cx="640" cy="172" rx="42" ry="24" fill="#0A1A30" fill-opacity="1.00" stroke="#0A1A30"/><path d="M747,250 L750,255 L744,260 L745,267 L739,273 L725,275 L711,274 L698,278 L683,277 L675,270 L660,269 L652,263 L655,256 L647,250 L644,243 L654,237 L664,233 L676,230 L688,229 L699,226 L711,227 L726,224 L737,228 L747,233 L749,239 L762,243 Z" fill="#4A6B35" fill-opacity="1.00" stroke="#4A6B35"/><path d="M729,245 L724,250 L720,254 L712,258 L701,259 L691,261 L680,261 L673,256 L669,252 L665,249 L659,245 L657,240 L659,234 L672,233 L683,233 L691,232 L702,230 L711,232 L722,235 L720,240 Z" fill="#2A4A26" fill-opacity="0.90" stroke="#2A4A26"/><path d="M748,256 L753,261 L747,265 L737,267 L731,270 L722,271 L711,272 L701,270 L695,266 L692,261 L696,256 L693,252 L695,248 L702,244 L710,240 L722,241 L732,241 L742,243 L745,249 L753,252 Z" fill="#6B4E2E" fill-opacity="0.85" stroke="#6B4E2E"/><path d="M738,241 L734,245 L725,247 L719,248 L713,248 L707,250 L699,251 L692,248 L686,245 L686,241 L685,237 L691,233 L699,231 L706,229 L715,229 L724,230 L729,234 L732,237 Z" fill="#2A4A26" fill-opacity="0.80" stroke="#2A4A26"/><ellipse cx="730" cy="277" rx="13" ry="7" fill="#22301E" fill-opacity="0.51" stroke="#22301E"/><ellipse cx="657" cy="278" rx="21" ry="15" fill="#5C6B3A" fill-opacity="0.52" stroke="#5C6B3A"/><ellipse cx="727" cy="245" rx="22" ry="16" fill="#22301E" fill-opacity="0.49" stroke="#22301E"/><ellipse cx="775" cy="261" rx="11" ry="9" fill="#7A5A38" fill-opacity="0.45" stroke="#7A5A38"/><ellipse cx="709" cy="253" rx="24" ry="20" fill="#5C4630" fill-opacity="0.60" stroke="#5C4630"/><ellipse cx="740" cy="251" rx="19" ry="15" fill="#1E3A1E" fill-opacity="0.42" stroke="#1E3A1E"/><ellipse cx="702" cy="269" rx="6" ry="4" fill="#2A2418" fill-opacity="0.60" stroke="#2A2418"/><ellipse cx="683" cy="268" rx="23" ry="19" fill="#22301E" fill-opacity="0.48" stroke="#22301E"/><ellipse cx="690" cy="274" rx="23" ry="19" fill="#7A5A38" fill-opacity="0.37" stroke="#7A5A38"/><ellipse cx="661" cy="223" rx="11" ry="7" fill="#1E3A1E" fill-opacity="0.50" stroke="#1E3A1E"/><ellipse cx="723" cy="246" rx="12" ry="9" fill="#3A5A2E" fill-opacity="0.36" stroke="#3A5A2E"/><ellipse cx="700" cy="243" rx="11" ry="6" fill="#4A6B35" fill-opacity="0.49" stroke="#4A6B35"/><ellipse cx="735" cy="260" rx="21" ry="15" fill="#22301E" fill-opacity="0.65" stroke="#22301E"/><ellipse cx="704" cy="262" rx="11" ry="7" fill="#4A6B35" fill-opacity="0.59" stroke="#4A6B35"/><ellipse cx="695" cy="258" rx="22" ry="18" fill="#7A5A38" fill-opacity="0.51" stroke="#7A5A38"/><ellipse cx="701" cy="262" rx="13" ry="10" fill="#1E3A1E" fill-opacity="0.45" stroke="#1E3A1E"/><ellipse cx="744" cy="252" rx="17" ry="11" fill="#7A5A38" fill-opacity="0.47" stroke="#7A5A38"/><ellipse cx="687" cy="257" rx="13" ry="7" fill="#2A2418" fill-opacity="0.39" stroke="#2A2418"/><ellipse cx="760" cy="259" rx="6" ry="3" fill="#5C6B3A" fill-opacity="0.56" stroke="#5C6B3A"/><ellipse cx="743" cy="264" rx="15" ry="10" fill="#4A6B35" fill-opacity="0.43" stroke="#4A6B35"/><ellipse cx="695" cy="263" rx="6" ry="3" fill="#3A5A2E" fill-opacity="0.37" stroke="#3A5A2E"/><ellipse cx="708" cy="261" rx="7" ry="5" fill="#1E3A1E" fill-opacity="0.40" stroke="#1E3A1E"/><ellipse cx="758" cy="261" rx="3" ry="2" fill="#41632E" fill-opacity="0.91" stroke="#41632E"/><ellipse cx="738" cy="274" rx="4" ry="3" fill="#41632E" fill-opacity="0.96" stroke="#41632E"/><ellipse cx="754" cy="264" rx="4" ry="3" fill="#5C4630" fill-opacity="0.88" stroke="#5C4630"/><ellipse cx="679" cy="225" rx="7" ry="5" fill="#3A5A2E" fill-opacity="0.98" stroke="#3A5A2E"/><ellipse cx="758" cy="247" rx="9" ry="6" fill="#5C4630" fill-opacity="0.93" stroke="#5C4630"/><ellipse cx="722" cy="225" rx="4" ry="3" fill="#5C4630" fill-opacity="0.82" stroke="#5C4630"/><ellipse cx="673" cy="271" rx="6" ry="5" fill="#3A5A2E" fill-opacity="0.89" stroke="#3A5A2E"/><ellipse cx="661" cy="235" rx="7" ry="5" fill="#2A4A26" fill-opacity="0.86" stroke="#2A4A26"/><ellipse cx="646" cy="255" rx="9" ry="6" fill="#5C4630" fill-opacity="0.93" stroke="#5C4630"/><ellipse cx="653" cy="259" rx="5" ry="3" fill="#4A6B35" fill-opacity="0.97" stroke="#4A6B35"/><ellipse cx="677" cy="274" rx="4" ry="3" fill="#7A5A38" fill-opacity="0.87" stroke="#7A5A38"/><ellipse cx="758" cy="257" rx="6" ry="4" fill="#2A4A26" fill-opacity="0.93" stroke="#2A4A26"/><ellipse cx="668" cy="231" rx="6" ry="4" fill="#3A5A2E" fill-opacity="0.98" stroke="#3A5A2E"/><ellipse cx="762" cy="242" rx="10" ry="7" fill="#3A5A2E" fill-opacity="1.00" stroke="#3A5A2E"/><path d="M560,185 L565,191 L562,198 L554,204 L538,206 L529,212 L513,212 L498,211 L487,206 L477,202 L464,201 L457,196 L451,191 L453,185 L459,180 L463,175 L470,172 L477,167 L487,165 L498,161 L512,160 L525,162 L536,165 L553,166 L559,173 L560,179 Z" fill="#3E5C30" fill-opacity="1.00" stroke="#3E5C30"/><path d="M525,180 L522,184 L516,188 L509,191 L499,192 L490,192 L480,193 L466,193 L454,191 L448,186 L444,180 L452,175 L458,170 L467,167 L477,163 L490,164 L502,165 L510,168 L520,171 L531,174 Z" fill="#4A6B35" fill-opacity="0.90" stroke="#4A6B35"/><path d="M557,192 L553,196 L546,199 L542,203 L534,206 L523,205 L514,203 L507,201 L499,199 L488,196 L492,192 L495,188 L494,182 L504,180 L512,176 L523,178 L532,180 L539,182 L548,184 L549,188 Z" fill="#5C4630" fill-opacity="0.85" stroke="#5C4630"/><path d="M528,176 L529,179 L525,181 L520,183 L514,184 L508,183 L502,183 L494,182 L489,179 L491,176 L491,173 L492,169 L498,166 L507,165 L515,167 L523,167 L533,168 L539,171 Z" fill="#4A6B35" fill-opacity="0.80" stroke="#4A6B35"/><ellipse cx="529" cy="201" rx="21" ry="13" fill="#6B4E2E" fill-opacity="0.41" stroke="#6B4E2E"/><ellipse cx="566" cy="202" rx="25" ry="15" fill="#3A5A2E" fill-opacity="0.42" stroke="#3A5A2E"/><ellipse cx="482" cy="202" rx="7" ry="4" fill="#5C4630" fill-opacity="0.45" stroke="#5C4630"/><ellipse cx="486" cy="190" rx="23" ry="19" fill="#6B4E2E" fill-opacity="0.44" stroke="#6B4E2E"/><ellipse cx="484" cy="191" rx="12" ry="7" fill="#5C6B3A" fill-opacity="0.41" stroke="#5C6B3A"/><ellipse cx="506" cy="188" rx="16" ry="8" fill="#4A6B35" fill-opacity="0.53" stroke="#4A6B35"/><ellipse cx="563" cy="177" rx="22" ry="16" fill="#2A4A26" fill-opacity="0.41" stroke="#2A4A26"/><ellipse cx="552" cy="185" rx="7" ry="4" fill="#8A6B42" fill-opacity="0.53" stroke="#8A6B42"/><ellipse cx="482" cy="195" rx="11" ry="7" fill="#22301E" fill-opacity="0.38" stroke="#22301E"/><ellipse cx="544" cy="183" rx="26" ry="18" fill="#2A4A26" fill-opacity="0.37" stroke="#2A4A26"/><ellipse cx="546" cy="183" rx="18" ry="10" fill="#7A5A38" fill-opacity="0.37" stroke="#7A5A38"/><ellipse cx="513" cy="185" rx="23" ry="13" fill="#4A6B35" fill-opacity="0.46" stroke="#4A6B35"/><ellipse cx="539" cy="195" rx="6" ry="4" fill="#41632E" fill-opacity="0.42" stroke="#41632E"/><ellipse cx="467" cy="180" rx="16" ry="12" fill="#6B4E2E" fill-opacity="0.37" stroke="#6B4E2E"/><ellipse cx="515" cy="194" rx="15" ry="12" fill="#5C4630" fill-opacity="0.56" stroke="#5C4630"/><ellipse cx="510" cy="225" rx="22" ry="16" fill="#3A5A2E" fill-opacity="0.47" stroke="#3A5A2E"/><ellipse cx="481" cy="193" rx="14" ry="10" fill="#2A2418" fill-opacity="0.56" stroke="#2A2418"/><ellipse cx="487" cy="210" rx="20" ry="14" fill="#6B4E2E" fill-opacity="0.37" stroke="#6B4E2E"/><ellipse cx="531" cy="209" rx="20" ry="17" fill="#5C6B3A" fill-opacity="0.62" stroke="#5C6B3A"/><ellipse cx="503" cy="174" rx="10" ry="5" fill="#41632E" fill-opacity="0.49" stroke="#41632E"/><ellipse cx="525" cy="193" rx="15" ry="8" fill="#5C6B3A" fill-opacity="0.53" stroke="#5C6B3A"/><ellipse cx="488" cy="184" rx="7" ry="6" fill="#22301E" fill-opacity="0.47" stroke="#22301E"/><ellipse cx="509" cy="210" rx="3" ry="2" fill="#4A6B35" fill-opacity="0.92" stroke="#4A6B35"/><ellipse cx="539" cy="162" rx="9" ry="6" fill="#7A5A38" fill-opacity="0.83" stroke="#7A5A38"/><ellipse cx="441" cy="181" rx="6" ry="5" fill="#6B4E2E" fill-opacity="0.91" stroke="#6B4E2E"/><ellipse cx="525" cy="210" rx="5" ry="3" fill="#7A5A38" fill-opacity="0.87" stroke="#7A5A38"/><ellipse cx="534" cy="161" rx="5" ry="3" fill="#6B4E2E" fill-opacity="0.88" stroke="#6B4E2E"/><ellipse cx="512" cy="213" rx="3" ry="2" fill="#5C4630" fill-opacity="0.84" stroke="#5C4630"/><ellipse cx="536" cy="161" rx="9" ry="7" fill="#7A5A38" fill-opacity="0.97" stroke="#7A5A38"/><ellipse cx="546" cy="164" rx="10" ry="7" fill="#5C4630" fill-opacity="0.96" stroke="#5C4630"/><ellipse cx="503" cy="158" rx="7" ry="5" fill="#2A4A26" fill-opacity="0.89" stroke="#2A4A26"/><ellipse cx="446" cy="195" rx="6" ry="4" fill="#5C4630" fill-opacity="0.92" stroke="#5C4630"/><ellipse cx="519" cy="211" rx="7" ry="5" fill="#8A6B42" fill-opacity="0.85" stroke="#8A6B42"/><ellipse cx="481" cy="160" rx="9" ry="6" fill="#5C4630" fill-opacity="0.84" stroke="#5C4630"/><ellipse cx="477" cy="207" rx="6" ry="4" fill="#5C4630" fill-opacity="0.94" stroke="#5C4630"/><ellipse cx="490" cy="210" rx="6" ry="4" fill="#7A5A38" fill-opacity="0.92" stroke="#7A5A38"/><path d="M175,400 L158,433 L144,463 L125,487 L107,512 L78,516 L54,531 L27,526 L-9,548 L-36,527 L-69,511 L-67,465 L-67,430 L-87,400 L-93,362 L-68,334 L-48,310 L-21,298 L-2,272 L24,244 L54,262 L78,283 L103,295 L126,312 L149,334 L157,367 Z" fill="#3A5A2E" fill-opacity="1.00" stroke="#3A5A2E"/><path d="M120,370 L101,404 L82,431 L58,448 L37,471 L8,460 L-13,441 L-43,448 L-70,433 L-90,406 L-85,370 L-85,337 L-59,316 L-45,289 L-15,293 L7,296 L31,288 L57,293 L83,309 L97,338 Z" fill="#5C6B3A" fill-opacity="0.90" stroke="#5C6B3A"/><path d="M153,438 L159,468 L139,488 L127,514 L99,510 L79,527 L55,524 L41,498 L19,488 L12,462 L-3,438 L-2,407 L14,383 L37,371 L60,369 L79,353 L103,351 L127,362 L149,379 L159,407 Z" fill="#8A6B42" fill-opacity="0.85" stroke="#8A6B42"/><path d="M116,348 L104,369 L86,379 L76,394 L63,410 L43,412 L21,411 L13,387 L13,364 L-3,348 L-4,324 L8,304 L24,290 L42,275 L63,283 L78,297 L88,314 L92,331 Z" fill="#5C6B3A" fill-opacity="0.80" stroke="#5C6B3A"/><ellipse cx="118" cy="453" rx="23" ry="15" fill="#5C4630" fill-opacity="0.57" stroke="#5C4630"/><ellipse cx="199" cy="431" rx="8" ry="6" fill="#5C4630" fill-opacity="0.35" stroke="#5C4630"/><ellipse cx="-56" cy="611" rx="21" ry="16" fill="#7A5A38" fill-opacity="0.65" stroke="#7A5A38"/><ellipse cx="25" cy="461" rx="7" ry="4" fill="#3A5A2E" fill-opacity="0.48" stroke="#3A5A2E"/><ellipse cx="29" cy="431" rx="23" ry="12" fill="#41632E" fill-opacity="0.51" stroke="#41632E"/><ellipse cx="-18" cy="364" rx="10" ry="8" fill="#6B4E2E" fill-opacity="0.37" stroke="#6B4E2E"/><ellipse cx="24" cy="402" rx="12" ry="8" fill="#41632E" fill-opacity="0.60" stroke="#41632E"/><ellipse cx="-47" cy="209" rx="17" ry="14" fill="#1E3A1E" fill-opacity="0.51" stroke="#1E3A1E"/><ellipse cx="17" cy="276" rx="10" ry="7" fill="#7A5A38" fill-opacity="0.64" stroke="#7A5A38"/><ellipse cx="54" cy="330" rx="22" ry="12" fill="#41632E" fill-opacity="0.60" stroke="#41632E"/><ellipse cx="60" cy="274" rx="11" ry="9" fill="#5C6B3A" fill-opacity="0.52" stroke="#5C6B3A"/><ellipse cx="-88" cy="401" rx="25" ry="15" fill="#5C4630" fill-opacity="0.61" stroke="#5C4630"/><ellipse cx="63" cy="384" rx="12" ry="8" fill="#1E3A1E" fill-opacity="0.51" stroke="#1E3A1E"/><ellipse cx="34" cy="424" rx="17" ry="9" fill="#2A2418" fill-opacity="0.61" stroke="#2A2418"/><ellipse cx="174" cy="412" rx="20" ry="16" fill="#5C6B3A" fill-opacity="0.46" stroke="#5C6B3A"/><ellipse cx="69" cy="324" rx="17" ry="13" fill="#3A5A2E" fill-opacity="0.48" stroke="#3A5A2E"/><ellipse cx="-26" cy="584" rx="18" ry="10" fill="#22301E" fill-opacity="0.63" stroke="#22301E"/><ellipse cx="14" cy="529" rx="26" ry="17" fill="#22301E" fill-opacity="0.50" stroke="#22301E"/><ellipse cx="0" cy="526" rx="17" ry="12" fill="#8A6B42" fill-opacity="0.62" stroke="#8A6B42"/><ellipse cx="84" cy="404" rx="22" ry="14" fill="#41632E" fill-opacity="0.45" stroke="#41632E"/><ellipse cx="106" cy="382" rx="17" ry="11" fill="#22301E" fill-opacity="0.45" stroke="#22301E"/><ellipse cx="30" cy="262" rx="17" ry="9" fill="#3A5A2E" fill-opacity="0.42" stroke="#3A5A2E"/><ellipse cx="-67" cy="295" rx="4" ry="3" fill="#7A5A38" fill-opacity="0.92" stroke="#7A5A38"/><ellipse cx="19" cy="255" rx="5" ry="3" fill="#2A4A26" fill-opacity="0.83" stroke="#2A4A26"/><ellipse cx="168" cy="415" rx="7" ry="5" fill="#7A5A38" fill-opacity="0.95" stroke="#7A5A38"/><ellipse cx="57" cy="548" rx="7" ry="5" fill="#41632E" fill-opacity="0.91" stroke="#41632E"/><ellipse cx="104" cy="272" rx="6" ry="4" fill="#7A5A38" fill-opacity="0.90" stroke="#7A5A38"/><ellipse cx="74" cy="259" rx="6" ry="4" fill="#3A5A2E" fill-opacity="1.00" stroke="#3A5A2E"/><ellipse cx="58" cy="252" rx="4" ry="3" fill="#2A4A26" fill-opacity="0.89" stroke="#2A4A26"/><ellipse cx="185" cy="401" rx="3" ry="2" fill="#5C4630" fill-opacity="0.92" stroke="#5C4630"/><ellipse cx="142" cy="509" rx="8" ry="6" fill="#2A4A26" fill-opacity="0.81" stroke="#2A4A26"/><ellipse cx="130" cy="296" rx="4" ry="3" fill="#8A6B42" fill-opacity="0.85" stroke="#8A6B42"/><ellipse cx="154" cy="314" rx="5" ry="3" fill="#41632E" fill-opacity="0.85" stroke="#41632E"/><ellipse cx="-89" cy="361" rx="9" ry="6" fill="#41632E" fill-opacity="0.95" stroke="#41632E"/><ellipse cx="150" cy="480" rx="6" ry="4" fill="#2A4A26" fill-opacity="0.92" stroke="#2A4A26"/><ellipse cx="-28" cy="260" rx="5" ry="4" fill="#7A5A38" fill-opacity="0.83" stroke="#7A5A38"/><path d="M1392,450 L1365,483 L1352,513 L1336,542 L1314,566 L1283,573 L1256,595 L1223,600 L1187,600 L1152,587 L1132,553 L1107,525 L1101,487 L1113,450 L1106,414 L1115,380 L1130,345 L1152,313 L1183,288 L1223,297 L1255,319 L1284,324 L1316,332 L1341,354 L1354,386 L1367,416 Z" fill="#41632E" fill-opacity="1.00" stroke="#41632E"/><path d="M1317,422 L1293,451 L1285,481 L1260,497 L1233,503 L1208,511 L1184,496 L1158,493 L1149,466 L1148,442 L1129,422 L1131,396 L1144,374 L1162,357 L1185,349 L1208,333 L1237,326 L1256,352 L1285,363 L1302,390 Z" fill="#41632E" fill-opacity="0.90" stroke="#41632E"/><path d="M1363,485 L1343,507 L1327,522 L1319,544 L1299,551 L1279,558 L1254,569 L1233,553 L1210,539 L1205,511 L1192,485 L1214,462 L1225,442 L1240,428 L1258,414 L1279,396 L1302,408 L1315,431 L1327,448 L1351,460 Z" fill="#6B4E2E" fill-opacity="0.85" stroke="#6B4E2E"/><path d="M1291,401 L1296,418 L1292,437 L1280,451 L1264,465 L1244,459 L1229,446 L1214,436 L1205,420 L1199,401 L1204,382 L1215,367 L1226,351 L1246,356 L1260,357 L1273,364 L1284,373 L1291,386 Z" fill="#41632E" fill-opacity="0.80" stroke="#41632E"/><ellipse cx="1307" cy="464" rx="13" ry="7" fill="#5C4630" fill-opacity="0.36" stroke="#5C4630"/><ellipse cx="1254" cy="531" rx="10" ry="5" fill="#4A6B35" fill-opacity="0.50" stroke="#4A6B35"/><ellipse cx="1212" cy="533" rx="19" ry="15" fill="#2A2418" fill-opacity="0.43" stroke="#2A2418"/><ellipse cx="1264" cy="501" rx="9" ry="6" fill="#5C6B3A" fill-opacity="0.63" stroke="#5C6B3A"/><ellipse cx="1244" cy="293" rx="24" ry="20" fill="#6B4E2E" fill-opacity="0.49" stroke="#6B4E2E"/><ellipse cx="1154" cy="419" rx="19" ry="11" fill="#5C4630" fill-opacity="0.40" stroke="#5C4630"/><ellipse cx="1111" cy="599" rx="25" ry="18" fill="#8A6B42" fill-opacity="0.38" stroke="#8A6B42"/><ellipse cx="1257" cy="501" rx="11" ry="8" fill="#22301E" fill-opacity="0.49" stroke="#22301E"/><ellipse cx="1243" cy="647" rx="16" ry="9" fill="#2A2418" fill-opacity="0.53" stroke="#2A2418"/><ellipse cx="1200" cy="477" rx="24" ry="18" fill="#22301E" fill-opacity="0.50" stroke="#22301E"/><ellipse cx="1346" cy="527" rx="13" ry="9" fill="#2A2418" fill-opacity="0.51" stroke="#2A2418"/><ellipse cx="1250" cy="426" rx="14" ry="8" fill="#22301E" fill-opacity="0.50" stroke="#22301E"/><ellipse cx="1269" cy="387" rx="18" ry="13" fill="#5C4630" fill-opacity="0.62" stroke="#5C4630"/><ellipse cx="1209" cy="464" rx="22" ry="15" fill="#2A2418" fill-opacity="0.37" stroke="#2A2418"/><ellipse cx="1314" cy="499" rx="8" ry="5" fill="#2A4A26" fill-opacity="0.45" stroke="#2A4A26"/><ellipse cx="1172" cy="337" rx="17" ry="9" fill="#6B4E2E" fill-opacity="0.63" stroke="#6B4E2E"/><ellipse cx="1364" cy="521" rx="19" ry="15" fill="#1E3A1E" fill-opacity="0.57" stroke="#1E3A1E"/><ellipse cx="1231" cy="475" rx="7" ry="5" fill="#7A5A38" fill-opacity="0.60" stroke="#7A5A38"/><ellipse cx="1277" cy="443" rx="20" ry="13" fill="#5C6B3A" fill-opacity="0.52" stroke="#5C6B3A"/><ellipse cx="1238" cy="520" rx="6" ry="4" fill="#3A5A2E" fill-opacity="0.39" stroke="#3A5A2E"/><ellipse cx="1222" cy="533" rx="23" ry="19" fill="#8A6B42" fill-opacity="0.49" stroke="#8A6B42"/><ellipse cx="1216" cy="400" rx="8" ry="6" fill="#7A5A38" fill-opacity="0.64" stroke="#7A5A38"/><ellipse cx="1312" cy="578" rx="7" ry="5" fill="#7A5A38" fill-opacity="0.99" stroke="#7A5A38"/><ellipse cx="1116" cy="510" rx="9" ry="7" fill="#6B4E2E" fill-opacity="0.86" stroke="#6B4E2E"/><ellipse cx="1096" cy="436" rx="5" ry="4" fill="#3A5A2E" fill-opacity="0.87" stroke="#3A5A2E"/><ellipse cx="1283" cy="581" rx="8" ry="5" fill="#7A5A38" fill-opacity="0.89" stroke="#7A5A38"/><ellipse cx="1266" cy="305" rx="5" ry="3" fill="#2A4A26" fill-opacity="0.93" stroke="#2A4A26"/><ellipse cx="1106" cy="458" rx="3" ry="2" fill="#4A6B35" fill-opacity="0.92" stroke="#4A6B35"/><ellipse cx="1310" cy="318" rx="7" ry="5" fill="#2A4A26" fill-opacity="0.83" stroke="#2A4A26"/><ellipse cx="1150" cy="348" rx="4" ry="2" fill="#4A6B35" fill-opacity="0.83" stroke="#4A6B35"/><ellipse cx="1343" cy="370" rx="4" ry="3" fill="#6B4E2E" fill-opacity="0.83" stroke="#6B4E2E"/><ellipse cx="1278" cy="594" rx="9" ry="6" fill="#41632E" fill-opacity="0.89" stroke="#41632E"/><ellipse cx="1157" cy="323" rx="8" ry="6" fill="#2A4A26" fill-opacity="1.00" stroke="#2A4A26"/><ellipse cx="1159" cy="338" rx="8" ry="6" fill="#8A6B42" fill-opacity="0.83" stroke="#8A6B42"/><ellipse cx="1360" cy="511" rx="8" ry="5" fill="#6B4E2E" fill-opacity="0.85" stroke="#6B4E2E"/><ellipse cx="1149" cy="345" rx="7" ry="5" fill="#41632E" fill-opacity="0.98" stroke="#41632E"/><path d="M367,665 L388,677 L390,692 L372,705 L344,715 L302,715 L269,722 L229,728 L200,714 L161,712 L121,707 L124,689 L105,678 L79,665 L102,652 L134,643 L141,630 L173,624 L200,616 L231,608 L269,607 L305,612 L340,617 L364,628 L387,639 L394,652 Z" fill="#3E5C30" fill-opacity="1.00" stroke="#3E5C30"/><path d="M291,654 L309,665 L284,673 L269,681 L241,685 L212,682 L187,681 L156,682 L136,674 L111,666 L109,654 L103,641 L139,635 L151,624 L182,621 L212,619 L245,619 L271,625 L298,632 L298,644 Z" fill="#5C6B3A" fill-opacity="0.90" stroke="#5C6B3A"/><path d="M400,679 L383,689 L378,701 L350,706 L319,706 L295,711 L269,708 L251,701 L228,697 L211,689 L196,679 L200,667 L215,657 L235,649 L262,642 L295,643 L319,652 L334,659 L356,662 L370,670 Z" fill="#8A6B42" fill-opacity="0.85" stroke="#8A6B42"/><path d="M301,646 L300,650 L294,655 L295,665 L276,670 L256,665 L231,667 L216,661 L217,652 L204,646 L205,638 L219,632 L229,623 L255,625 L275,625 L298,625 L317,630 L314,639 Z" fill="#2A4A26" fill-opacity="0.80" stroke="#2A4A26"/><ellipse cx="268" cy="699" rx="20" ry="16" fill="#5C4630" fill-opacity="0.56" stroke="#5C4630"/><ellipse cx="246" cy="712" rx="22" ry="15" fill="#2A2418" fill-opacity="0.60" stroke="#2A2418"/><ellipse cx="207" cy="681" rx="7" ry="6" fill="#4A6B35" fill-opacity="0.62" stroke="#4A6B35"/><ellipse cx="180" cy="667" rx="16" ry="12" fill="#8A6B42" fill-opacity="0.58" stroke="#8A6B42"/><ellipse cx="141" cy="693" rx="22" ry="15" fill="#4A6B35" fill-opacity="0.65" stroke="#4A6B35"/><ellipse cx="233" cy="691" rx="8" ry="4" fill="#5C4630" fill-opacity="0.54" stroke="#5C4630"/><ellipse cx="433" cy="658" rx="17" ry="12" fill="#7A5A38" fill-opacity="0.44" stroke="#7A5A38"/><ellipse cx="287" cy="674" rx="22" ry="14" fill="#22301E" fill-opacity="0.61" stroke="#22301E"/><ellipse cx="388" cy="685" rx="13" ry="7" fill="#2A4A26" fill-opacity="0.54" stroke="#2A4A26"/><ellipse cx="336" cy="669" rx="23" ry="17" fill="#3A5A2E" fill-opacity="0.39" stroke="#3A5A2E"/><ellipse cx="141" cy="644" rx="25" ry="21" fill="#5C6B3A" fill-opacity="0.55" stroke="#5C6B3A"/><ellipse cx="306" cy="676" rx="15" ry="11" fill="#6B4E2E" fill-opacity="0.39" stroke="#6B4E2E"/><ellipse cx="-32" cy="709" rx="24" ry="19" fill="#5C4630" fill-opacity="0.64" stroke="#5C4630"/><ellipse cx="226" cy="673" rx="6" ry="5" fill="#5C4630" fill-opacity="0.52" stroke="#5C4630"/><ellipse cx="264" cy="681" rx="24" ry="18" fill="#8A6B42" fill-opacity="0.64" stroke="#8A6B42"/><ellipse cx="255" cy="679" rx="11" ry="8" fill="#5C6B3A" fill-opacity="0.63" stroke="#5C6B3A"/><ellipse cx="227" cy="676" rx="8" ry="5" fill="#2A2418" fill-opacity="0.63" stroke="#2A2418"/><ellipse cx="319" cy="708" rx="9" ry="7" fill="#2A4A26" fill-opacity="0.36" stroke="#2A4A26"/><ellipse cx="100" cy="708" rx="18" ry="14" fill="#7A5A38" fill-opacity="0.58" stroke="#7A5A38"/><ellipse cx="338" cy="641" rx="18" ry="14" fill="#8A6B42" fill-opacity="0.48" stroke="#8A6B42"/><ellipse cx="54" cy="687" rx="14" ry="9" fill="#2A2418" fill-opacity="0.57" stroke="#2A2418"/><ellipse cx="208" cy="611" rx="8" ry="5" fill="#2A2418" fill-opacity="0.56" stroke="#2A2418"/><ellipse cx="89" cy="659" rx="6" ry="4" fill="#6B4E2E" fill-opacity="0.84" stroke="#6B4E2E"/><ellipse cx="406" cy="662" rx="4" ry="2" fill="#6B4E2E" fill-opacity="0.87" stroke="#6B4E2E"/><ellipse cx="159" cy="708" rx="6" ry="4" fill="#4A6B35" fill-opacity="0.92" stroke="#4A6B35"/><ellipse cx="263" cy="604" rx="8" ry="6" fill="#2A4A26" fill-opacity="0.86" stroke="#2A4A26"/><ellipse cx="206" cy="717" rx="8" ry="5" fill="#8A6B42" fill-opacity="0.87" stroke="#8A6B42"/><ellipse cx="397" cy="652" rx="4" ry="3" fill="#5C6B3A" fill-opacity="0.88" stroke="#5C6B3A"/><ellipse cx="155" cy="622" rx="4" ry="2" fill="#2A4A26" fill-opacity="0.87" stroke="#2A4A26"/><ellipse cx="400" cy="675" rx="6" ry="4" fill="#5C4630" fill-opacity="0.93" stroke="#5C4630"/><ellipse cx="372" cy="694" rx="8" ry="5" fill="#5C4630" fill-opacity="0.94" stroke="#5C4630"/><ellipse cx="315" cy="713" rx="4" ry="3" fill="#7A5A38" fill-opacity="1.00" stroke="#7A5A38"/><ellipse cx="109" cy="683" rx="9" ry="6" fill="#5C4630" fill-opacity="0.81" stroke="#5C4630"/><ellipse cx="365" cy="622" rx="9" ry="7" fill="#6B4E2E" fill-opacity="0.97" stroke="#6B4E2E"/><ellipse cx="133" cy="697" rx="7" ry="5" fill="#6B4E2E" fill-opacity="0.98" stroke="#6B4E2E"/><ellipse cx="368" cy="702" rx="8" ry="5" fill="#5C4630" fill-opacity="0.98" stroke="#5C4630"/><ellipse cx="775" cy="379" rx="63" ry="7" fill="#FFFFFF" fill-opacity="0.24" stroke="#FFFFFF" stroke-opacity="0.24" transform="rotate(8 775 379)"/><ellipse cx="895" cy="377" rx="39" ry="3" fill="#FFFFFF" fill-opacity="0.10" stroke="#FFFFFF" stroke-opacity="0.10" transform="rotate(8 895 377)"/><ellipse cx="851" cy="378" rx="43" ry="3" fill="#FFFFFF" fill-opacity="0.20" stroke="#FFFFFF" stroke-opacity="0.20" transform="rotate(14 851 378)"/><ellipse cx="848" cy="390" rx="38" ry="4" fill="#FFFFFF" fill-opacity="0.18" stroke="#FFFFFF" stroke-opacity="0.18" transform="rotate(17 848 390)"/><ellipse cx="780" cy="393" rx="60" ry="7" fill="#FFFFFF" fill-opacity="0.14" stroke="#FFFFFF" stroke-opacity="0.14" transform="rotate(19 780 393)"/><ellipse cx="341" cy="286" rx="69" ry="5" fill="#FFFFFF" fill-opacity="0.13" stroke="#FFFFFF" stroke-opacity="0.13" transform="rotate(12 341 286)"/><ellipse cx="389" cy="277" rx="66" ry="6" fill="#FFFFFF" fill-opacity="0.15" stroke="#FFFFFF" stroke-opacity="0.15" transform="rotate(6 389 277)"/><ellipse cx="311" cy="285" rx="33" ry="2" fill="#FFFFFF" fill-opacity="0.21" stroke="#FFFFFF" stroke-opacity="0.21" transform="rotate(7 311 285)"/><ellipse cx="323" cy="283" rx="43" ry="4" fill="#FFFFFF" fill-opacity="0.17" stroke="#FFFFFF" stroke-opacity="0.17" transform="rotate(3 323 283)"/><ellipse cx="679" cy="300" rx="40" ry="4" fill="#FFFFFF" fill-opacity="0.24" stroke="#FFFFFF" stroke-opacity="0.24" transform="rotate(-16 679 300)"/><ellipse cx="677" cy="296" rx="62" ry="6" fill="#FFFFFF" fill-opacity="0.12" stroke="#FFFFFF" stroke-opacity="0.12" transform="rotate(-8 677 296)"/><ellipse cx="683" cy="312" rx="56" ry="5" fill="#FFFFFF" fill-opacity="0.23" stroke="#FFFFFF" stroke-opacity="0.23" transform="rotate(-12 683 312)"/><ellipse cx="722" cy="310" rx="27" ry="3" fill="#FFFFFF" fill-opacity="0.19" stroke="#FFFFFF" stroke-opacity="0.19" transform="rotate(-15 722 310)"/><ellipse cx="655" cy="170" rx="65" ry="5" fill="#FFFFFF" fill-opacity="0.12" stroke="#FFFFFF" stroke-opacity="0.12" transform="rotate(-11 655 170)"/><ellipse cx="588" cy="146" rx="28" ry="2" fill="#FFFFFF" fill-opacity="0.26" stroke="#FFFFFF" stroke-opacity="0.26" transform="rotate(-14 588 146)"/><ellipse cx="598" cy="147" rx="45" ry="5" fill="#FFFFFF" fill-opacity="0.18" stroke="#FFFFFF" stroke-opacity="0.18" transform="rotate(-6 598 147)"/><ellipse cx="523" cy="451" rx="34" ry="4" fill="#FFFFFF" fill-opacity="0.25" stroke="#FFFFFF" stroke-opacity="0.25" transform="rotate(-10 523 451)"/><ellipse cx="473" cy="438" rx="62" ry="7" fill="#FFFFFF" fill-opacity="0.22" stroke="#FFFFFF" stroke-opacity="0.22" transform="rotate(-4 473 438)"/><ellipse cx="556" cy="438" rx="62" ry="7" fill="#FFFFFF" fill-opacity="0.24" stroke="#FFFFFF" stroke-opacity="0.24" transform="rotate(-7 556 438)"/><ellipse cx="561" cy="451" rx="54" ry="4" fill="#FFFFFF" fill-opacity="0.20" stroke="#FFFFFF" stroke-opacity="0.20" transform="rotate(-6 561 451)"/><ellipse cx="1106" cy="252" rx="58" ry="6" fill="#FFFFFF" fill-opacity="0.19" stroke="#FFFFFF" stroke-opacity="0.19" transform="rotate(17 1106 252)"/><ellipse cx="1080" cy="238" rx="62" ry="6" fill="#FFFFFF" fill-opacity="0.25" stroke="#FFFFFF" stroke-opacity="0.25" transform="rotate(18 1080 238)"/><ellipse cx="989" cy="236" rx="28" ry="2" fill="#FFFFFF" fill-opacity="0.16" stroke="#FFFFFF" stroke-opacity="0.16" transform="rotate(23 989 236)"/><ellipse cx="1129" cy="250" rx="46" ry="4" fill="#FFFFFF" fill-opacity="0.22" stroke="#FFFFFF" stroke-opacity="0.22" transform="rotate(20 1129 250)"/><ellipse cx="784" cy="160" rx="32" ry="4" fill="#FFFFFF" fill-opacity="0.12" stroke="#FFFFFF" stroke-opacity="0.12" transform="rotate(-15 784 160)"/><ellipse cx="786" cy="164" rx="36" ry="3" fill="#FFFFFF" fill-opacity="0.11" stroke="#FFFFFF" stroke-opacity="0.11" transform="rotate(-14 786 164)"/><ellipse cx="762" cy="144" rx="40" ry="3" fill="#FFFFFF" fill-opacity="0.20" stroke="#FFFFFF" stroke-opacity="0.20" transform="rotate(-10 762 144)"/><ellipse cx="800" cy="143" rx="27" ry="3" fill="#FFFFFF" fill-opacity="0.13" stroke="#FFFFFF" stroke-opacity="0.13" transform="rotate(-8 800 143)"/><ellipse cx="631" cy="366" rx="33" ry="5" fill="#FFFFFF" fill-opacity="0.16" stroke="#FFFFFF" stroke-opacity="0.16"/><ellipse cx="894" cy="475" rx="40" ry="6" fill="#FFFFFF" fill-opacity="0.13" stroke="#FFFFFF" stroke-opacity="0.13"/><ellipse cx="802" cy="401" rx="39" ry="6" fill="#FFFFFF" fill-opacity="0.17" stroke="#FFFFFF" stroke-opacity="0.17"/><ellipse cx="830" cy="442" rx="37" ry="7" fill="#FFFFFF" fill-opacity="0.18" stroke="#FFFFFF" stroke-opacity="0.18"/><ellipse cx="687" cy="517" rx="38" ry="7" fill="#FFFFFF" fill-opacity="0.14" stroke="#FFFFFF" stroke-opacity="0.14"/><ellipse cx="859" cy="408" rx="40" ry="7" fill="#FFFFFF" fill-opacity="0.16" stroke="#FFFFFF" stroke-opacity="0.16"/><ellipse cx="920" cy="420" rx="15" ry="8" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-opacity="0.16"/><ellipse cx="920" cy="420" rx="11" ry="6" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-opacity="0.12"/><ellipse cx="300" cy="480" rx="12" ry="7" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-opacity="0.16"/><ellipse cx="300" cy="480" rx="9" ry="5" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-opacity="0.12"/></svg>`;
 }
 
 // Plan 2 (HyperFrames clone, Scene 4 "Generate · Bloom"): every part of
@@ -1314,6 +1656,12 @@ const CS4_GLYPHS = {
 // The disc ring: a gradient band (raster path — see <linearGradient>
 // detection). width/height 1000 so the 14x zoom stays crisp.
 const CS4_RING_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1000" height="1000"><defs><linearGradient id="cs4ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EAF0FF"/><stop offset="1" stop-color="#7FA8F0"/></linearGradient></defs><circle cx="50" cy="50" r="43.5" fill="none" stroke="url(#cs4ring)" stroke-width="9"/></svg>`;
+// The disc centre dot: a plain filled circle as an SVG, NOT a shape —
+// the shape renderer floors boxW/boxH at 36px, so the 10px dot shape
+// rendered ~3.6x too big; an SVG renders at its real 10px size.
+// Stroke matches the fill (math-SVG trap: an unstroked fill gets an
+// auto-outline in ov.color); overlay strokeWidth 0 keeps it invisible.
+const CS4_DOT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1000" height="1000"><circle cx="50" cy="50" r="48" fill="#0B1220" stroke="#0B1220" stroke-width="0"/></svg>`;
 // Pop windows (centre-out): indices 3-6 are already full at t=0;
 // 1, 2, 7, 8 pop 0.05-0.2; the ends 0, 9 pop 0.1-0.3 (ref 0058: only
 // 4-7 full at t=0.1; ref 0059: 2-9 full, 1+10 ~60% at t=0.2).
@@ -1538,6 +1886,17 @@ function cs6BridgeFrame(i) {
     + `</g>`;
 }
 const CS6_BRIDGE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 90" width="505" height="90"><defs><linearGradient id="cs6b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CFC8B8"/><stop offset="1" stop-color="#A8A094"/></linearGradient></defs><rect width="505" height="90" fill="url(#cs6b)"/>${cs6BridgeFrame(0)}${cs6BridgeFrame(1)}${cs6BridgeFrame(2)}</svg>`;
+// Plan 2 re-verify: the bridge band was ONE fused SVG (3 frames baked
+// in) — not individually swappable. Split: the gradient background is
+// its own overlay, and each frame is its own SVG overlay (same viewBox,
+// so the frame lands at the same x). The frame SVGs carry no gradient,
+// so they take the math path (no raster pre-warm needed); the two
+// background SVGs are raster-path, so they pre-warm (startTime 0,
+// literal opacity 0) like the laptop screen.
+const CS6_BRIDGE_BG_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 90" width="505" height="90"><defs><linearGradient id="cs6b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CFC8B8"/><stop offset="1" stop-color="#A8A094"/></linearGradient></defs><rect width="505" height="90" fill="url(#cs6b)"/></svg>`;
+const CS6_BRIDGE_F0_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 90" width="505" height="90">${cs6BridgeFrame(0)}</svg>`;
+const CS6_BRIDGE_F1_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 90" width="505" height="90">${cs6BridgeFrame(1)}</svg>`;
+const CS6_BRIDGE_F2_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 90" width="505" height="90">${cs6BridgeFrame(2)}</svg>`;
 // The second clip: the drummer outdoors (tan ground, grey slab, dark figure).
 function cs6OutdoorFrame(i) {
   const ox = i * 168;
@@ -1552,6 +1911,10 @@ function cs6OutdoorFrame(i) {
     + `</g>`;
 }
 const CS6_OUTDOOR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 90" width="505" height="90"><defs><linearGradient id="cs6o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D8C8A8"/><stop offset="1" stop-color="#B8A888"/></linearGradient></defs><rect width="505" height="90" fill="url(#cs6o)"/>${cs6OutdoorFrame(0)}${cs6OutdoorFrame(1)}${cs6OutdoorFrame(2)}</svg>`;
+const CS6_OUTDOOR_BG_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 90" width="505" height="90"><defs><linearGradient id="cs6o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D8C8A8"/><stop offset="1" stop-color="#B8A888"/></linearGradient></defs><rect width="505" height="90" fill="url(#cs6o)"/></svg>`;
+const CS6_OUTDOOR_F0_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 90" width="505" height="90">${cs6OutdoorFrame(0)}</svg>`;
+const CS6_OUTDOOR_F1_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 90" width="505" height="90">${cs6OutdoorFrame(1)}</svg>`;
+const CS6_OUTDOOR_F2_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 90" width="505" height="90">${cs6OutdoorFrame(2)}</svg>`;
 // The laptop screen: a close-up drummer (big figure, red drum, cymbal).
 const CS6_SCREEN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 522 300" width="522" height="300"><defs><linearGradient id="cs6s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D8C8A8"/><stop offset="1" stop-color="#B8A888"/></linearGradient></defs><rect width="522" height="300" fill="url(#cs6s)"/><rect x="60" y="180" width="150" height="100" rx="6" fill="#8A8A8A" stroke="#8A8A8A"/><ellipse cx="430" cy="90" rx="52" ry="10" fill="#D8D8D8" stroke="#D8D8D8"/><ellipse cx="250" cy="215" rx="62" ry="42" fill="#A33327" stroke="#A33327"/><ellipse cx="250" cy="185" rx="62" ry="18" fill="#C9C9C9" stroke="#C9C9C9"/><rect x="300" y="130" width="110" height="170" rx="24" fill="#111111" stroke="#111111"/><rect x="330" y="180" width="50" height="60" fill="#FFFFFF" stroke="#FFFFFF"/><circle cx="355" cy="100" r="30" fill="#D9A986" stroke="#D9A986"/><circle cx="344" cy="96" r="4" fill="#111111" stroke="#111111"/><circle cx="366" cy="96" r="4" fill="#111111" stroke="#111111"/><rect x="346" y="114" width="18" height="4" rx="2" fill="#111111" stroke="#111111"/><rect x="292" y="150" width="18" height="70" rx="8" fill="#111111" stroke="#111111"/><rect x="400" y="150" width="18" height="70" rx="8" fill="#111111" stroke="#111111"/></svg>`;
 // The waveform strip at the bottom of the filmstrip panel (seeded bars).
@@ -1665,31 +2028,64 @@ function cs14IconSvg(uid, glyph, color) {
     wave: `<path d="M28 50 Q36 30 44 50 T60 50 T76 50" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"/>`,
     layers: `<polygon points="50,28 76,42 50,56 24,42" fill="${color}" stroke="${color}" stroke-width="2" stroke-linejoin="round"/><polygon points="28,56 50,68 72,56 50,44" fill="${color}" stroke="${color}" stroke-width="2" stroke-linejoin="round" opacity="0.6"/>`,
     pencil: `<path d="M30 70 L38 52 L62 28 L72 38 L48 62 Z" fill="${color}" stroke="${color}" stroke-width="2" stroke-linejoin="round"/><path d="M62 28 L72 38" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round"/>`,
+    compress: `<rect x="30" y="30" width="40" height="40" rx="6" fill="none" stroke="${color}" stroke-width="5"/><path d="M42 50 L58 50 M50 42 L50 58" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"/>`,
+    grid: `<rect x="28" y="28" width="18" height="18" rx="4" fill="${color}"/><rect x="54" y="28" width="18" height="18" rx="4" fill="${color}" opacity="0.6"/><rect x="28" y="54" width="18" height="18" rx="4" fill="${color}" opacity="0.6"/><rect x="54" y="54" width="18" height="18" rx="4" fill="${color}"/>`,
+    spotlight: `<polygon points="50,22 62,52 38,52" fill="${color}" stroke="${color}" stroke-width="2" stroke-linejoin="round"/><circle cx="50" cy="68" r="10" fill="${color}"/>`,
+    pin: `<circle cx="50" cy="38" r="16" fill="none" stroke="${color}" stroke-width="5"/><path d="M50 54 L50 76" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"/>`,
+    slides: `<rect x="26" y="34" width="48" height="32" rx="6" fill="none" stroke="${color}" stroke-width="5"/><path d="M34 58 L66 58" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"/>`,
+    note: `<circle cx="38" cy="68" r="10" fill="${color}"/><path d="M48 68 L48 30 L70 26 L70 62" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"/><circle cx="70" cy="62" r="8" fill="${color}"/>`,
   };
   return `<svg id="cs14-${uid}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="4" y="4" width="92" height="92" rx="22" fill="#1C1C1E" stroke="#1C1C1E" stroke-width="2"/>${glyphs[glyph]}</svg>`;
 }
 
-// One app row: an icon + a name that slide in from the right
-// together (tIn, 0.3s), then fade out together at 1.5s.
+// The row's scroll pose at time t (the rise/fall math, linear):
+// rise [tEnter, tEnter+0.4]: y 40->0, scale 0.85->1.25, opacity 0->1;
+// fall [tEnter+0.4, tEnter+1.0]: y 0->-60, scale 1.25->0.85, opacity 1;
+// after that it holds at (-60, 0.85, 1). Used to build the fade
+// clip's `from` pose so the fade starts exactly where the row is
+// (no jump when the fade takes over at 1.2 - the overlap rule in
+// easing.js lets the later-starting fade clip win).
+function cs14PoseAt(tEnter, t) {
+  if (t < tEnter) return { y: 40, scale: 0.85, opacity: 0 };
+  const tMid = tEnter + 0.4;
+  if (t <= tMid) {
+    const p = (t - tEnter) / 0.4;
+    return { y: 40 - 40 * p, scale: 0.85 + 0.4 * p, opacity: p };
+  }
+  const tExit = tEnter + 1.0;
+  if (t <= tExit) {
+    const p = (t - tMid) / 0.6;
+    return { y: -60 * p, scale: 1.25 - 0.4 * p, opacity: 1 - p };
+  }
+  return { y: -60, scale: 0.85, opacity: 0 };
+}
+
+// One carousel row: an icon + a name that scroll UPWARD through
+// the stage (entering at the bottom, largest in the middle,
+// exiting at the top), then fades with the stack at 1.2-1.4s.
 // Returns [iconOverlay, textOverlay].
-// The name is centred on its own x (text is always centred on x
-// — compositor.js:818), so each row gets its own textX: the
-// names have different widths, and a shared centre x lets the
-// widest name ("Pixel Studio") overlap its icon. Each textX is
-// chosen so the name's left edge sits just right of the icon
-// (icon right edge x -16.1), matching the reference's tight
-// icon-to-text gap.
-function cs14AppRow(iconId, glyph, name, color, fontSize, iconBox, y, tIn, textX) {
+// The scroll: the row enters at y=+40 (tEnter), rises to the
+// middle y=0 (scale 1.25, the featured size) by tEnter+0.4,
+// continues to y=-60 (off the top, scale 0.85) by tEnter+1.0,
+// then the whole stack fades 1.2-1.4 (the fade clip's `from` is
+// the row's pose at 1.2, computed by cs14PoseAt, so there is no
+// jump). The name is centred on its own textX (text is always
+// centred on x - compositor.js:818), chosen so the name's left
+// edge sits just right of the icon (icon right edge x -16.9).
+function cs14CarouselRow(iconId, glyph, name, color, textX, tEnter) {
   const iconX = -20;
-  const slideIn = { startTime: tIn, endTime: tIn + 0.3, easing: 'outCubic' };
-  const fadeOut = { startTime: 1.5, endTime: 1.7, easing: 'linear' };
-  const icon = { id: iconId, type: 'svg', name: `App Icon · ${name}`, svgXml: cs14IconSvg(iconId, glyph, color), boxW: iconBox, boxH: iconBox, color, accentColor: color, overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: iconX, y, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.7, speed: 1, animations: [
-    { id: `${iconId}-in`, label: 'Slides In', ...slideIn, from: { x: iconX + 30, y, scale: 1, opacity: 0 }, to: { x: iconX, y, scale: 1, opacity: 1 } },
-    { id: `${iconId}-out`, label: 'Stack Fades Out', ...fadeOut, from: { x: iconX, y, scale: 1, opacity: 1 }, to: { x: iconX, y, scale: 1, opacity: 0 } },
+  const tMid = tEnter + 0.4;
+  const tExit = tEnter + 1.0;
+  const fadeFrom = cs14PoseAt(tEnter, 1.2);
+  const icon = { id: iconId, type: 'svg', name: `App Icon · ${name}`, svgXml: cs14IconSvg(iconId, glyph, color), boxW: 111, boxH: 111, color, accentColor: color, overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: iconX, y: 40, scale: 0.85, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.4, speed: 1, animations: [
+    { id: `${iconId}-rise`, label: 'Scrolls Up To Middle', startTime: tEnter, endTime: tMid, easing: 'linear', from: { x: iconX, y: 40, scale: 0.85, opacity: 0 }, to: { x: iconX, y: 0, scale: 1.25, opacity: 1 } },
+    { id: `${iconId}-fall`, label: 'Scrolls Up And Fades', startTime: tMid, endTime: tExit, easing: 'linear', from: { x: iconX, y: 0, scale: 1.25, opacity: 1 }, to: { x: iconX, y: -60, scale: 0.85, opacity: 0 } },
+    { id: `${iconId}-out`, label: 'Stack Fades Out', startTime: 1.2, endTime: 1.4, easing: 'linear', from: { x: iconX, y: fadeFrom.y, scale: fadeFrom.scale, opacity: fadeFrom.opacity }, to: { x: iconX, y: fadeFrom.y, scale: fadeFrom.scale, opacity: 0 } },
   ] };
-  const text = makeTextOv({ id: `txt-cs14-${iconId}`, name: `App · ${name}`, text: name, fontSize, fontWeight: 600, color, autoContrast: false, x: textX, y, opacity: 0, startTime: 0, duration: 1.7, animations: [
-    { id: `cs14-${iconId}-in`, label: 'Slides In', startTime: tIn, endTime: tIn + 0.3, easing: 'outCubic', from: { x: textX + 30, y, scale: 1, opacity: 0 }, to: { x: textX, y, scale: 1, opacity: 1 } },
-    { id: `cs14-${iconId}-out`, label: 'Stack Fades Out', startTime: 1.5, endTime: 1.7, easing: 'linear', from: { x: textX, y, scale: 1, opacity: 1 }, to: { x: textX, y, scale: 1, opacity: 0 } },
+  const text = makeTextOv({ id: `txt-cs14-${iconId}`, name: `App · ${name}`, text: name, fontSize: 120, fontWeight: 600, color, autoContrast: false, x: textX, y: 40, opacity: 0, startTime: 0, duration: 1.4, animations: [
+    { id: `cs14-${iconId}-rise`, label: 'Scrolls Up To Middle', startTime: tEnter, endTime: tMid, easing: 'linear', from: { x: textX, y: 40, scale: 0.85, opacity: 0 }, to: { x: textX, y: 0, scale: 1.25, opacity: 1 } },
+    { id: `cs14-${iconId}-fall`, label: 'Scrolls Up And Fades', startTime: tMid, endTime: tExit, easing: 'linear', from: { x: textX, y: 0, scale: 1.25, opacity: 1 }, to: { x: textX, y: -60, scale: 0.85, opacity: 0 } },
+    { id: `cs14-${iconId}-out`, label: 'Stack Fades Out', startTime: 1.2, endTime: 1.4, easing: 'linear', from: { x: textX, y: fadeFrom.y, scale: fadeFrom.scale, opacity: fadeFrom.opacity }, to: { x: textX, y: fadeFrom.y, scale: fadeFrom.scale, opacity: 0 } },
   ] });
   return [icon, text];
 }
@@ -1741,7 +2137,15 @@ function cs12StrokeSvg(id, color) {
 // shape floor would fatten a 2px bar (Scene 5 lesson).
 const CS12_EDGE_SVG = `<svg id="cs12-edge" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 365" width="4" height="365"><rect x="1" y="0" width="2" height="365" fill="#AFEB28" stroke="#AFEB28"/></svg>`;
 // A faint grey crosshair (+) that flashes.
-const CS12_CROSS_SVG = `<svg id="cs12-cross" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><rect x="0" y="48" width="100" height="4" fill="#888888" stroke="#888888"/><rect x="48" y="0" width="4" height="100" fill="#888888" stroke="#888888"/></svg>`;
+// The crosshair flash: FULL-FRAME thin yellow-green lines (the
+// ref frame 0241 shows a horizontal line across the whole frame
+// at y=360, colour #717623, plus a faint vertical line at x=641;
+// frame 0239 has a bright vertical line only). One full-stage SVG
+// (vertical x=889, horizontal y=500, 3 units ~2.2 ref px) flashing
+// 0.65-0.75 so it is visible at t=0.7 (frame 0241) and gone by
+// 0.8. Raster path (<g transform>) so the thin lines render
+// exactly; pre-warmed via startTime 0 + opacity 0.
+const CS12_CROSS_SVG = `<svg id="cs12-cross" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1778 1000" width="1778" height="1000"><g transform="translate(0 0)"><rect x="887.5" y="0" width="3" height="1000" fill="#717623" stroke="none"/><rect x="0" y="498.5" width="1778" height="3" fill="#717623" stroke="none"/></g></svg>`;
 // One "Move it." letter: tumbles in from a scattered offset (0-0.3),
 // then fades out as the "Upscale" wipe covers it (0.9-1.0).
 function cs12MoveLetter(id, text, x, dx, dy) {
@@ -1790,13 +2194,26 @@ function cs12Stroke(id, color, dx, dy, rot) {
 // centred (0, +25.8); paper ball ~132x109 ref px.
 // The bin is an SVG trapezoid (a shape cannot be a trapezoid).
 
-// A trash bin: trapezoid body (wider at the top) + rim.
-const CS11_BIN_SVG = `<svg id="cs11-bin" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 220" width="210" height="220"><polygon points="10,20 200,20 175,210 35,210" fill="#3A3A3E" stroke="#3A3A3E"/><rect x="0" y="0" width="210" height="30" rx="8" fill="#4A4A4E" stroke="#4A4A4E"/></svg>`;
-// A crumpled paper ball: a light circle with crumple lines.
-const CS11_PAPER_SVG = `<svg id="cs11-paper" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 109" width="132" height="109"><circle cx="66" cy="54" r="50" fill="#E8E8E8" stroke="#E8E8E8"/><path d="M30,40 Q50,30 66,45 T100,40 M40,70 Q60,60 80,72 M55,25 Q66,40 60,60" fill="none" stroke="#B0B0B0" stroke-width="3"/></svg>`;
-// A small coloured crumpled-paper blob for the bin fill.
+// A trash bin: trapezoid body (wider at the top) with a vertical
+// gradient, frosted translucent (the ref bin is light grey, rim
+// #848484, mid #6F6E71, bottom #BCBCBC, measured from frames
+// 0223/0226 - NOT the dark #3A3A3E the first-pass spec claimed).
+// The <g transform> forces the raster path so the gradient and
+// the 0.85 fill-opacity render exactly. The rim is a separate
+// overlay (CS11_RIM_SVG) so it is individually editable.
+const CS11_BIN_SVG = `<svg id="cs11-bin" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 220" width="210" height="220"><defs><linearGradient id="cs11bingrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#848484"/><stop offset="0.5" stop-color="#6F6E71"/><stop offset="1" stop-color="#BCBCBC"/></linearGradient></defs><g transform="translate(0 0)"><polygon points="10,20 200,20 175,210 35,210" fill="url(#cs11bingrad)" fill-opacity="0.85" stroke="none"/></g></svg>`;
+// The bin rim on its own overlay (same width as the bin top).
+const CS11_RIM_SVG = `<svg id="cs11-rim" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 30" width="210" height="30"><g transform="translate(0 0)"><rect x="0" y="0" width="210" height="30" rx="8" fill="#848484" fill-opacity="0.9" stroke="none"/></g></svg>`;
+// A crumpled paper ball: an angular jagged white shape with
+// straight fold lines (the ref ball is angular crumpled paper,
+// not a smooth circle). Raster path (<g transform>) so the folds
+// render exactly; pre-warmed via startTime 0 + opacity 0.
+const CS11_PAPER_SVG = `<svg id="cs11-paper" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 109" width="132" height="109"><g transform="translate(0 0)"><polygon points="22,14 56,4 96,12 121,34 126,68 106,98 66,106 30,94 8,64 12,34" fill="#E8E8E8" stroke="#C8C8C8" stroke-width="2"/><polyline points="22,14 52,38 40,72 66,106" fill="none" stroke="#B0B0B0" stroke-width="3"/><polyline points="96,12 78,44 106,66 106,98" fill="none" stroke="#B0B0B0" stroke-width="3"/><polyline points="12,34 48,52 78,44" fill="none" stroke="#B0B0B0" stroke-width="3"/></g></svg>`;
+// A small coloured crumpled-paper blob for the bin fill: an
+// angular jagged shape (not a flat circle) with fold lines.
+// Raster path so the folds render exactly.
 function cs11FillSvg(id, color) {
-  return `<svg id="cs11-fill-${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" width="60" height="60"><circle cx="30" cy="30" r="26" fill="${color}" stroke="${color}"/><path d="M15,25 Q30,15 45,28 M20,42 Q32,32 44,40" fill="none" stroke="#00000033" stroke-width="3"/></svg>`;
+  return `<svg id="cs11-fill-${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" width="60" height="60"><g transform="translate(0 0)"><polygon points="14,6 38,4 54,16 58,38 44,54 18,56 6,38 8,18" fill="${color}" stroke="#00000033" stroke-width="2"/><polyline points="14,6 30,26 22,44 44,54" fill="none" stroke="#00000033" stroke-width="2"/><polyline points="38,4 44,24 54,16" fill="none" stroke="#00000033" stroke-width="2"/></g></svg>`;
 }
 
 // ---- Plan 2, video #5 Scene 10: "Select It · Write It Arc" (19.5-21.2s, 1.7s) ----
@@ -1961,14 +2378,26 @@ const CS8_DAISY_SVG = (() => {
   for (const [x, y, r, rot] of CS8_DAISY_SPOTS) s += cs8Daisy(x - 323, y - 283, r, rot);
   return s + '</g></svg>';
 })();
+// Plan 2 Phase 2 creative freedom: the daisy field was ONE fused SVG —
+// a user could not move, swap or restyle a single flower. Split: each
+// daisy is its own SVG (same viewBox, same <g transform> wrapper, unique
+// root id so the raster cache keys cannot collide), rendered by its own
+// overlay at the same box/position as the fused one, so every flower
+// lands at its measured spot with the motion unchanged. CS8_DAISY_SVG
+// above is kept for reference (no longer used by Scene 8).
+const CS8_DAISY_SVGS = CS8_DAISY_SPOTS.map(([x, y, r, rot], i) =>
+  `<svg id="cs8-daisy-${i}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 636 172" width="636" height="172"><g transform="translate(0 0)">${cs8Daisy(x - 323, y - 283, r, rot)}</g></svg>`);
 // Water bubbles: deterministic seeded circles (cs5Prng seed 31) —
-// a cluster around the letters plus a few scattered wide, like the
-// reference's droplets (0172: x 77-1046, y 164-470).
+// the cluster sits ON the letterforms (at the daisy-spot
+// positions, which trace the measured letter skeletons, with a
+// small jitter) so the droplets drip FROM the letters like the
+// reference, plus a few scattered wide (0172: x 77-1046, y 164-470).
 const CS8_BUBBLE_SVG = (() => {
   const rnd = cs5Prng(31);
   let s = '<svg id="cs8-bubbles" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><g transform="translate(0 0)">';
   for (let i = 0; i < 22; i++) {
-    const x = 300 + rnd() * 660, y = 280 + rnd() * 170, r = 3 + rnd() * 7;
+    const spot = CS8_DAISY_SPOTS[i];
+    const x = spot[0] + (rnd() - 0.5) * 16, y = spot[1] + (rnd() - 0.5) * 16, r = 3 + rnd() * 7;
     s += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(1)}" fill="#7AB8E8" fill-opacity="0.7" stroke="#FFFFFF" stroke-opacity="0.6"/>`;
   }
   for (let i = 0; i < 10; i++) {
@@ -1977,23 +2406,73 @@ const CS8_BUBBLE_SVG = (() => {
   }
   return s + '</g></svg>';
 })();
-// Stone cracks: thin dark jagged polylines across the letters
-// (viewBox 636x172, same as the daisy). Each polyline is a plain
-// point list — editable.
+// Plan 2 Phase 2 creative freedom: the bubble cluster was ONE fused
+// SVG — a user could not move, swap or delete a single droplet. Split:
+// each bubble is its own SVG overlay (same full-stage viewBox/box/
+// position, unique root id), built by an identical second run of the
+// same seeded generator (cs5Prng seed 31, same call order), so every
+// bubble lands at the exact fused position. The drift clip scales each
+// overlay about the same full-stage centre as the fused one, so the
+// scatter motion is unchanged. CS8_BUBBLE_SVG above is kept for
+// reference (no longer used by Scene 8).
+const CS8_BUBBLE_SVGS = (() => {
+  const rnd = cs5Prng(31);
+  const svgs = [];
+  for (let i = 0; i < 22; i++) {
+    const spot = CS8_DAISY_SPOTS[i];
+    const x = spot[0] + (rnd() - 0.5) * 16, y = spot[1] + (rnd() - 0.5) * 16, r = 3 + rnd() * 7;
+    svgs.push(`<svg id="cs8-bubble-${i}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><g transform="translate(0 0)"><circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(1)}" fill="#7AB8E8" fill-opacity="0.7" stroke="#FFFFFF" stroke-opacity="0.6"/></g></svg>`);
+  }
+  for (let i = 0; i < 10; i++) {
+    const x = 77 + rnd() * 969, y = 164 + rnd() * 306, r = 2 + rnd() * 6;
+    svgs.push(`<svg id="cs8-bubble-${22 + i}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><g transform="translate(0 0)"><circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(1)}" fill="#7AB8E8" fill-opacity="0.6" stroke="#FFFFFF" stroke-opacity="0.5"/></g></svg>`);
+  }
+  return svgs;
+})();
+// Stone cracks: thin dark jagged polylines IN the stone letters
+// (viewBox 636x172, same as the daisy). Each polyline is centred
+// on a measured letter centre (P 74, r 138, o 192, m 286, p 383,
+// t 440, i 507, t 542, . 584, in the 636x172 box) so the cracks
+// sit inside the letterforms, not in the gaps between them. Each
+// polyline is a plain point list — editable.
 const CS8_CRACKS = [
-  '45,20 60,35 55,55 70,70', '120,15 135,30 125,50', '180,40 195,55 190,75 205,90',
-  '250,25 265,45 255,65', '300,60 315,75 310,95', '350,30 365,50 355,70',
-  '420,45 435,60 430,80', '470,20 485,40 475,60', '520,55 535,70 530,90',
-  '560,30 575,45 565,65', '600,70 615,85 610,105', '40,120 55,135 50,155',
+  '70,25 78,40 72,55 80,70', '135,30 142,45 136,60', '188,35 196,50 190,65 198,80',
+  '280,30 288,45 282,60 290,75', '378,40 386,55 380,70 388,85', '436,25 444,40 438,55 446,70',
+  '505,30 511,45 506,60', '538,35 546,50 540,65', '582,95 588,105 584,115',
+  '295,80 303,95 297,110', '195,85 203,100 197,115', '76,80 84,95 78,110',
 ];
 const CS8_CRACK_SVG = (() => {
   let s = '<svg id="cs8-cracks" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 636 172" width="636" height="172"><g transform="translate(0 0)">';
   for (const pts of CS8_CRACKS) s += `<polyline points="${pts}" fill="none" stroke="#3A2A1E" stroke-width="2"/>`;
   return s + '</g></svg>';
 })();
+// Plan 2 Phase 2 creative freedom: the stone cracks were ONE fused SVG
+// — a user could not move, swap or delete a single crack. Split: each
+// polyline is its own SVG overlay (same viewBox/box/position as the
+// fused one, unique root id), centred on its measured letter centre,
+// with the same fade-in clip re-attached under a unique id. CS8_CRACK_SVG
+// above is kept: Scene 9's stone outro still uses the fused cracks.
+const CS8_CRACK_SVGS = CS8_CRACKS.map((pts, i) =>
+  `<svg id="cs8-crack-${i}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 636 172" width="636" height="172"><g transform="translate(0 0)"><polyline points="${pts}" fill="none" stroke="#3A2A1E" stroke-width="2"/></g></svg>`);
 // Stone dust: a soft brown haze behind the letters (radial
 // gradient, raster path). Full stage.
 const CS8_DUST_SVG = '<svg id="cs8-dust" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><radialGradient id="cs8dust" cx="0.5" cy="0.5" r="0.55"><stop offset="0" stop-color="#6A4A32" stop-opacity="0.55"/><stop offset="1" stop-color="#6A4A32" stop-opacity="0"/></radialGradient></defs><rect width="1280" height="720" fill="url(#cs8dust)"/></svg>';
+// Plan 2 Phase 2 creative freedom: the dust haze was ONE fused radial
+// gradient — a user could not move, thin or reshape any part of it.
+// Split: 9 soft motes (centre + inner ring + outer ring), each its own
+// SVG overlay with its own radial gradient (unique gradient id, so the
+// S4 gradient-collision lesson cannot bite) and its own fade-in clip.
+// The motes overlap so their composite approximates the fused haze:
+// centre ~0.28 effective alpha at the 0.5 clip end, falling off to the
+// same elliptical edge. CS8_DUST_SVG above is kept: Scene 9's stone
+// outro still uses the fused haze.
+const CS8_DUST_MOTES = [
+  [640, 360, 300, 0.22],
+  [430, 280, 320, 0.20], [850, 280, 320, 0.20], [430, 440, 320, 0.20], [850, 440, 320, 0.20],
+  [640, 180, 280, 0.17], [640, 540, 280, 0.17], [250, 360, 280, 0.17], [1030, 360, 280, 0.17],
+];
+const CS8_DUST_SVGS = CS8_DUST_MOTES.map(([cx, cy, r, op], i) =>
+  `<svg id="cs8-dust-${i}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><radialGradient id="cs8dust-${i}" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#6A4A32" stop-opacity="${op}"/><stop offset="1" stop-color="#6A4A32" stop-opacity="0"/></radialGradient></defs><g transform="translate(0 0)"><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#cs8dust-${i})"/></g></svg>`);
 // A dissolve burst: small dots in one colour, scattered across
 // the text bbox (viewBox 636x172). One clip scales it up + fades
 // it out — the particle flare of the "pixel dissolve".
@@ -2141,16 +2620,651 @@ function ne1CaseSvg() {
 }
 
 // Scene 2 "Case Edge · LED Strip" (1.3-2.5s): two vertical
-// brushed-metal panels, full height, with a dark seam between
-// them, a silver edge strip on the left, and a 3-dot LED strip
-// that fades out (measured: strip-box mean 169 -> 97 over the
-// scene). The panels do not move (seam/edges constant). Spec:
-// .reanimate/nothing-ear/scene2-spec.md.
+// brushed-metal panels, full height, dark seam between them.
+// RE-MEASURED 4 Dec 2026 (the WIP spec was wrong on every count):
+// the camera PANS DOWN along the case edge — the LED pill rides
+// down frame y 120 -> 347 (linear, ~189 ref px/s) and the bright
+// sheen band rides down with it (subject y ~-27, enters from the
+// top); the panels' vertical gradient is subject-fixed (it pans
+// too) and the panels dim ~20% over the scene; the background
+// gradient is STATIC (identical px at 1.3/1.9/2.5). The "LED fade"
+// was a misread: the fixed strip box (435-555, 245-285) tracked the
+// panel dimming as the pill moved out of it — the dots stay bright
+// white (255) the whole scene; only dot 3 switches on, between
+// 1.6s (2 lit) and 1.7s (3 lit). There is NO silver edge strip
+// (x<310 is background, 1px at y100). Left panel x 310-630, seam
+// x 630-650, right panel x 650-926, all constant in x. Spec:
+// .reanimate/nothing-ear/scene2-spec.md (corrected).
 function ne2BgSvg() {
   return `<svg id="ne2-bg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne2bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000"/><stop offset="0.5" stop-color="#0A0A0C"/><stop offset="0.75" stop-color="#3A3E44"/><stop offset="1" stop-color="#767A81"/></linearGradient></defs><rect x="0" y="0" width="1280" height="720" fill="url(#ne2bg)" stroke="#000000" stroke-width="1"/></svg>`;
 }
+// Panels art is TALLER than the stage (viewBox 0 0 1280 960 =
+// subject y -223..737) so the down-pan never exposes an edge:
+// the overlay's y clip runs -14.3 -> +16.7 (pan +227 ref px).
+// Gradient stops are the measured panel brightness at subject y
+// 0/100/200/300/400/500/600/700 (left x450, right x780 at 1.3s).
 function ne2PanelsSvg() {
-  return `<svg id="ne2-panels" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne2pl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8A8F96"/><stop offset="0.15" stop-color="#6A6E73"/><stop offset="0.5" stop-color="#4A4E54"/><stop offset="1" stop-color="#2A2E33"/></linearGradient><linearGradient id="ne2pr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#92979E"/><stop offset="0.15" stop-color="#71767D"/><stop offset="0.5" stop-color="#565B62"/><stop offset="1" stop-color="#30343A"/></linearGradient><linearGradient id="ne2edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B8BDC4"/><stop offset="1" stop-color="#6A6E73"/></linearGradient></defs><rect x="280" y="0" width="33" height="720" fill="url(#ne2edge)" stroke="#6A6E73" stroke-width="1"/><rect x="313" y="0" width="317" height="720" fill="url(#ne2pl)" stroke="#4A4E54" stroke-width="1"/><rect x="640" y="0" width="286" height="720" fill="url(#ne2pr)" stroke="#565B62" stroke-width="1"/><rect x="313" y="40" width="317" height="55" fill="#A8ADB4" fill-opacity="0.35" stroke="#A8ADB4" stroke-width="1"/><rect x="640" y="40" width="286" height="55" fill="#A8ADB4" fill-opacity="0.35" stroke="#A8ADB4" stroke-width="1"/><rect x="630" y="0" width="10" height="720" fill="#0A0B0C" stroke="#0A0B0C" stroke-width="1"/><rect x="905" y="0" width="10" height="720" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/></svg>`;
+  return `<svg id="ne2-panels" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 960" width="1280" height="960"><defs><linearGradient id="ne2pl" x1="0" y1="0" x2="0" y2="1"><stop offset="0.232" stop-color="#828282"/><stop offset="0.336" stop-color="#8E8E8E"/><stop offset="0.441" stop-color="#AAAAAA"/><stop offset="0.545" stop-color="#A9A9A9"/><stop offset="0.649" stop-color="#888888"/><stop offset="0.753" stop-color="#515151"/><stop offset="0.857" stop-color="#282828"/><stop offset="0.961" stop-color="#1D1D1D"/></linearGradient><linearGradient id="ne2pr" x1="0" y1="0" x2="0" y2="1"><stop offset="0.232" stop-color="#878787"/><stop offset="0.336" stop-color="#8D8D8D"/><stop offset="0.441" stop-color="#ADADAD"/><stop offset="0.545" stop-color="#A5A5A5"/><stop offset="0.649" stop-color="#808080"/><stop offset="0.753" stop-color="#4A4A4A"/><stop offset="0.857" stop-color="#2C2C2C"/><stop offset="0.961" stop-color="#1C1C1C"/></linearGradient></defs><rect x="310" y="0" width="320" height="960" fill="url(#ne2pl)" stroke="#4A4E54" stroke-width="1"/><rect x="650" y="0" width="276" height="960" fill="url(#ne2pr)" stroke="#565B62" stroke-width="1"/><rect x="630" y="0" width="20" height="960" fill="#0A0B0C" stroke="#0A0B0C" stroke-width="1"/></svg>`;
+}
+// The bright horizontal sheen band, subject-fixed at subject
+// y ~-27 (enters from the top as the shot pans down). Separate
+// overlay so it stays bright while the panels dim.
+function ne2SheenSvg() {
+  return `<svg id="ne2-sheen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 616 40" width="616" height="40"><defs><linearGradient id="ne2sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D8DCE0" stop-opacity="0"/><stop offset="0.35" stop-color="#D8DCE0" stop-opacity="1"/><stop offset="0.65" stop-color="#D8DCE0" stop-opacity="1"/><stop offset="1" stop-color="#D8DCE0" stop-opacity="0"/></linearGradient></defs><rect x="0" y="0" width="616" height="40" fill="url(#ne2sh)" stroke="#D8DCE0" stroke-width="1"/></svg>`;
+}
+
+// Scene 5 "Buds Dock · Case Recedes" (6.1-7.9s): a dramatic
+// zoom-out from the wells close-up to the full open case, wide
+// shot. Measured 4 Dec 2026 from frames at 6.1/6.5/6.9/7.5/7.9s:
+// the wells converge and shrink — L well (300,400) -> (340,345)
+// -> (565,330) -> (550,270), width 520 -> 460 -> 190 -> 140
+// (scale 1.0 -> 0.88 -> 0.37 -> 0.27, slow-fast-slow). Faked as
+// a two-group crossfade (the Scene 7 morph pattern): Group A is
+// the Scene 4 close-up art scaling down 1.0 -> 0.91 and fading
+// out 0.3-0.7s; Group B is the wide case (drawn at the 7.9s
+// pose) scaling 1.25 -> 1.0 and fading in 0.3-0.7s. The wide
+// case at 7.9s: top slab x 430-850, y 220-390 (wells on it at
+// (550,270) and (770,270), ~140 wide), lid seam y 390-402,
+// front face x 430-850, y 402-480 (light grey) with TALK pill
+// ~(740,455), red-dot pill ~(800,455). Background: black top,
+// grey floor gradient. Spec: .reanimate/nothing-ear/scene5-spec.md.
+function ne5BgSvg() {
+  return `<svg id="ne5-bg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne5bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000"/><stop offset="0.45" stop-color="#0A0A0C"/><stop offset="0.7" stop-color="#3A3E44"/><stop offset="1" stop-color="#767A81"/></linearGradient></defs><rect x="0" y="0" width="1280" height="720" fill="url(#ne5bg)" stroke="#000000" stroke-width="1"/></svg>`;
+}
+function ne5CaseSvg() {
+  return `<svg id="ne5-case" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne5top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A3E44"/><stop offset="1" stop-color="#1A1C1F"/></linearGradient></defs><rect x="430" y="220" width="420" height="170" rx="12" fill="url(#ne5top)" stroke="#0A0B0C" stroke-width="2"/><rect x="430" y="220" width="420" height="18" rx="9" fill="#565B62" stroke="#565B62" stroke-width="1"/><g transform="rotate(-20 550 270)"><ellipse cx="550" cy="270" rx="70" ry="32" fill="#050506" stroke="#050506" stroke-width="1"/></g><g transform="rotate(20 770 270)"><ellipse cx="770" cy="270" rx="70" ry="32" fill="#050506" stroke="#050506" stroke-width="1"/></g><ellipse cx="550" cy="275" rx="45" ry="20" fill="#6E737A" stroke="#6E737A" stroke-width="1"/><ellipse cx="770" cy="275" rx="45" ry="20" fill="#6E737A" stroke="#6E737A" stroke-width="1"/><rect x="430" y="390" width="420" height="12" fill="#050506" stroke="#050506" stroke-width="1"/><rect x="430" y="402" width="420" height="78" rx="8" fill="#9CA3AF" stroke="#6A6E73" stroke-width="2"/></svg>`;
+}
+function ne5TalkPillSvg() {
+  return `<svg id="ne5-talk-pill" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 30" width="70" height="30"><rect x="0" y="0" width="70" height="30" rx="8" fill="#6E7380" stroke="#6E7380" stroke-width="1"/></svg>`;
+}
+function ne5RedPillSvg() {
+  return `<svg id="ne5-red-pill" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 30" width="25" height="30"><rect x="0" y="0" width="25" height="30" rx="8" fill="#6E7380" stroke="#6E7380" stroke-width="1"/></svg>`;
+}
+function ne5RedDotSvg() {
+  return `<svg id="ne5-red-dot" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" width="12" height="12"><circle cx="6" cy="6" r="6" fill="#E5484D" stroke="#E5484D" stroke-width="1"/></svg>`;
+}
+
+// Scene 6 "Case Opens · Buds Rise" (8.0-9.7s): the lid swings open
+// (closed slab -> vertical panel), the buds sit revealed in the tray,
+// then they rise out and float, tilted, as the camera pushes in.
+// Measured 4 Dec 2026 from frames at 8.0/8.4/8.8/9.2/9.7s:
+// lid closed x 480-790, y 215-350 (8.0s); lid open y 175-290 (8.4s),
+// y 150-290 (8.8s), y 130-290 (9.2s) — top edge rises, hinge fixed
+// at y ~290. Body tray x 470-810, y 290-420; front face y 420-490;
+// TALK pill (760,465), red-dot pill (800,465). Buds seated: L ear
+// tip (520,350) + stem (600,350), R ear tip (760,350) + stem
+// (680,350). Buds risen at 9.7s: L centre (535,400) tilted ~-40°,
+// R centre (740,450) tilted ~+15°; glass lid panel x 480-800,
+// y 340-650 behind them; body dropped to y 600-720 (cut off).
+// Spec: .reanimate/nothing-ear/scene6-spec.md.
+function ne6BodySvg() {
+  return `<svg id="ne6-body" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne6tray" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D8DCE0"/><stop offset="1" stop-color="#A8ADB5"/></linearGradient></defs><rect x="470" y="290" width="340" height="130" rx="12" fill="url(#ne6tray)" stroke="#6A6E73" stroke-width="2"/><rect x="470" y="420" width="340" height="70" rx="8" fill="#E8ECEF" stroke="#6A6E73" stroke-width="2"/><rect x="470" y="420" width="340" height="4" fill="#6A6E73" stroke="#6A6E73" stroke-width="1"/><rect x="515" y="455" width="8" height="20" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/></svg>`;
+}
+function ne6LidClosedSvg() {
+  return `<svg id="ne6-lid-closed" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne6lc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A3E44"/><stop offset="1" stop-color="#141518"/></linearGradient></defs><rect x="480" y="215" width="310" height="135" rx="12" fill="url(#ne6lc)" stroke="#0A0B0C" stroke-width="2"/><rect x="480" y="215" width="310" height="16" rx="8" fill="#565B62" stroke="#565B62" stroke-width="1"/><ellipse cx="560" cy="245" rx="55" ry="18" fill="#050506" stroke="#050506" stroke-width="1"/><ellipse cx="720" cy="245" rx="55" ry="18" fill="#050506" stroke="#050506" stroke-width="1"/></svg>`;
+}
+function ne6LidOpenSvg() {
+  return `<svg id="ne6-lid-open" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne6lo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A3E44"/><stop offset="1" stop-color="#141518"/></linearGradient></defs><rect x="480" y="150" width="310" height="140" rx="10" fill="url(#ne6lo)" stroke="#0A0B0C" stroke-width="2"/><rect x="480" y="150" width="310" height="14" rx="7" fill="#565B62" stroke="#565B62" stroke-width="1"/><ellipse cx="560" cy="225" rx="55" ry="30" fill="#050506" stroke="#050506" stroke-width="1"/><ellipse cx="720" cy="225" rx="55" ry="30" fill="#050506" stroke="#050506" stroke-width="1"/><rect x="600" y="280" width="70" height="10" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/></svg>`;
+}
+function ne6LidGlassSvg() {
+  return `<svg id="ne6-lid-glass" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="480" y="340" width="320" height="310" rx="12" fill="#8A8F96" stroke="#C8CCD2" stroke-width="2"/><rect x="480" y="340" width="320" height="16" rx="8" fill="#C8CCD2" stroke="#C8CCD2" stroke-width="1"/><ellipse cx="560" cy="480" rx="60" ry="35" fill="#050506" stroke="#050506" stroke-width="1"/><ellipse cx="710" cy="480" rx="60" ry="35" fill="#050506" stroke="#050506" stroke-width="1"/></svg>`;
+}
+function ne6BudSeatedSvg(side) {
+  if (side === 'l') {
+    return `<svg id="ne6-bud-l" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><ellipse cx="520" cy="350" rx="45" ry="45" fill="#C8CCD2" stroke="#6A6E73" stroke-width="2"/><ellipse cx="520" cy="350" rx="18" ry="18" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><rect x="585" y="300" width="30" height="100" rx="10" fill="#2A2E33" stroke="#2A2E33" stroke-width="1"/><circle cx="600" cy="330" r="6" fill="#E5484D" stroke="#E5484D" stroke-width="1"/></svg>`;
+  }
+  return `<svg id="ne6-bud-r" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><ellipse cx="760" cy="350" rx="45" ry="45" fill="#C8CCD2" stroke="#6A6E73" stroke-width="2"/><ellipse cx="760" cy="350" rx="18" ry="18" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><rect x="665" y="300" width="30" height="100" rx="10" fill="#2A2E33" stroke="#2A2E33" stroke-width="1"/><circle cx="680" cy="330" r="6" fill="#E5484D" stroke="#E5484D" stroke-width="1"/></svg>`;
+}
+// Tight-viewBox bud (180x120) so the overlay's rotation is about the
+// bud's own centre, not the frame centre (a full-stage SVG rotated
+// about (0,0) would swing the bud in a wide arc). The bud's visual
+// centre is the viewBox centre (90,60).
+function ne6BudSvg(side) {
+  if (side === 'l') {
+    return `<svg id="ne6-bud-t-l" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 120" width="180" height="120"><ellipse cx="60" cy="60" rx="45" ry="45" fill="#C8CCD2" stroke="#6A6E73" stroke-width="2"/><ellipse cx="60" cy="60" rx="18" ry="18" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><rect x="125" y="10" width="30" height="100" rx="10" fill="#2A2E33" stroke="#2A2E33" stroke-width="1"/><circle cx="140" cy="40" r="6" fill="#E5484D" stroke="#E5484D" stroke-width="1"/></svg>`;
+  }
+  return `<svg id="ne6-bud-t-r" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 120" width="180" height="120"><ellipse cx="120" cy="60" rx="45" ry="45" fill="#C8CCD2" stroke="#6A6E73" stroke-width="2"/><ellipse cx="120" cy="60" rx="18" ry="18" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><rect x="25" y="10" width="30" height="100" rx="10" fill="#2A2E33" stroke="#2A2E33" stroke-width="1"/><circle cx="40" cy="40" r="6" fill="#E5484D" stroke="#E5484D" stroke-width="1"/></svg>`;
+}
+
+// Scene 7 "Earbud Hero · Slow Turn" (9.8-11.9s): one bud turns on a
+// vertical axis — 3/4 view -> frontal (ear-tip ring, stem front) ->
+// side view (ear-tip dome left, driver circle right). The three views
+// are three state SVGs joined by real scaleX flips (outgoing narrows
+// 1->0, incoming widens 0->1 about the bud centre; A->B 0.3-0.8s,
+// B->C 1.6-2.1s) over a slow shared push-in (scale 1.0 -> 1.08,
+// y 0 -> -2%). Measured 4 Dec
+// 2026 from frames at 9.8/10.3/10.8/11.4/11.9s. The stem's dotted
+// label is genericised to NOTE (1). Spec:
+// .reanimate/nothing-ear/scene7-spec.md.
+function ne7BudASvg() {
+  return `<svg id="ne7-bud-a" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne7domeg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.55" stop-color="#D5D9DE"/><stop offset="1" stop-color="#9AA0A8"/></linearGradient></defs><g transform="rotate(-20 500 560)"><ellipse cx="500" cy="560" rx="130" ry="170" fill="url(#ne7domeg)" stroke="#6A6E73" stroke-width="2"/><ellipse cx="470" cy="500" rx="55" ry="70" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1" opacity="0.5"/><ellipse cx="520" cy="560" rx="90" ry="130" fill="#C8CCD2" stroke="#C8CCD2" stroke-width="1"/></g><ellipse cx="660" cy="500" rx="150" ry="130" fill="#C8CCD2" stroke="#6A6E73" stroke-width="2"/><ellipse cx="680" cy="510" rx="90" ry="80" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><g transform="rotate(12 725 690)"><rect x="690" y="590" width="70" height="200" rx="20" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><rect x="700" y="680" width="40" height="20" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/></g><circle cx="690" cy="560" r="20" fill="#E8ECEF" stroke="#E8ECEF" stroke-width="1"/></svg>`;
+}
+function ne7BudBSvg() {
+  return `<svg id="ne7-bud-b" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne7domeg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.55" stop-color="#D5D9DE"/><stop offset="1" stop-color="#9AA0A8"/></linearGradient></defs><ellipse cx="480" cy="420" rx="65" ry="105" fill="#E8ECEF" stroke="#6A6E73" stroke-width="2"/><ellipse cx="640" cy="330" rx="165" ry="115" fill="url(#ne7domeg)" stroke="#6A6E73" stroke-width="2"/><ellipse cx="600" cy="290" rx="70" ry="38" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1" opacity="0.55"/><ellipse cx="640" cy="330" rx="125" ry="82" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><rect x="560" y="380" width="160" height="120" rx="40" fill="#2A2E33" stroke="#2A2E33" stroke-width="1"/><circle cx="600" cy="385" r="22" fill="#E8ECEF" stroke="#E8ECEF" stroke-width="1"/><rect x="600" y="450" width="80" height="270" rx="25" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><circle cx="640" cy="660" r="8" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><circle cx="640" cy="690" r="8" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/></svg>`;
+}
+function ne7BudCSvg() {
+  return `<svg id="ne7-bud-c" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><ellipse cx="350" cy="380" rx="185" ry="205" fill="#E8ECEF" stroke="#6A6E73" stroke-width="2"/><ellipse cx="640" cy="380" rx="95" ry="140" fill="#C8CCD2" stroke="#6A6E73" stroke-width="2"/><circle cx="750" cy="380" r="95" fill="#0A0B0C" stroke="#0A0B0C" stroke-width="1"/><g stroke="#3A3E44" stroke-width="3"><line x1="750" y1="300" x2="750" y2="460"/><line x1="670" y1="380" x2="830" y2="380"/><line x1="693" y1="323" x2="807" y2="437"/><line x1="807" y1="323" x2="693" y2="437"/><line x1="716" y1="300" x2="784" y2="460"/><line x1="784" y1="300" x2="716" y2="460"/></g><circle cx="750" cy="380" r="28" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><rect x="780" y="480" width="70" height="240" rx="20" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/></svg>`;
+}
+
+// Scene 8 "Exploded View · Driver · Reassemble" (12.0-14.9s): the bud
+// flies apart (ear tip left, driver centre, shell + stem right), the
+// driver holds as the hero, then the parts fly back and the bud
+// reassembles. Measured 4 Dec 2026 from frames at 12.0/12.5/13.0/
+// 13.5/14.0/14.5/14.9s. The driver is the through-line (centred
+// 12.5-13.5s); the reassembled bud is a separate whole-bud overlay
+// that crossfades in 2.5-2.9s as the parts fade out. Spec:
+// .reanimate/nothing-ear/scene8-spec.md.
+function ne8DriverSvg() {
+  return `<svg id="ne8-driver" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300"><circle cx="150" cy="150" r="140" fill="#0A0B0C" stroke="#0A0B0C" stroke-width="1"/><polygon points="280.0,155.0 280.0,145.0 20.0,145.0 20.0,155.0" fill="#E8ECEF"/><polygon points="268.2,204.4 272.0,195.1 31.8,95.6 28.0,104.9" fill="#E8ECEF"/><polygon points="238.4,245.5 245.5,238.4 61.6,54.5 54.5,61.6" fill="#E8ECEF"/><polygon points="195.1,272.0 204.4,268.2 104.9,28.0 95.6,31.8" fill="#E8ECEF"/><polygon points="145.0,280.0 155.0,280.0 155.0,20.0 145.0,20.0" fill="#E8ECEF"/><polygon points="95.6,268.2 104.9,272.0 204.4,31.8 195.1,28.0" fill="#E8ECEF"/><polygon points="54.5,238.4 61.6,245.5 245.5,61.6 238.4,54.5" fill="#E8ECEF"/><polygon points="28.0,195.1 31.8,204.4 272.0,104.9 268.2,95.6" fill="#E8ECEF"/><circle cx="150" cy="150" r="70" fill="#565B62" stroke="#565B62" stroke-width="1"/><rect x="140" y="0" width="20" height="20" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/></svg>`;
+}
+function ne8TipSvg() {
+  return `<svg id="ne8-tip" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 320" width="280" height="320"><ellipse cx="140" cy="160" rx="130" ry="150" fill="#E8ECEF" stroke="#6A6E73" stroke-width="2"/><ellipse cx="140" cy="210" rx="50" ry="60" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><circle cx="130" cy="200" r="6" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><circle cx="150" cy="215" r="6" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><circle cx="135" cy="225" r="6" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/></svg>`;
+}
+function ne8ShellSvg() {
+  return `<svg id="ne8-shell" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300"><ellipse cx="150" cy="150" rx="120" ry="130" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><ellipse cx="120" cy="120" rx="70" ry="80" fill="#2A2E33" stroke="#2A2E33" stroke-width="1"/><path d="M 210 60 A 130 130 0 0 1 210 240" fill="none" stroke="#C8CCD2" stroke-width="10"/></svg>`;
+}
+function ne8StemSvg() {
+  return `<svg id="ne8-stem" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 300" width="120" height="300"><rect x="10" y="0" width="100" height="300" rx="25" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><rect x="25" y="20" width="70" height="260" rx="12" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><rect x="35" y="40" width="50" height="60" fill="#565B62" stroke="#565B62" stroke-width="1"/></svg>`;
+}
+function ne8WholeSvg() {
+  return `<svg id="ne8-whole" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><ellipse cx="450" cy="450" rx="140" ry="160" fill="#E8ECEF" stroke="#6A6E73" stroke-width="2"/><ellipse cx="380" cy="480" rx="50" ry="60" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><circle cx="370" cy="470" r="6" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><circle cx="390" cy="485" r="6" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><ellipse cx="700" cy="350" rx="130" ry="140" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><ellipse cx="660" cy="320" rx="70" ry="80" fill="#2A2E33" stroke="#2A2E33" stroke-width="1"/><rect x="800" y="350" width="100" height="370" rx="25" fill="#8A8F96" stroke="#6A6E73" stroke-width="2"/><rect x="815" y="370" width="70" height="330" rx="12" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><rect x="830" y="390" width="40" height="60" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/></svg>`;
+}
+
+// Scene 9 "Case Corner · Ports · LEDs" (15.0-17.1s): a close-up of
+// the case corner — TALK button + red dot on the left face, USB-C
+// port + mic holes on the right face, printed text on the dark
+// bottom panel. The case turns a touch toward the camera and the
+// two corner LEDs switch on (top green, bottom red) between 15.5s
+// and 16.0s. Measured 4 Dec 2026 from frames at 15.0/15.5/16.0/
+// 16.5/17.1s. The faces are flat polygons (no transform — the
+// compositor ignores rotate transforms, Scene 8). Spec:
+// .reanimate/nothing-ear/scene9-spec.md.
+function ne9CaseSvg() {
+  return `<svg id="ne9-case" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="640,60 1280,140 1280,300 680,220" fill="#B8BDC4" stroke="#B8BDC4" stroke-width="1"/><polygon points="0,280 660,80 700,380 650,500 0,720" fill="#565B62" stroke="#565B62" stroke-width="1"/><polygon points="700,380 680,220 1280,300 1280,550 700,550" fill="#9CA3AF" stroke="#9CA3AF" stroke-width="1"/><polygon points="660,80 680,220 700,380 690,380 670,220 650,80" fill="#E8ECEF" stroke="#E8ECEF" stroke-width="1"/><polygon points="760,330 1240,540 1200,600 720,390" fill="#C8CCD2" stroke="#6A6E73" stroke-width="2"/><polygon points="800,380 950,450 930,490 780,420" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><circle cx="980" cy="480" r="28" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><circle cx="980" cy="480" r="20" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><circle cx="1180" cy="620" r="28" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><circle cx="1180" cy="620" r="20" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><polygon points="650,500 700,550 1280,550 1280,720 400,720" fill="#0A0B0C" stroke="#0A0B0C" stroke-width="1"/><polygon points="700,560 950,640 940,660 690,580" fill="#2A2E33" stroke="#2A2E33" stroke-width="1"/><polygon points="720,590 970,670 960,690 710,610" fill="#2A2E33" stroke="#2A2E33" stroke-width="1"/><polygon points="740,620 990,700 980,720 730,640" fill="#2A2E33" stroke="#2A2E33" stroke-width="1"/><ellipse cx="950" cy="680" rx="120" ry="100" fill="#E8ECEF" stroke="#6A6E73" stroke-width="2"/></svg>`;
+}
+
+// Scene 10 "Case Edge · Recede · Flip" (17.2-20.0s): the case
+// recedes (scales down) and flips forward toward the camera,
+// revealing its white bottom panel with two bud wells. Two states
+// (A: big frontal at 17.2s, C: small flipped at 20.0s) crossfaded
+// 0.9-1.9s, with A shrinking 1.0 -> 0.27 as it recedes. Measured
+// 4 Dec 2026 from frames at 17.2/18.5/20.0s. Spec:
+// .reanimate/nothing-ear/scene10-spec.md.
+function ne10CaseASvg() {
+  return `<svg id="ne10-case-a" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne10-slab" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#565B62"/><stop offset="0.5" stop-color="#9CA3AF"/><stop offset="1" stop-color="#565B62"/></linearGradient></defs><rect x="155" y="140" width="970" height="220" rx="12" fill="url(#ne10-slab)" stroke="#3A3E44" stroke-width="2"/><rect x="155" y="360" width="970" height="225" fill="#565B62" stroke="#3A3E44" stroke-width="2"/><rect x="155" y="356" width="970" height="6" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><rect x="215" y="405" width="850" height="140" rx="70" fill="#C8CCD2" stroke="#6A6E73" stroke-width="2"/><rect x="285" y="445" width="185" height="60" rx="30" fill="#0A0B0C" stroke="#0A0B0C" stroke-width="1"/><rect x="300" y="465" width="155" height="20" rx="10" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><circle cx="590" cy="475" r="45" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><circle cx="590" cy="475" r="35" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><circle cx="1020" cy="475" r="45" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><circle cx="1020" cy="475" r="35" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><rect x="175" y="585" width="930" height="40" rx="8" fill="#9CA3AF" stroke="#6A6E73" stroke-width="2"/></svg>`;
+}
+function ne10CaseCSvg() {
+  return `<svg id="ne10-case-c" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="510" y="230" width="260" height="60" fill="#6A6E73" stroke="#3A3E44" stroke-width="2"/><rect x="510" y="290" width="260" height="60" fill="#565B62" stroke="#3A3E44" stroke-width="2"/><rect x="520" y="300" width="240" height="40" rx="20" fill="#C8CCD2" stroke="#6A6E73" stroke-width="1"/><rect x="540" y="312" width="60" height="16" rx="8" fill="#0A0B0C" stroke="#0A0B0C" stroke-width="1"/><circle cx="625" cy="320" r="10" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><circle cx="735" cy="320" r="10" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><rect x="510" y="350" width="260" height="200" fill="#E8ECEF" stroke="#6A6E73" stroke-width="2"/><ellipse cx="640" cy="400" rx="55" ry="30" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><ellipse cx="640" cy="400" rx="40" ry="20" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><ellipse cx="640" cy="500" rx="55" ry="30" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><ellipse cx="640" cy="500" rx="40" ry="20" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><rect x="545" y="440" width="30" height="8" fill="#9CA3AF" stroke="#9CA3AF" stroke-width="1"/><rect x="545" y="455" width="30" height="8" fill="#9CA3AF" stroke="#9CA3AF" stroke-width="1"/><rect x="545" y="470" width="30" height="8" fill="#9CA3AF" stroke="#9CA3AF" stroke-width="1"/></svg>`;
+}
+
+// Scene 11 "Floating Case · Bud Rise · Settle" (20.1-25.1s): the
+// open case floats with one bud risen, turns front-on with both
+// buds seated, then closes and settles as the closed case with
+// its two domes on top. Three states crossfaded (Scene 7
+// pattern): A (20.1s) -> B (21.0s) 0.5-1.2s, B -> C (23.0s)
+// 1.5-2.2s, C settles with a slow push-in 2.2-5.0s. Measured
+// 4 Dec 2026 from frames at 20.1/21.0/22.0/23.0/25.0s. Spec:
+// .reanimate/nothing-ear/scene11-spec.md.
+function ne11FloorSvg() {
+  return `<svg id="ne11-floor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne11-floor-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#8A8F96"/></linearGradient></defs><rect x="0" y="450" width="1280" height="270" fill="url(#ne11-floor-g)" stroke="#000000" stroke-width="1"/><ellipse cx="640" cy="615" rx="120" ry="12" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1" opacity="0.55"/></svg>`;
+}
+function ne11CaseASvg() {
+  return `<svg id="ne11-case-a" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="510" y="270" width="260" height="100" fill="#3A3E44" stroke="#1A1C1F" stroke-width="2"/><rect x="530" y="285" width="220" height="70" fill="#565B62" stroke="#565B62" stroke-width="1"/><rect x="510" y="370" width="260" height="50" fill="#9CA3AF" stroke="#6A6E73" stroke-width="2"/><ellipse cx="580" cy="395" rx="45" ry="18" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><ellipse cx="700" cy="395" rx="45" ry="18" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><rect x="510" y="420" width="260" height="30" fill="#C8CCD2" stroke="#6A6E73" stroke-width="1"/><rect x="665" y="425" width="50" height="20" rx="8" fill="#E8ECEF" stroke="#6A6E73" stroke-width="1"/><circle cx="745" cy="435" r="6" fill="#E5484D" stroke="#E5484D" stroke-width="1"/><ellipse cx="560" cy="370" rx="40" ry="45" fill="#E8ECEF" stroke="#6A6E73" stroke-width="2"/><rect x="585" y="370" width="30" height="50" fill="#8A8F96" stroke="#6A6E73" stroke-width="1"/><ellipse cx="690" cy="280" rx="40" ry="45" fill="#E8ECEF" stroke="#6A6E73" stroke-width="2"/><rect x="685" y="280" width="30" height="70" fill="#8A8F96" stroke="#6A6E73" stroke-width="1"/><circle cx="690" cy="310" r="8" fill="#E5484D" stroke="#E5484D" stroke-width="1"/></svg>`;
+}
+function ne11CaseBSvg() {
+  return `<svg id="ne11-case-b" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="510" y="210" width="260" height="160" fill="#3A3E44" stroke="#1A1C1F" stroke-width="2"/><rect x="530" y="225" width="220" height="130" fill="#565B62" stroke="#565B62" stroke-width="1"/><ellipse cx="580" cy="300" rx="55" ry="40" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><ellipse cx="580" cy="300" rx="40" ry="28" fill="#565B62" stroke="#565B62" stroke-width="1"/><ellipse cx="700" cy="300" rx="55" ry="40" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><ellipse cx="700" cy="300" rx="40" ry="28" fill="#565B62" stroke="#565B62" stroke-width="1"/><rect x="510" y="370" width="260" height="50" fill="#9CA3AF" stroke="#6A6E73" stroke-width="2"/><ellipse cx="580" cy="395" rx="45" ry="18" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><ellipse cx="700" cy="395" rx="45" ry="18" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><rect x="510" y="420" width="260" height="30" fill="#C8CCD2" stroke="#6A6E73" stroke-width="1"/><rect x="665" y="425" width="50" height="20" rx="8" fill="#E8ECEF" stroke="#6A6E73" stroke-width="1"/><circle cx="745" cy="435" r="6" fill="#E5484D" stroke="#E5484D" stroke-width="1"/><ellipse cx="575" cy="360" rx="38" ry="42" fill="#E8ECEF" stroke="#6A6E73" stroke-width="2"/><rect x="595" y="360" width="25" height="50" fill="#8A8F96" stroke="#6A6E73" stroke-width="1"/><ellipse cx="705" cy="355" rx="38" ry="42" fill="#E8ECEF" stroke="#6A6E73" stroke-width="2"/><rect x="700" y="355" width="25" height="55" fill="#8A8F96" stroke="#6A6E73" stroke-width="1"/><circle cx="700" cy="375" r="6" fill="#E5484D" stroke="#E5484D" stroke-width="1"/></svg>`;
+}
+function ne11CaseCSvg() {
+  return `<svg id="ne11-case-c" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne11-top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#565B62"/><stop offset="1" stop-color="#8A8F96"/></linearGradient></defs><rect x="510" y="240" width="260" height="230" rx="8" fill="url(#ne11-top)" stroke="#3A3E44" stroke-width="2"/><ellipse cx="580" cy="330" rx="48" ry="58" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><ellipse cx="575" cy="325" rx="35" ry="42" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><ellipse cx="565" cy="310" rx="15" ry="20" fill="#6A6E73" stroke="#6A6E73" stroke-width="1"/><ellipse cx="700" cy="330" rx="48" ry="58" fill="#1A1C1F" stroke="#1A1C1F" stroke-width="1"/><ellipse cx="705" cy="325" rx="35" ry="42" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><ellipse cx="715" cy="310" rx="15" ry="20" fill="#6A6E73" stroke="#6A6E73" stroke-width="1"/><rect x="510" y="460" width="260" height="10" fill="#C8CCD2" stroke="#C8CCD2" stroke-width="1"/></svg>`;
+}
+
+// Video #7 — Slack "Work Simplified" (slack-work-simplified.mp4,
+// 53.79s, 1280x720). Flat-illustration ad: one continuous camera pan
+// right through a huge illustrated world (parallax: foreground moves
+// faster than background). Palette sampled from frames: purple
+// #422446, gold #E3AE06, teal #74D5DB, magenta #D1005E.
+// Spec: .reanimate/slack/spec.md.
+
+// Scene 1 "Alarm Phone · Morning Hand" (0-6.5s): fade in from
+// purple (1.2-1.5s); gold hand holds a teal phone on a diagonal
+// purple/white split; glass of water + gold sun at right; the phone
+// shows "6:00 / Alarm!" then switches to a notification list that
+// scrolls up; parallax pan (phone/hand -16.5%, glass -11.3%,
+// sun -4%, split -12%). Measured 4 Dec 2026 from frames at
+// 0/0.5/1/1.5/2/3/3.8/4/5/6s. Spec: .reanimate/slack/spec.md.
+function sl1SplitSvg() {
+  return `<svg id="sl1-split" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="894,0 1280,0 1280,720 174,720" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/></svg>`;
+}
+function sl1SunSvg() {
+  return `<svg id="sl1-sun" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><circle cx="1170" cy="80" r="250" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/></svg>`;
+}
+function sl1GlassSvg() {
+  return `<svg id="sl1-glass" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="895,100 1165,100 1145,490 915,490" fill="none" stroke="#74D5DB" stroke-width="3"/><polygon points="900,185 1160,185 1152,490 908,490" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><path d="M900,185 Q960,165 1020,182 Q1090,198 1160,185" fill="none" stroke="#FFFFFF" stroke-width="3"/><line x1="850" y1="490" x2="1210" y2="490" stroke="#74D5DB" stroke-width="3"/></svg>`;
+}
+function sl1HandSvg() {
+  return `<svg id="sl1-hand" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="375,720 380,560 450,480 560,470 700,520 745,720" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="400,370 485,360 530,410 505,520 430,555 385,490" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="395,355 470,350 525,415 500,500 405,490 380,420" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><ellipse cx="762" cy="180" rx="34" ry="52" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="770" cy="290" rx="34" ry="52" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="765" cy="400" rx="34" ry="52" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="540,615 700,605 745,720 520,720" fill="#D1005E" stroke="#D1005E" stroke-width="1"/></svg>`;
+}
+function sl1PhoneSvg() {
+  return `<svg id="sl1-phone" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="415,60 765,50 790,600 455,615" fill="none" stroke="#8FE3E8" stroke-width="3"/><polygon points="490,70 770,55 790,600 520,610" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/></svg>`;
+}
+function sl1SliderSvg() {
+  return `<svg id="sl1-slider" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="480" y="400" width="180" height="40" rx="20" fill="none" stroke="#3ECF8E" stroke-width="3"/><circle cx="505" cy="420" r="16" fill="none" stroke="#3ECF8E" stroke-width="3"/></svg>`;
+}
+function sl1IconSvg(kind, cx, cy) {
+  const c = { chat: '#74D5DB', mail: '#74D5DB', clock: '#D1005E', phone: '#E3AE06', comment: '#D1005E' }[kind];
+  let inner = '';
+  if (kind === 'chat' || kind === 'comment') inner = `<rect x="${cx - 20}" y="${cy - 16}" width="40" height="28" rx="4" fill="#FFFFFF" stroke="${c}" stroke-width="3"/><line x1="${cx - 12}" y1="${cy - 5}" x2="${cx + 12}" y2="${cy - 5}" stroke="${c}" stroke-width="3"/><line x1="${cx - 12}" y1="${cy + 3}" x2="${cx + 6}" y2="${cy + 3}" stroke="${c}" stroke-width="3"/>`;
+  if (kind === 'mail') inner = `<rect x="${cx - 20}" y="${cy - 15}" width="40" height="30" rx="3" fill="#FFFFFF" stroke="${c}" stroke-width="3"/><polygon points="${cx - 20},${cy - 15} ${cx},${cy + 2} ${cx + 20},${cy - 15}" fill="none" stroke="${c}" stroke-width="3"/>`;
+  if (kind === 'clock') inner = `<circle cx="${cx}" cy="${cy}" r="18" fill="#FFFFFF" stroke="${c}" stroke-width="3"/><line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - 10}" stroke="${c}" stroke-width="3"/><line x1="${cx}" y1="${cy}" x2="${cx + 8}" y2="${cy + 4}" stroke="${c}" stroke-width="3"/>`;
+  if (kind === 'phone') inner = `<rect x="${cx - 12}" y="${cy - 20}" width="24" height="40" rx="4" fill="#FFFFFF" stroke="${c}" stroke-width="3"/><line x1="${cx - 6}" y1="${cy + 12}" x2="${cx + 6}" y2="${cy + 12}" stroke="${c}" stroke-width="3"/>`;
+  return `<svg id="sl1-icon-${kind}-${cx}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">${inner}</svg>`;
+}
+
+// Notification cards for Scene 1 (each card = its own shape body +
+// text label + icon SVG, so every card is individually editable).
+// yPct is the card centre in % from stage centre; cards fade in
+// 3.5-3.8s and scroll up 15.3% (110 ref px) 3.8-6.0s while the whole
+// phone pans left -16.5% (x 0 -> -7.3 by 3.5s, -8.4 by 3.8s).
+const SL1_CARDS = [
+  { key: 'chats', label: '8 new chats', icon: 'chat', color: '#2A9D9F', y: -33.3 },
+  { key: 'emails', label: '17 new emails', icon: 'mail', color: '#2A9D9F', y: -18.1 },
+  { key: 'texts', label: '3 new texts', icon: 'chat', color: '#2EB872', y: -2.8 },
+  { key: 'meetings', label: '6 meetings today', icon: 'clock', color: '#D1005E', y: 12.5 },
+  { key: 'calls', label: '2 missed calls', icon: 'phone', color: '#B8860B', y: 27.8 },
+  { key: 'comments', label: '5 new comments', icon: 'comment', color: '#D1005E', y: 43.1 },
+];
+function sl1CardClips(key, baseX, baseY) {
+  return [
+    { id: `sl1-${key}-hold`, label: 'Holds', startTime: 0, endTime: 1.5, easing: 'linear', from: { x: baseX, y: baseY, scale: 1, opacity: 0 }, to: { x: baseX, y: baseY, scale: 1, opacity: 0 } },
+    { id: `sl1-${key}-pan`, label: 'Pans', startTime: 1.5, endTime: 3.5, easing: 'linear', from: { x: baseX, y: baseY, scale: 1, opacity: 0 }, to: { x: baseX - 3.3, y: baseY, scale: 1, opacity: 0 } },
+    { id: `sl1-${key}-in`, label: 'Fades In', startTime: 3.5, endTime: 3.8, easing: 'linear', from: { x: baseX - 3.3, y: baseY, scale: 1, opacity: 0 }, to: { x: baseX - 4.3, y: baseY, scale: 1, opacity: 1 } },
+    { id: `sl1-${key}-scroll1`, label: 'Scrolls Up', startTime: 3.8, endTime: 4.9, easing: 'linear', from: { x: baseX - 4.3, y: baseY, scale: 1, opacity: 1 }, to: { x: baseX - 9.4, y: baseY - 7.65, scale: 1, opacity: 1 } },
+    { id: `sl1-${key}-scroll2`, label: 'Scrolls Up', startTime: 4.9, endTime: 6.0, easing: 'linear', from: { x: baseX - 9.4, y: baseY - 7.65, scale: 1, opacity: 1 }, to: { x: baseX - 16.5, y: baseY - 15.3, scale: 1, opacity: 1 } },
+    { id: `sl1-${key}-settle`, label: 'Holds', startTime: 6.0, endTime: 6.1, easing: 'linear', from: { x: baseX - 16.5, y: baseY - 15.3, scale: 1, opacity: 1 }, to: { x: baseX - 16.5, y: baseY - 15.3, scale: 1, opacity: 1 } },
+  ];
+}
+// Alarm-screen group clips: same pan, but the group fades OUT 3.5-3.8s
+// as the notification list fades in.
+function sl1AlarmClips(key, baseX, baseY) {
+  return [
+    { id: `sl1-${key}-hold`, label: 'Holds', startTime: 0, endTime: 1.5, easing: 'linear', from: { x: baseX, y: baseY, scale: 1, opacity: 1 }, to: { x: baseX, y: baseY, scale: 1, opacity: 1 } },
+    { id: `sl1-${key}-pan`, label: 'Pans', startTime: 1.5, endTime: 3.5, easing: 'linear', from: { x: baseX, y: baseY, scale: 1, opacity: 1 }, to: { x: baseX - 3.3, y: baseY, scale: 1, opacity: 1 } },
+    { id: `sl1-${key}-out`, label: 'Fades Out', startTime: 3.5, endTime: 3.8, easing: 'linear', from: { x: baseX - 3.3, y: baseY, scale: 1, opacity: 1 }, to: { x: baseX - 4.3, y: baseY, scale: 1, opacity: 0 } },
+    { id: `sl1-${key}-gone`, label: 'Holds', startTime: 3.8, endTime: 6.1, easing: 'linear', from: { x: baseX - 4.3, y: baseY, scale: 1, opacity: 0 }, to: { x: baseX - 4.3, y: baseY, scale: 1, opacity: 0 } },
+  ];
+}
+// Plain parallax pan (no opacity change): hold 0-1.5s, slide 1.5-6.0s.
+function sl1PanClips(key, baseX, baseY, dx) {
+  return [
+    { id: `sl1-${key}-hold`, label: 'Holds', startTime: 0, endTime: 1.5, easing: 'linear', from: { x: baseX, y: baseY, scale: 1, opacity: 1 }, to: { x: baseX, y: baseY, scale: 1, opacity: 1 } },
+    { id: `sl1-${key}-pan`, label: 'Pans', startTime: 1.5, endTime: 6.0, easing: 'inQuad', from: { x: baseX, y: baseY, scale: 1, opacity: 1 }, to: { x: baseX + dx, y: baseY, scale: 1, opacity: 1 } },
+    { id: `sl1-${key}-settle`, label: 'Holds', startTime: 6.0, endTime: 6.1, easing: 'linear', from: { x: baseX + dx, y: baseY, scale: 1, opacity: 1 }, to: { x: baseX + dx, y: baseY, scale: 1, opacity: 1 } },
+  ];
+}
+function sl1CardOverlays() {
+  const out = [];
+  SL1_CARDS.forEach((c, i) => {
+    const cyRef = Math.round((c.y + 50) / 100 * 720);
+    out.push({ id: `shp-sl1-card-${c.key}`, type: 'shape', name: `Card · ${c.label}`, shapeId: 'sharp-rect', boxW: 410, boxH: 132, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: c.color, strokeWidth: 4, cornerRadius: 6, rotation: 0, animStyle: 'none', animation: 'none', x: -3.3, y: c.y, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.1, speed: 1, animations: sl1CardClips(c.key, -3.3, c.y) });
+    out.push(makeTextOv({ id: `txt-sl1-card-${c.key}`, name: `Card Text · ${c.label}`, text: c.label, fontSize: 33, fontWeight: 600, color: c.color, autoContrast: false, rotation: 0, x: -3.1, y: c.y, opacity: 0, startTime: 0, duration: 6.1, animation: 'none', kineticPreset: 'none', animations: sl1CardClips(`txt-${c.key}`, -3.1, c.y) }));
+    out.push({ id: `svg-sl1-icon-${c.key}`, type: 'svg', name: `Card Icon · ${c.label}`, svgXml: sl1IconSvg(c.icon, 490, cyRef), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.1, speed: 1, animations: sl1CardClips(`icon-${c.key}`, 0, 0) });
+  });
+  return out;
+}
+
+// Scene 10 "Logo Lockup · Dots to Mark" (48.0-53.8s): four coloured
+// dots converge into a four-bar hash mark, the wordmark forms from
+// coloured stroke segments, then settles dark on white with two
+// drifting clouds. Measured 4 Dec 2026 from frames at 48/49/50/
+// 51/52/53.5s. The wordmark is genericised ("chat") — the product
+// UI never carries the source brand. Spec: .reanimate/slack/spec.md.
+function sl10HillSvg() {
+  return `<svg id="sl10-hill" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="0,720 0,640 120,560 300,530 480,600 560,720" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/></svg>`;
+}
+function sl10CloudLineSvg() {
+  return `<svg id="sl10-cloud-line" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><path d="M80,155 L120,150 Q150,110 190,115 Q210,95 235,110 Q260,100 270,125 Q290,130 285,155 L80,155" fill="none" stroke="#74D5DB" stroke-width="3"/></svg>`;
+}
+function sl10CloudFillSvg() {
+  return `<svg id="sl10-cloud-fill" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><path d="M1100,620 L1110,600 L1130,588 L1150,595 L1165,585 L1185,592 L1200,600 L1210,620 Z" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/></svg>`;
+}
+function sl10SegmentsSvg() {
+  return `<svg id="sl10-segments" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polyline points="595,318 555,300 537,330 537,390 555,420 595,402" fill="none" stroke="#74D5DB" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><line x1="612" y1="420" x2="612" y2="300" stroke="#2EB872" stroke-width="16" stroke-linecap="round"/><line x1="612" y1="360" x2="662" y2="360" stroke="#2EB872" stroke-width="16" stroke-linecap="round"/><line x1="662" y1="420" x2="662" y2="300" stroke="#2EB872" stroke-width="16" stroke-linecap="round"/><polyline points="678,420 678,342 706,318 728,342 728,420" fill="none" stroke="#E3AE06" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><line x1="728" y1="420" x2="728" y2="300" stroke="#E3AE06" stroke-width="16" stroke-linecap="round"/><line x1="773" y1="420" x2="773" y2="300" stroke="#D1005E" stroke-width="16" stroke-linecap="round"/><line x1="742" y1="318" x2="805" y2="318" stroke="#D1005E" stroke-width="16" stroke-linecap="round"/></svg>`;
+}
+
+// Scene 4 "Buds Float · Settle" (4.5-6.0s): two buds seated in
+// their wells in the open case, seen from above. Measured 4 Dec
+// 2026 from frames at 4.5/5.0/5.5/6.0s: the composition is
+// STATIC (well rims: L x 40-559, R x 720-1239, y 150-650, centroids
+// stable within ~13px) — the motion is a LIGHT RAMP: the case
+// surface brightens (640,600): 52 -> 84 -> 144 -> 160, i.e.
+// overlay opacity 0.30 -> 0.51 -> 0.90 -> 1.0 (inOutQuad). The
+// buds brighten with the light (tip 35 -> 68). The spec map's
+// "buds float / slow rotation" is wrong: the buds are seated and
+// still. The wells are teardrops (approximated as tilted
+// ellipses); the buds are a dome + white ear tip + driver ring.
+// Spec: .reanimate/nothing-ear/scene4-spec.md.
+function ne4LightSvg() {
+  return `<svg id="ne4-light" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne4lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#565B62"/><stop offset="1" stop-color="#A0A5AB"/></linearGradient></defs><rect x="0" y="0" width="1280" height="720" fill="url(#ne4lg)" stroke="#565B62" stroke-width="1"/><rect x="0" y="99" width="1280" height="2" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/></svg>`;
+}
+function ne4WellSvg(rot) {
+  return `<svg id="ne4-well" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 500" width="520" height="500"><defs><radialGradient id="ne4wellg" cx="0.5" cy="0.42" r="0.65"><stop offset="0" stop-color="#0A0B0C"/><stop offset="0.55" stop-color="#1E2226"/><stop offset="0.8" stop-color="#3A3E44"/><stop offset="0.92" stop-color="#6E737A"/><stop offset="1" stop-color="#2A2E33"/></radialGradient></defs><g transform="rotate(${rot} 260 250)"><ellipse cx="260" cy="250" rx="210" ry="170" fill="url(#ne4wellg)" stroke="#565B62" stroke-width="2"/><ellipse cx="260" cy="250" rx="205" ry="165" fill="none" stroke="#FFFFFF" stroke-width="2" opacity="0.18"/><ellipse cx="260" cy="250" rx="200" ry="160" fill="none" stroke="#FFFFFF" stroke-width="2" opacity="0.12"/><ellipse cx="260" cy="250" rx="195" ry="155" fill="#0A0B0C" stroke="#0A0B0C" stroke-width="1"/><ellipse cx="200" cy="170" rx="70" ry="35" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1" opacity="0.20"/></g></svg>`;
+}
+function ne4BudLSvg() {
+  return `<svg id="ne4-bud-l" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 500" width="520" height="500"><defs><linearGradient id="ne4budg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9AA0A8"/><stop offset="0.5" stop-color="#6E737A"/><stop offset="1" stop-color="#3A3E44"/></linearGradient></defs><ellipse cx="280" cy="260" rx="130" ry="105" fill="url(#ne4budg)" stroke="#565B62" stroke-width="2"/><ellipse cx="250" cy="225" rx="55" ry="30" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1" opacity="0.35"/><g transform="rotate(30 170 330)"><ellipse cx="170" cy="330" rx="55" ry="70" fill="#7A7F86" stroke="#565B62" stroke-width="2"/></g><ellipse cx="390" cy="230" rx="35" ry="55" fill="#3A3E44" stroke="#6A6E73" stroke-width="2"/></svg>`;
+}
+function ne4BudRSvg() {
+  return `<svg id="ne4-bud-r" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 500" width="520" height="500"><defs><linearGradient id="ne4budg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9AA0A8"/><stop offset="0.5" stop-color="#6E737A"/><stop offset="1" stop-color="#3A3E44"/></linearGradient></defs><ellipse cx="240" cy="260" rx="130" ry="105" fill="url(#ne4budg)" stroke="#565B62" stroke-width="2"/><ellipse cx="210" cy="225" rx="55" ry="30" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1" opacity="0.35"/><g transform="rotate(-30 350 330)"><ellipse cx="350" cy="330" rx="55" ry="70" fill="#7A7F86" stroke="#565B62" stroke-width="2"/></g><ellipse cx="130" cy="230" rx="35" ry="55" fill="#3A3E44" stroke="#6A6E73" stroke-width="2"/></svg>`;
+}
+
+// Scene 3 "Talk Button · Red Dot" (2.6-4.4s): diagonal close-up
+// of the case top corner — TALK pill, red-dot pill, two slots,
+// USB-C panel, oval bud well. Measured 4 Dec 2026 from frames at
+// 2.6/3.0/3.5/4.0/4.4s: the whole case slides down-left as it
+// slowly turns — the red dot (the cleanest tracked feature) runs
+// (760,323) -> (621,397) -> (495,459), linear, delta (-265,+136)
+// ref px over 1.8s; the TALK pill runs a similar (-220,+115).
+// Every case overlay shares that one translate clip (the turn
+// itself — USB-C face widening, second bud well appearing — is a
+// 3D rotation the engine cannot key; documented residual).
+// Colours sampled at 2.6s: top face gradient #6E737A->#8A8F96->
+// #3A3E44, front face near-black #050506, TALK pill #9297A0 with
+// #5A5F66 letters, red-dot pill #6E7380, slots #30343A, red dot
+// #E5484D. Background: black top-left -> grey bottom-right.
+// Spec: .reanimate/nothing-ear/scene3-spec.md.
+function ne3BgSvg() {
+  return `<svg id="ne3-bg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne3bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#000000"/><stop offset="0.55" stop-color="#0A0A0C"/><stop offset="1" stop-color="#767A81"/></linearGradient></defs><rect x="0" y="0" width="1280" height="720" fill="url(#ne3bg)" stroke="#000000" stroke-width="1"/></svg>`;
+}
+function ne3BodySvg() {
+  return `<svg id="ne3-body" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><defs><linearGradient id="ne3top" x1="0" y1="0" x2="1" y2="0.3"><stop offset="0" stop-color="#6E737A"/><stop offset="0.5" stop-color="#8A8F96"/><stop offset="1" stop-color="#3A3E44"/></linearGradient><linearGradient id="ne3edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B8BDC4"/><stop offset="1" stop-color="#6A6E73"/></linearGradient></defs><polygon points="0,0 1180,0 1260,160 1150,470 0,290" fill="url(#ne3top)" stroke="#4A4E54" stroke-width="1"/><polygon points="0,290 1150,470 900,720 0,720" fill="#050506" stroke="#050506" stroke-width="1"/><polygon points="1150,470 1260,160 1280,180 1280,720 900,720" fill="#101112" stroke="#101112" stroke-width="1"/><polygon points="0,0 120,0 420,290 300,290" fill="url(#ne3edge)" stroke="#6A6E73" stroke-width="1"/><polygon points="0,284 1150,464 1150,470 0,290" fill="#8A8F96" fill-opacity="0.6" stroke="#8A8F96" stroke-width="1"/><polygon points="0,290 1150,470 1150,480 0,300" fill="#0A0B0C" stroke="#0A0B0C" stroke-width="1"/></svg>`;
+}
+// The oval bud well is its own overlay (not baked into the body):
+// it rides with the case, then turns away (fades out 0.9-1.5s).
+function ne3WellSvg() {
+  return `<svg id="ne3-well" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160" width="320" height="160"><g transform="rotate(35 160 80)"><ellipse cx="160" cy="80" rx="140" ry="60" fill="#14161A" stroke="#3A3E44" stroke-width="2"/><ellipse cx="160" cy="80" rx="100" ry="38" fill="#050506" stroke="#050506" stroke-width="1"/></g></svg>`;
+}
+function ne3UsbSvg() {
+  return `<svg id="ne3-usb" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 190" width="380" height="190"><rect x="0" y="0" width="380" height="190" rx="24" fill="#9CA3AF" stroke="#6A6E73" stroke-width="2"/><rect x="28" y="68" width="86" height="54" rx="12" fill="#0A0B0C" stroke="#0A0B0C" stroke-width="1"/><ellipse cx="180" cy="95" rx="34" ry="46" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/><ellipse cx="300" cy="95" rx="34" ry="46" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/></svg>`;
+}
+// The USB-C panel at 2.6s is a narrow edge-on strip (~110x220);
+// the turn is faked as a crossfade to the wide face-on panel.
+function ne3UsbNarrowSvg() {
+  return `<svg id="ne3-usb-narrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 220" width="120" height="220"><rect x="0" y="0" width="120" height="220" rx="16" fill="#9CA3AF" stroke="#6A6E73" stroke-width="2"/><rect x="30" y="80" width="60" height="40" rx="10" fill="#0A0B0C" stroke="#0A0B0C" stroke-width="1"/><ellipse cx="60" cy="160" rx="22" ry="28" fill="#3A3E44" stroke="#3A3E44" stroke-width="1"/></svg>`;
+}
+
+// Scene 2 "Street Walk · Office Door" (6.5-11s): the phone/hand slide
+// off left; a gold sun sweeps across; a glass of water exits left; three
+// walkers stride past; an office entrance (magenta counter band, door,
+// gold wall, coffee cup, magenta-dress woman) enters from the right.
+// Measured 4 Dec 2026 from frames at 7/9/11s: sun centre (1050,115) ->
+// (655,120) -> (140,115); glass left 710 -> 85 -> off; door left 920 (9s)
+// -> 350 (11s); walkers 9s: green man 390-500, woman 490-590, gold man
+// 710-770; dress woman 1130-1230 (9s) -> 430-560 (11s). Each layer pans
+// in two linear segments (7s->9s, 9s->11s) so checkpoints land exactly.
+// Spec: .reanimate/slack/spec.md.
+function sl2SegClips(prefix, segs, dur, baseY) {
+  const y = baseY === undefined ? 0 : baseY;
+  const out = segs.map((s, i) => ({ id: `${prefix}-s${i}`, label: 'Pans', startTime: s[0], endTime: s[1], easing: 'linear', from: { x: s[2], y, scale: 1, opacity: s[4] === undefined ? 1 : s[4] }, to: { x: s[3], y, scale: 1, opacity: s[5] === undefined ? 1 : s[5] } }));
+  const last = segs[segs.length - 1];
+  if (last[1] < dur) out.push({ id: `${prefix}-hold`, label: 'Holds', startTime: last[1], endTime: dur, easing: 'linear', from: { x: last[3], y, scale: 1, opacity: last[5] === undefined ? 1 : last[5] }, to: { x: last[3], y, scale: 1, opacity: last[5] === undefined ? 1 : last[5] } });
+  return out;
+}
+// Walk-cycle bob: the same pan segments subdivided into half-stride
+// chunks, y following a triangle wave (0 -> -amp -> 0) so the figure
+// bobs once per stride instead of gliding. amp is % of stage height,
+// period is one full bob cycle in seconds (two steps), phase offsets
+// the cycle per figure so a group does not hop in sync. x/opacity are
+// interpolated linearly along the pan inside every chunk, so the pan
+// stays continuous across chunk boundaries.
+function slBobClips(prefix, segs, dur, amp, period, phase) {
+  const out = [];
+  let n = 0;
+  const half = period / 2;
+  const yAt = (tt) => {
+    const u = (((tt + phase) % period) + period) % period / period;
+    const tri = u < 0.5 ? u * 2 : (1 - u) * 2;
+    return -amp * tri;
+  };
+  for (const s of segs) {
+    const t0 = s[0], t1 = s[1], x0 = s[2], x1 = s[3];
+    const op0 = s[4] === undefined ? 1 : s[4];
+    const op1 = s[5] === undefined ? 1 : s[5];
+    const xAt = (tt) => x0 + (x1 - x0) * ((tt - t0) / (t1 - t0));
+    const opAt = (tt) => op0 + (op1 - op0) * ((tt - t0) / (t1 - t0));
+    let t = t0;
+    while (t < t1 - 1e-9) {
+      const tn = Math.min(t1, t + half);
+      out.push({ id: `${prefix}-w${n++}`, label: 'Walk', startTime: +t.toFixed(3), endTime: +tn.toFixed(3), easing: 'linear', from: { x: +xAt(t).toFixed(2), y: +yAt(t).toFixed(2), scale: 1, opacity: +opAt(t).toFixed(3) }, to: { x: +xAt(tn).toFixed(2), y: +yAt(tn).toFixed(2), scale: 1, opacity: +opAt(tn).toFixed(3) } });
+      t = tn;
+    }
+  }
+  const last = out[out.length - 1];
+  if (last && last.endTime < dur) out.push({ id: `${prefix}-hold`, label: 'Holds', startTime: last.endTime, endTime: dur, easing: 'linear', from: { ...last.to }, to: { ...last.to } });
+  return out;
+}
+function sl2SunSvg() {
+  return `<svg id="sl2-sun" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><circle cx="655" cy="120" r="230" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><path d="M500,190 Q540,150 580,165 Q600,140 630,155 Q660,140 680,165 Q710,160 720,190" fill="none" stroke="#FFFFFF" stroke-width="3"/></svg>`;
+}
+function sl2GlassSvg() {
+  return `<svg id="sl2-glass" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="85,100 310,100 290,540 105,540" fill="none" stroke="#74D5DB" stroke-width="3"/><polygon points="90,185 305,185 295,540 100,540" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><path d="M90,185 Q150,165 200,182 Q260,198 305,185" fill="none" stroke="#FFFFFF" stroke-width="3"/><line x1="60" y1="540" x2="340" y2="540" stroke="#74D5DB" stroke-width="3"/></svg>`;
+}
+function sl2WalkerGreenSvg() {
+  return `<svg id="sl2-walker-green" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="405,465 430,465 418,540 395,540" fill="#177A5E" stroke="#177A5E" stroke-width="1"/><polygon points="455,465 480,465 505,500 495,540 470,540 450,500" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><polygon points="395,335 465,330 480,420 455,470 400,465" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><polygon points="400,345 430,400 425,435 405,430 395,380" fill="#177A5E" stroke="#177A5E" stroke-width="1"/><rect x="425" y="425" width="70" height="55" fill="#E3AE06" stroke="#B8860B" stroke-width="2"/><rect x="448" y="412" width="24" height="14" fill="none" stroke="#B8860B" stroke-width="3"/><circle cx="438" cy="312" r="17" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><rect x="424" y="306" width="28" height="8" rx="4" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/></svg>`;
+}
+function sl2WalkerWomanSvg() {
+  return `<svg id="sl2-walker-woman" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="505,330 555,330 560,400 500,400" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><polygon points="505,330 520,335 515,395 500,395" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><polygon points="545,330 560,335 560,395 548,395" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><polygon points="505,400 555,400 560,500 545,540 520,540 510,500" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><polygon points="520,540 545,540 545,552 518,552" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><circle cx="530" cy="306" r="15" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="518,292 544,292 548,310 540,296 520,296 514,310" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><rect x="548" y="360" width="18" height="26" rx="3" fill="#3A2438" stroke="#3A2438" stroke-width="1"/></svg>`;
+}
+function sl2WalkerGoldSvg() {
+  return `<svg id="sl2-walker-gold" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="715,320 765,320 770,420 710,420" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="715,420 765,420 760,540 720,540" fill="#2A9D9F" stroke="#2A9D9F" stroke-width="1"/><circle cx="740" cy="296" r="15" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="728,282 752,282 754,292 740,288 726,292" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><rect x="762" y="350" width="14" height="22" rx="3" fill="#3A2438" stroke="#3A2438" stroke-width="1"/></svg>`;
+}
+function sl2DoorSvg() {
+  return `<svg id="sl2-door" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="1050" y="0" width="230" height="200" fill="none" stroke="#E3AE06" stroke-width="3"/><line x1="1165" y1="0" x2="1165" y2="200" stroke="#E3AE06" stroke-width="3"/><line x1="1050" y1="100" x2="1280" y2="100" stroke="#D1005E" stroke-width="3"/><rect x="830" y="200" width="450" height="40" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="830" y="240" width="450" height="35" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="895" y="168" width="26" height="30" rx="3" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><path d="M900,168 Q905,150 915,150 Q920,160 915,168" fill="none" stroke="#74D5DB" stroke-width="3"/><rect x="920" y="275" width="200" height="265" fill="#FFFFFF" stroke="#3A2438" stroke-width="4"/><polygon points="1120,275 1280,275 1280,540 1120,540" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="1120,275 1280,275 1280,380 1120,480" fill="#D9A400" stroke="#D9A400" stroke-width="1"/><line x1="60" y1="540" x2="1280" y2="540" stroke="#74D5DB" stroke-width="3"/></svg>`;
+}
+function sl2DressWomanSvg() {
+  return `<svg id="sl2-dress" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="1140,360 1220,360 1235,540 1125,540" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><polygon points="1150,540 1170,540 1162,660 1145,660" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><polygon points="1200,540 1220,540 1225,660 1205,660" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><polygon points="1145,660 1162,660 1160,672 1143,672" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="1205,660 1225,660 1225,672 1206,672" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><circle cx="1180" cy="332" r="16" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="1164,318 1196,318 1198,336 1188,324 1170,324 1164,336" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><polygon points="1140,365 1150,400 1145,430 1135,400" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/></svg>`;
+}
+
+// Scene 3 "Notification Chaos · Buried Workers" (11-17s): stairs +
+// stacked notification cards pan off left; a big green-suited man runs
+// across with a gold briefcase; a worker is buried in a pile of cards
+// at a desk while a woman works at a laptop; a magenta meeting table
+// enters from the right. Measured 4 Dec 2026 from frames at 11/13/15/
+// 17s. Spec: .reanimate/slack/spec.md.
+function sl3StairsSvg() {
+  return `<svg id="sl3-stairs" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="580,0 900,0 900,310 580,310" fill="#422446" stroke="#422446" stroke-width="1"/><polygon points="580,0 900,310 580,310" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><line x1="580" y1="180" x2="700" y2="180" stroke="#E3AE06" stroke-width="3"/><line x1="580" y1="210" x2="740" y2="210" stroke="#E3AE06" stroke-width="3"/><line x1="580" y1="240" x2="780" y2="240" stroke="#E3AE06" stroke-width="3"/><line x1="580" y1="270" x2="820" y2="270" stroke="#E3AE06" stroke-width="3"/><line x1="580" y1="300" x2="860" y2="300" stroke="#E3AE06" stroke-width="3"/><line x1="660" y1="0" x2="660" y2="180" stroke="#D1005E" stroke-width="3"/><polygon points="580,430 700,430 700,540 580,540" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><rect x="760" y="350" width="200" height="80" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><circle cx="830" cy="390" r="30" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><line x1="830" y1="390" x2="830" y2="372" stroke="#D1005E" stroke-width="4"/><line x1="830" y1="390" x2="845" y2="398" stroke="#D1005E" stroke-width="4"/><rect x="880" y="375" width="70" height="30" fill="none" stroke="#FFFFFF" stroke-width="3"/><rect x="700" y="430" width="260" height="110" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><circle cx="760" cy="485" r="30" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><line x1="760" y1="485" x2="782" y2="485" stroke="#74D5DB" stroke-width="4"/><rect x="830" y="470" width="120" height="30" fill="none" stroke="#FFFFFF" stroke-width="3"/><rect x="700" y="540" width="260" height="100" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><circle cx="760" cy="590" r="30" fill="#D9A400" stroke="#D9A400" stroke-width="1"/><line x1="745" y1="590" x2="775" y2="590" stroke="#FFFFFF" stroke-width="4"/><rect x="830" y="575" width="120" height="30" fill="none" stroke="#FFFFFF" stroke-width="3"/><rect x="700" y="640" width="260" height="80" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="760" y="670" width="140" height="30" fill="none" stroke="#FFFFFF" stroke-width="3"/></svg>`;
+}
+function sl3RunnerSvg() {
+  return `<svg id="sl3-runner" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="480" y="40" width="140" height="90" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><polygon points="480,40 550,85 620,40" fill="none" stroke="#2A9D9F" stroke-width="3"/><rect x="700" y="50" width="80" height="80" fill="#FFFFFF" stroke="#D1005E" stroke-width="3"/><text x="740" y="105" font-family="sans-serif" font-size="42" font-weight="700" fill="#2A9D9F" text-anchor="middle">31</text><polygon points="520,420 600,430 480,560 420,700 350,690 400,540" fill="#177A5E" stroke="#177A5E" stroke-width="1"/><polygon points="650,450 780,470 800,650 700,700 640,650 620,500" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><polygon points="480,120 700,80 780,300 700,480 520,420 430,250" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><polygon points="700,200 850,180 860,240 720,260" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><rect x="800" y="180" width="70" height="80" fill="#FFFFFF" stroke="#D1005E" stroke-width="3"/><circle cx="650" cy="55" r="45" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><rect x="618" y="42" width="64" height="16" rx="8" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="450" y="330" width="190" height="130" fill="#E3AE06" stroke="#B8860B" stroke-width="3"/><rect x="520" y="310" width="50" height="22" fill="none" stroke="#B8860B" stroke-width="4"/><polygon points="700,680 800,650 810,690 710,710" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><polygon points="350,690 420,700 410,715 345,708" fill="#3A2438" stroke="#3A2438" stroke-width="1"/></svg>`;
+}
+function sl3BuriedSvg() {
+  return `<svg id="sl3-buried" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="480" y="0" width="140" height="190" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="250" y="110" width="90" height="80" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="268" y="130" width="54" height="36" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="268,130 295,150 322,130" fill="none" stroke="#422446" stroke-width="2"/><rect x="540" y="110" width="80" height="80" fill="#FFFFFF" stroke="#D1005E" stroke-width="3"/><text x="580" y="165" font-family="sans-serif" font-size="42" font-weight="700" fill="#2A9D9F" text-anchor="middle">31</text><rect x="250" y="540" width="450" height="180" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="400,280 600,280 620,400 380,400" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><polygon points="400,300 340,320 330,345 390,340" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><polygon points="600,300 660,290 670,315 610,325" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><circle cx="480" cy="250" r="26" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="454,228 506,228 508,246 480,236 454,246" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><rect x="200" y="360" width="110" height="80" fill="#FFFFFF" stroke="#D1005E" stroke-width="3"/><rect x="215" y="380" width="80" height="8" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="215" y="398" width="60" height="8" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="330" y="330" width="100" height="75" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><polygon points="330,330 380,365 430,330" fill="none" stroke="#2A9D9F" stroke-width="3"/><rect x="450" y="330" width="90" height="70" fill="#2EB872" stroke="#2EB872" stroke-width="1"/><polygon points="485,348 485,382 515,365" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="560" y="320" width="110" height="80" fill="#FFFFFF" stroke="#D1005E" stroke-width="3"/><rect x="575" y="340" width="80" height="10" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="575" y="360" width="80" height="10" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="250" y="450" width="120" height="90" fill="#FFFFFF" stroke="#422446" stroke-width="3"/><rect x="268" y="472" width="84" height="8" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="268" y="490" width="84" height="8" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="268" y="508" width="60" height="8" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="390" y="440" width="100" height="80" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><polygon points="390,440 440,472 490,440" fill="none" stroke="#2A9D9F" stroke-width="3"/><rect x="510" y="440" width="110" height="90" fill="#FFFFFF" stroke="#D1005E" stroke-width="3"/><rect x="525" y="460" width="80" height="10" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="525" y="482" width="80" height="10" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="850" y="180" width="130" height="80" fill="#FFFFFF" stroke="#D1005E" stroke-width="3"/><rect x="870" y="200" width="60" height="40" rx="4" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="900" y="300" width="120" height="40" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><rect x="915" y="312" width="90" height="6" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><polygon points="800,450 880,450 880,650 800,650" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><polygon points="820,400 920,400 930,540 810,540" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="830,540 870,540 880,650 840,650" fill="#422446" stroke="#422446" stroke-width="1"/><polygon points="880,540 920,540 930,650 890,650" fill="#422446" stroke="#422446" stroke-width="1"/><circle cx="865" cy="378" r="20" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><polygon points="845,360 885,360 888,380 862,372 842,380" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><rect x="900" y="450" width="80" height="55" fill="#FFFFFF" stroke="#3A2438" stroke-width="3"/></svg>`;
+}
+function sl3MeetingSvg() {
+  return `<svg id="sl3-meeting" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><circle cx="1260" cy="80" r="80" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><rect x="430" y="540" width="850" height="180" fill="#422446" stroke="#422446" stroke-width="1"/><line x1="430" y1="660" x2="1280" y2="660" stroke="#E3AE06" stroke-width="3"/><rect x="700" y="240" width="580" height="300" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><polygon points="840,190 920,190 930,240 830,240" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><circle cx="880" cy="162" r="20" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="860,142 900,142 902,160 880,152 858,160" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><polygon points="990,190 1070,190 1080,240 980,240" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><circle cx="1030" cy="162" r="20" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="1010,142 1050,142 1052,168 1030,155 1008,168" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="660,280 780,280 790,450 650,450" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><circle cx="705" cy="258" r="18" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><rect x="760" y="300" width="60" height="80" fill="#74D5DB" stroke="#74D5DB" stroke-width="2"/><polygon points="820,420 900,420 910,480 830,480" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><polygon points="880,420 950,420 960,480 890,480" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><circle cx="1140" cy="360" r="60" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><polygon points="1050,450 1280,450 1280,720 1050,720" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="1150" y="480" width="130" height="240" fill="none" stroke="#D1005E" stroke-width="3"/></svg>`;
+}
+
+// Scene 4 "Email Ping-Pong · Phone Messages" (17-22s): the magenta
+// meeting table pans off left while cards fly between desks; a big gold
+// hand brings a phone in from the right and it lands centre showing
+// the email thread ("I'll send you an email" / "Here's that email" /
+// "5 missed calls" / "Get my email?"). Measured 4 Dec 2026 from frames
+// at 19/21/22s. Spec: .reanimate/slack/spec.md.
+function sl4PurpleSvg() {
+  return `<svg id="sl4-purple" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="0,0 490,0 490,300 0,540" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="130" y="180" width="60" height="60" fill="#FFFFFF" stroke="#D1005E" stroke-width="3"/><text x="160" y="222" font-family="sans-serif" font-size="32" font-weight="700" fill="#2A9D9F" text-anchor="middle">31</text><rect x="200" y="260" width="80" height="50" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><polygon points="200,260 240,285 280,260" fill="none" stroke="#2A9D9F" stroke-width="3"/><rect x="300" y="230" width="60" height="50" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><polygon points="322,242 322,268 342,255" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="440" y="260" width="40" height="40" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><rect x="450" y="272" width="20" height="30" rx="3" fill="none" stroke="#2A9D9F" stroke-width="2"/></svg>`;
+}
+function sl4DoorSvg() {
+  return `<svg id="sl4-door" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="850" y="140" width="200" height="400" fill="#FFFFFF" stroke="#3A2438" stroke-width="4"/></svg>`;
+}
+function sl4TableSvg() {
+  return `<svg id="sl4-table" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="600,0 1280,0 1280,720 1000,720 850,540 600,300" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="0" y="540" width="1280" height="180" fill="#422446" stroke="#422446" stroke-width="1"/><line x1="0" y1="660" x2="1280" y2="660" stroke="#E3AE06" stroke-width="3"/><rect x="300" y="240" width="400" height="300" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><polygon points="310,170 400,170 410,280 300,280" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><circle cx="355" cy="148" r="18" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="337,130 373,130 375,146 355,140 335,146" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><polygon points="450,170 540,170 550,280 440,280" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><circle cx="490" cy="148" r="18" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="472,130 508,130 510,148 490,140 470,148" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><rect x="520" y="200" width="25" height="40" rx="3" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><polygon points="630,280 750,280 760,450 620,450" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><circle cx="680" cy="258" r="18" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><rect x="600" y="320" width="60" height="60" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><polygon points="200,450 500,450 500,720 200,720" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><circle cx="330" cy="360" r="55" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><polygon points="450,450 520,420 530,460 470,480" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="480" y="400" width="60" height="60" rx="4" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="50" y="420" width="150" height="180" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><rect x="65" y="435" width="120" height="120" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><circle cx="105" cy="470" r="18" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><circle cx="150" cy="470" r="18" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><circle cx="125" cy="515" r="18" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="480" y="60" width="100" height="50" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><polygon points="480,60 530,85 580,60" fill="none" stroke="#2A9D9F" stroke-width="3"/><rect x="560" y="110" width="80" height="50" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><polygon points="592,122 592,148 612,135" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="650" y="60" width="80" height="50" fill="#FFFFFF" stroke="#D1005E" stroke-width="3"/><rect x="665" y="76" width="50" height="8" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="665" y="90" width="35" height="8" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/></svg>`;
+}
+function sl4PhoneSvg() {
+  return `<svg id="sl4-phone" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="860" y="0" width="420" height="180" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="860" y="180" width="420" height="180" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="860" y="360" width="420" height="180" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="860" y="540" width="140" height="180" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="1000" y="540" width="280" height="180" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><polygon points="1030,60 1120,60 1130,180 1020,180" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><circle cx="1075" cy="42" r="18" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><circle cx="1000" cy="630" r="60" fill="#2EB872" stroke="#2EB872" stroke-width="1"/><line x1="1000" y1="630" x2="1000" y2="600" stroke="#FFFFFF" stroke-width="5"/><line x1="1000" y1="630" x2="1025" y2="645" stroke="#FFFFFF" stroke-width="5"/><polygon points="420,720 440,520 560,470 680,480 700,560 720,720" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="480" cy="380" rx="50" ry="95" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="745" cy="300" rx="35" ry="55" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="750" cy="400" rx="35" ry="55" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="520,600 700,600 720,720 500,720" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="490" y="0" width="370" height="600" rx="18" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="510" y="30" width="330" height="490" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><line x1="640" y1="14" x2="720" y2="14" stroke="#3A2438" stroke-width="4"/><circle cx="675" cy="560" r="25" fill="#2EB872" stroke="#2EB872" stroke-width="1"/></svg>`;
+}
+function sl4IconsSvg() {
+  return `<svg id="sl4-icons" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">${sl1IconSvg('chat', 575, 110).replace(/<svg[^>]*>/, '').replace(/<\/svg>/, '')}${sl1IconSvg('mail', 575, 205).replace(/<svg[^>]*>/, '').replace(/<\/svg>/, '')}${sl1IconSvg('phone', 575, 300).replace(/<svg[^>]*>/, '').replace(/<\/svg>/, '')}${sl1IconSvg('chat', 575, 400).replace(/<svg[^>]*>/, '').replace(/<\/svg>/, '')}</svg>`;
+}
+const SL4_CARDS = [
+  { key: 'email1', label: "I'll send you an email", color: '#B8860B', y: -34.7, t0: 4.0, t1: 4.6 },
+  { key: 'email2', label: "Here's that email", color: '#2A9D9F', y: -21.5, t0: 4.2, t1: 4.8 },
+  { key: 'calls', label: '5 missed calls', color: '#2EB872', y: -8.3, t0: 4.4, t1: 5.0 },
+  { key: 'email3', label: 'Get my email?', color: '#D1005E', y: 5.6, t0: 4.6, t1: 5.0 },
+];
+function sl4CardClips(key, baseX, baseY, t0, t1) {
+  const out = [
+    { id: `sl4-${key}-hold`, label: 'Holds', startTime: 0, endTime: t0, easing: 'linear', from: { x: baseX + 52, y: baseY, scale: 1, opacity: 0 }, to: { x: baseX + 52, y: baseY, scale: 1, opacity: 0 } },
+    { id: `sl4-${key}-in`, label: 'Flies In', startTime: t0, endTime: t1, easing: 'linear', from: { x: baseX + 52, y: baseY, scale: 1, opacity: 0 }, to: { x: baseX, y: baseY, scale: 1, opacity: 1 } },
+  ];
+  if (t1 < 5.0) out.push({ id: `sl4-${key}-settle`, label: 'Holds', startTime: t1, endTime: 5.0, easing: 'linear', from: { x: baseX, y: baseY, scale: 1, opacity: 1 }, to: { x: baseX, y: baseY, scale: 1, opacity: 1 } });
+  return out;
+}
+function sl4CardOverlays() {
+  const out = [];
+  SL4_CARDS.forEach((c) => {
+    out.push({ id: `shp-sl4-card-${c.key}`, type: 'shape', name: `Card · ${c.label}`, shapeId: 'sharp-rect', boxW: 368, boxH: 111, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: c.color, strokeWidth: 3, cornerRadius: 2, rotation: 0, animStyle: 'none', animation: 'none', x: 2.9, y: c.y, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl4CardClips(c.key, 2.9, c.y, c.t0, c.t1) });
+    out.push(makeTextOv({ id: `txt-sl4-card-${c.key}`, name: `Card Text · ${c.label}`, text: c.label, fontSize: 26, fontWeight: 600, color: c.color, autoContrast: false, rotation: 0, x: 2.9, y: c.y, opacity: 0, startTime: 0, duration: 5.0, animation: 'none', kineticPreset: 'none', animations: sl4CardClips(`txt-${c.key}`, 2.9, c.y, c.t0, c.t1) }));
+  });
+  return out;
+}
+
+// Scene 5 "App Grid · Mark Reveal" (22-27s): the phone slides off
+// left; a grid of workers at desks with coloured panels (magenta /
+// teal / gold / purple) pans through; a purple wall with teal diagonal
+// panels enters from the right with a green-suited man walking.
+// Measured 4 Dec 2026 from frames at 24/25/26/27s. Spec:
+// .reanimate/slack/spec.md.
+function sl5Worker(x, y, shirt, hair) {
+  return `<rect x="${x}" y="${y + 90}" width="50" height="80" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><rect x="${x + 45}" y="${y + 60}" width="8" height="60" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="2"/><rect x="${x + 60}" y="${y + 10}" width="60" height="40" fill="#FFFFFF" stroke="#74D5DB" stroke-width="3"/><rect x="${x - 40}" y="${y + 115}" width="150" height="4" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><polygon points="${x},${y + 40} ${x + 45},${y + 40} ${x + 50},${y + 115} ${x + 5},${y + 115}" fill="${shirt}" stroke="${shirt}" stroke-width="1"/><polygon points="${x + 5},${y + 115} ${x + 50},${y + 115} ${x + 45},${y + 175} ${x + 10},${y + 175}" fill="#422446" stroke="#422446" stroke-width="1"/><polygon points="${x + 40},${y + 55} ${x + 70},${y + 70} ${x + 65},${y + 85} ${x + 35},${y + 75}" fill="${shirt}" stroke="${shirt}" stroke-width="1"/><circle cx="${x + 22}" cy="${y + 20}" r="16" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="${x + 6},${y + 6} ${x + 38},${y + 6} ${x + 40},${y + 22} ${x + 30},${y + 12} ${x + 14},${y + 12} ${x + 4},${y + 22}" fill="${hair}" stroke="${hair}" stroke-width="1"/>`;
+}
+function sl5GridSvg() {
+  return `<svg id="sl5-grid" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="180" y="0" width="200" height="180" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="200" y="40" width="160" height="60" fill="none" stroke="#FFFFFF" stroke-width="3"/><rect x="560" y="0" width="130" height="180" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="850" y="0" width="180" height="180" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="180" y="180" width="270" height="180" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="200" y="230" width="200" height="50" fill="none" stroke="#FFFFFF" stroke-width="3"/><rect x="560" y="180" width="160" height="180" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><circle cx="1130" cy="230" r="25" fill="#2EB872" stroke="#2EB872" stroke-width="1"/><line x1="1130" y1="230" x2="1130" y2="214" stroke="#FFFFFF" stroke-width="3"/><line x1="1130" y1="230" x2="1142" y2="236" stroke="#FFFFFF" stroke-width="3"/><rect x="180" y="360" width="460" height="180" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="220" y="420" width="320" height="60" fill="none" stroke="#FFFFFF" stroke-width="3"/><rect x="830" y="360" width="200" height="180" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="880" y="150" width="60" height="40" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><polygon points="902,160 902,180 918,170" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="950" y="160" width="60" height="40" fill="#FFFFFF" stroke="#74D5DB" stroke-width="3"/><rect x="958" y="172" width="44" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="958" y="182" width="30" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="620" y="330" width="60" height="40" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><polygon points="642,340 642,360 658,350" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="700" y="340" width="60" height="40" fill="#FFFFFF" stroke="#74D5DB" stroke-width="3"/><rect x="708" y="352" width="44" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="820" y="330" width="60" height="40" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><polygon points="820,330 850,350 880,330" fill="none" stroke="#2A9D9F" stroke-width="3"/><rect x="770" y="470" width="60" height="40" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><polygon points="770,470 800,490 830,470" fill="none" stroke="#2A9D9F" stroke-width="3"/>${sl5Worker(390, 20, '#E3AE06', '#74D5DB')}${sl5Worker(700, 20, '#E3AE06', '#3A2438')}${sl5Worker(1040, 20, '#E3AE06', '#74D5DB')}${sl5Worker(490, 200, '#E3AE06', '#3A2438')}${sl5Worker(840, 200, '#E3AE06', '#2FA37C')}${sl5Worker(710, 380, '#E3AE06', '#74D5DB')}${sl5Worker(1090, 380, '#E3AE06', '#74D5DB')}</svg>`;
+}
+function sl5BottomSvg() {
+  return `<svg id="sl5-bottom" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="0" y="540" width="260" height="180" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="260" y="540" width="460" height="180" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="300" y="600" width="320" height="60" fill="none" stroke="#FFFFFF" stroke-width="3"/><rect x="720" y="540" width="560" height="180" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><line x1="720" y1="600" x2="1280" y2="600" stroke="#FFFFFF" stroke-width="3"/><line x1="720" y1="660" x2="1280" y2="660" stroke="#FFFFFF" stroke-width="3"/><circle cx="170" cy="640" r="60" fill="#2EB872" stroke="#2EB872" stroke-width="1"/><line x1="170" y1="640" x2="170" y2="610" stroke="#FFFFFF" stroke-width="5"/><line x1="170" y1="640" x2="195" y2="655" stroke="#FFFFFF" stroke-width="5"/></svg>`;
+}
+function sl5WallSvg() {
+  return `<svg id="sl5-wall" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="580" y="0" width="700" height="720" fill="#422446" stroke="#422446" stroke-width="1"/><line x1="640" y1="0" x2="640" y2="720" stroke="#E3AE06" stroke-width="3"/><line x1="1230" y1="0" x2="1230" y2="720" stroke="#E3AE06" stroke-width="3"/><polygon points="760,40 920,40 920,360 760,360" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><polygon points="760,40 920,40 760,360" fill="#422446" stroke="#422446" stroke-width="1"/><polygon points="990,40 1180,40 1180,360 990,360" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><polygon points="990,40 1180,40 990,360" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="1050" y="380" width="100" height="160" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><polygon points="1060,400 1130,400 1140,540 1050,540" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><circle cx="1095" cy="380" r="16" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="1079,366 1111,366 1113,380 1095,374 1077,380" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><polygon points="1060,540 1090,540 1085,650 1055,650" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><polygon points="1100,540 1130,540 1135,650 1105,650" fill="#D1005E" stroke="#D1005E" stroke-width="1"/></svg>`;
+}
+function sl5WalkerSvg() {
+  return `<svg id="sl5-walker" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="660,450 730,450 720,620 700,720 660,720 650,620" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><polygon points="730,450 800,470 830,650 780,700 720,650 700,500" fill="#177A5E" stroke="#177A5E" stroke-width="1"/><polygon points="640,300 830,300 850,460 630,460" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><polygon points="640,320 700,340 690,420 630,400" fill="#177A5E" stroke="#177A5E" stroke-width="1"/><circle cx="735" cy="275" r="20" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="715,255 755,255 757,272 735,264 713,272" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><rect x="742" y="268" width="34" height="12" rx="6" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="640" y="480" width="90" height="70" fill="#E3AE06" stroke="#B8860B" stroke-width="3"/><rect x="668" y="466" width="34" height="16" fill="none" stroke="#B8860B" stroke-width="3"/></svg>`;
+}
+
+// Scene 6 "Channel List · Calm Desk" (27-32s): the purple wall pans
+// through with teal diagonal panels at two parallax depths; workers
+// sit calmly at a table with small cards flying; a teal phone with an
+// app grid enters from the right. Measured 4 Dec 2026 from frames at
+// 29/31s. Spec: .reanimate/slack/spec.md.
+function sl6WallSvg() {
+  return `<svg id="sl6-wall" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="580" y="0" width="700" height="720" fill="#422446" stroke="#422446" stroke-width="1"/><line x1="640" y1="0" x2="640" y2="720" stroke="#E3AE06" stroke-width="3"/><line x1="1230" y1="0" x2="1230" y2="720" stroke="#E3AE06" stroke-width="3"/><rect x="0" y="540" width="1280" height="180" fill="#422446" stroke="#422446" stroke-width="1"/><line x1="0" y1="660" x2="1280" y2="660" stroke="#E3AE06" stroke-width="3"/></svg>`;
+}
+function sl6PanelSvg(x, y, w, h) {
+  return `<svg id="sl6-panel-${x}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="${x},${y} ${x + w},${y} ${x + w},${y + h} ${x},${y + h}" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><polygon points="${x},${y} ${x + w},${y} ${x},${y + h}" fill="#422446" stroke="#422446" stroke-width="1"/></svg>`;
+}
+function sl6TableSvg() {
+  return `<svg id="sl6-table" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="200" y="300" width="80" height="50" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><polygon points="200,300 240,325 280,300" fill="none" stroke="#2A9D9F" stroke-width="3"/><rect x="300" y="350" width="80" height="50" fill="#FFFFFF" stroke="#74D5DB" stroke-width="3"/><rect x="310" y="362" width="60" height="6" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="310" y="376" width="40" height="6" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="150" y="400" width="70" height="50" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><polygon points="178,412 178,438 196,425" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="350" y="440" width="600" height="30" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><line x1="350" y1="470" x2="950" y2="470" stroke="#D1005E" stroke-width="3"/><polygon points="380,380 480,380 490,540 370,540" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><circle cx="430" cy="358" r="16" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="414,344 446,344 448,360 430,352 412,360" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><polygon points="500,380 620,380 630,540 490,540" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><circle cx="560" cy="358" r="16" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="544,344 576,344 578,360 560,352 542,360" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><polygon points="640,380 780,380 790,540 630,540" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><circle cx="705" cy="358" r="16" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="689,344 721,344 723,360 705,352 687,360" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><polygon points="800,380 900,380 910,540 790,540" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><circle cx="850" cy="358" r="16" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="834,344 866,344 868,360 850,352 832,360" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="1150" y="350" width="70" height="70" fill="#FFFFFF" stroke="#D1005E" stroke-width="3"/><text x="1185" y="398" font-family="sans-serif" font-size="36" font-weight="700" fill="#2A9D9F" text-anchor="middle">31</text></svg>`;
+}
+function sl6PhoneSvg() {
+  const tiles = [
+    [1090, 60, 'video', '#74D5DB'], [1180, 60, 'mail', '#D1005E'], [1270, 60, 'list', '#2EB872'],
+    [1090, 150, 'list', '#2EB872'], [1180, 150, 'chat', '#E3AE06'], [1270, 150, 'mail', '#D1005E'],
+    [1090, 240, 'mail', '#D1005E'], [1180, 240, 'mark', '#FFFFFF'], [1270, 240, 'chat', '#74D5DB'],
+    [1090, 330, 'chat', '#74D5DB'], [1180, 330, 'list', '#E3AE06'], [1270, 330, 'video', '#2EB872'],
+    [1090, 420, 'video', '#D1005E'], [1180, 420, 'mail', '#2EB872'], [1270, 420, 'chat', '#E3AE06'],
+  ];
+  let inner = `<rect x="1050" y="0" width="280" height="720" rx="16" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="1070" y="30" width="260" height="660" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><line x1="1140" y1="14" x2="1220" y2="14" stroke="#3A2438" stroke-width="4"/>`;
+  tiles.forEach(([x, y, kind, c]) => {
+    if (kind === 'mark') {
+      inner += `<rect x="${x}" y="${y}" width="70" height="70" fill="#FFFFFF" stroke="#422446" stroke-width="2"/><rect x="${x}" y="${y}" width="35" height="35" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="${x + 35}" y="${y}" width="35" height="35" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="${x}" y="${y + 35}" width="35" height="35" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="${x + 35}" y="${y + 35}" width="35" height="35" fill="#2EB872" stroke="#2EB872" stroke-width="1"/><text x="${x + 35}" y="${y + 50}" font-family="sans-serif" font-size="36" font-weight="700" fill="#422446" text-anchor="middle">S</text>`;
+    } else if (kind === 'video') {
+      inner += `<rect x="${x}" y="${y}" width="70" height="70" fill="#422446" stroke="#422446" stroke-width="1"/><polygon points="${x + 26},${y + 20} ${x + 26},${y + 50} ${x + 50},${y + 35}" fill="${c}" stroke="${c}" stroke-width="1"/>`;
+    } else if (kind === 'mail') {
+      inner += `<rect x="${x}" y="${y}" width="70" height="70" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="${x + 14}" y="${y + 20}" width="42" height="30" fill="none" stroke="${c}" stroke-width="3"/><polygon points="${x + 14},${y + 20} ${x + 35},${y + 36} ${x + 56},${y + 20}" fill="none" stroke="${c}" stroke-width="3"/>`;
+    } else if (kind === 'chat') {
+      inner += `<rect x="${x}" y="${y}" width="70" height="70" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="${x + 16}" y="${y + 20}" width="38" height="26" rx="4" fill="${c}" stroke="${c}" stroke-width="1"/><rect x="${x + 22}" y="${y + 28}" width="26" height="4" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="${x + 22}" y="${y + 36}" width="18" height="4" fill="#422446" stroke="#422446" stroke-width="1"/>`;
+    } else {
+      inner += `<rect x="${x}" y="${y}" width="70" height="70" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="${x + 16}" y="${y + 22}" width="38" height="6" fill="${c}" stroke="${c}" stroke-width="1"/><rect x="${x + 16}" y="${y + 34}" width="38" height="6" fill="${c}" stroke="${c}" stroke-width="1"/><rect x="${x + 16}" y="${y + 46}" width="26" height="6" fill="${c}" stroke="${c}" stroke-width="1"/>`;
+    }
+  });
+  inner += `<circle cx="1160" cy="60" r="10" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><circle cx="1250" cy="330" r="10" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><circle cx="1180" cy="600" r="25" fill="#2EB872" stroke="#2EB872" stroke-width="1"/><polygon points="1100,720 1120,520 1240,480 1280,540 1280,720" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="1180" cy="480" rx="40" ry="70" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/>`;
+  return `<svg id="sl6-phone" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">${inner}</svg>`;
+}
+
+// Scene 7 "Tablet Swipe · Hillside" (32-38s): the hand-held phone
+// shows the four-colour mark full-screen, then becomes the channel
+// list as it pans left; a big screen, a man seen from behind, a
+// woman at a desk and a walking man appear over golden hills and a
+// blue mountain. Measured 4 Dec 2026 from frames at 33/35/37s.
+// Spec: .reanimate/slack/spec.md.
+function sl7PhoneSSvg() {
+  return `<svg id="sl7-phones" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="400,720 420,520 540,470 660,480 680,560 700,720" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="470" cy="380" rx="50" ry="95" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="745" cy="300" rx="35" ry="55" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="750" cy="400" rx="35" ry="55" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="520,600 700,600 720,720 500,720" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="490" y="0" width="370" height="600" rx="18" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="510" y="30" width="330" height="490" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="510" y="30" width="100" height="490" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="610" y="30" width="130" height="170" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="740" y="30" width="100" height="170" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="610" y="200" width="130" height="180" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="740" y="200" width="100" height="180" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="610" y="380" width="230" height="140" fill="#2EB872" stroke="#2EB872" stroke-width="1"/><text x="675" y="330" font-family="sans-serif" font-size="110" font-weight="700" fill="#422446" text-anchor="middle">S</text><circle cx="675" cy="560" r="25" fill="#2EB872" stroke="#2EB872" stroke-width="1"/></svg>`;
+}
+function sl7ListPhoneSvg() {
+  let rows = '';
+  [90, 170, 250, 330, 410].forEach((y) => {
+    rows += `<rect x="30" y="${y}" width="25" height="25" fill="#FFFFFF" stroke="#422446" stroke-width="2"/><rect x="30" y="${y}" width="12" height="12" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="43" y="${y}" width="12" height="12" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="30" y="${y + 13}" width="12" height="12" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="43" y="${y + 13}" width="12" height="12" fill="#2EB872" stroke="#2EB872" stroke-width="1"/><rect x="70" y="${y + 3}" width="120" height="5" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="70" y="${y + 14}" width="80" height="5" fill="#D1005E" stroke="#D1005E" stroke-width="1"/>`;
+  });
+  return `<svg id="sl7-listphone" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="0" y="0" width="280" height="600" rx="16" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="15" y="30" width="250" height="490" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="15" y="30" width="250" height="40" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/>${rows}<rect x="30" y="480" width="220" height="25" fill="none" stroke="#74D5DB" stroke-width="3"/><circle cx="675" cy="560" r="25" fill="#2EB872" stroke="#2EB872" stroke-width="1"/></svg>`;
+}
+function sl7HillsSvg() {
+  return `<svg id="sl7-hills" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><circle cx="900" cy="300" r="120" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="600,620 600,450 800,350 1100,380 1280,450 1280,620" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><path d="M1050,100 L1070,90 Q1090,70 1110,80 Q1130,65 1145,80 Q1165,75 1170,95 L1050,100" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><polygon points="1150,500 1155,620 1145,620" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><ellipse cx="1130" cy="540" rx="12" ry="30" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><ellipse cx="1170" cy="560" rx="12" ry="30" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><polygon points="1230,480 1235,620 1225,620" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><ellipse cx="1210" cy="520" rx="12" ry="30" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><rect x="300" y="380" width="400" height="220" fill="#FFFFFF" stroke="#3A2438" stroke-width="4"/><rect x="680" y="380" width="20" height="220" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="330" y="420" width="120" height="5" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="330" y="450" width="90" height="5" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="330" y="480" width="130" height="5" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="480" y="420" width="100" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="480" y="450" width="80" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="480" y="480" width="110" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><polygon points="500,540 520,540 505,565" fill="#3A2438" stroke="#3A2438" stroke-width="1"/></svg>`;
+}
+function sl7WalkerSvg() {
+  return `<svg id="sl7-walker" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="700,200 850,200 860,600 690,600" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><polygon points="700,450 860,450 855,600 695,600" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><polygon points="700,200 760,200 770,360 690,360" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><circle cx="775" cy="180" r="20" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="755,160 795,160 797,178 775,170 753,178" fill="#3A2438" stroke="#3A2438" stroke-width="1"/></svg>`;
+}
+function sl7WomanSvg() {
+  return `<svg id="sl7-woman" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="430" y="380" width="70" height="50" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="460" y="450" width="180" height="20" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><line x1="460" y1="470" x2="640" y2="470" stroke="#D1005E" stroke-width="3"/><polygon points="500,380 580,380 590,540 490,540" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><circle cx="540" cy="358" r="16" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="524,344 556,344 558,360 540,352 522,360" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><polygon points="510,540 540,540 535,620 505,620" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><polygon points="550,540 580,540 585,620 555,620" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/></svg>`;
+}
+function sl7ManBackSvg() {
+  return `<svg id="sl7-manback" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="600,450 950,450 980,720 580,720" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><polygon points="900,450 980,450 980,720 900,720" fill="#1E9E7A" stroke="#1E9E7A" stroke-width="1"/><polygon points="580,450 640,450 620,720 580,720" fill="#422446" stroke="#422446" stroke-width="1"/><circle cx="775" cy="380" r="45" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><circle cx="820" cy="395" r="12" fill="#D1005E" stroke="#D1005E" stroke-width="1"/></svg>`;
+}
+
+// Scene 8 "Hillside Work · Outdoor Desks" (38-44s): a tablet with
+// the channel list slides in from the right and is swiped left; a
+// golden hill rises with a walking man and a woman working at an
+// outdoor desk under floating "S" notification cards. Measured 4 Dec
+// 2026 from frames at 39/41/43s. Spec: .reanimate/slack/spec.md.
+function sl8HillsSvg() {
+  return `<svg id="sl8-hills" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><circle cx="465" cy="275" r="75" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="200,620 200,450 400,350 700,380 750,620" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="0" y="380" width="280" height="220" fill="#FFFFFF" stroke="#3A2438" stroke-width="4"/><rect x="260" y="380" width="20" height="220" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="30" y="420" width="120" height="5" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="30" y="450" width="90" height="5" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="30" y="480" width="130" height="5" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="450,500 455,620 445,620" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><ellipse cx="430" cy="540" rx="12" ry="30" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><ellipse cx="470" cy="560" rx="12" ry="30" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><line x1="380" y1="550" x2="420" y2="620" stroke="#E3AE06" stroke-width="3"/><line x1="400" y1="550" x2="430" y2="620" stroke="#E3AE06" stroke-width="3"/><line x1="420" y1="550" x2="440" y2="620" stroke="#E3AE06" stroke-width="3"/></svg>`;
+}
+function sl8TabletSvg() {
+  let rows = '';
+  [110, 180, 250, 320, 390, 460, 530].forEach((y, i) => {
+    rows += `<rect x="470" y="${y}" width="${i % 2 ? 80 : 120}" height="5" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><rect x="470" y="${y + 20}" width="${i % 2 ? 280 : 300}" height="5" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/>`;
+  });
+  return `<svg id="sl8-tablet" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="200" y="30" width="1000" height="670" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="230" y="60" width="940" height="610" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="230" y="60" width="940" height="4" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="230" y="60" width="200" height="610" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><rect x="250" y="90" width="25" height="25" fill="none" stroke="#E3AE06" stroke-width="3"/><rect x="250" y="140" width="25" height="25" fill="none" stroke="#FFFFFF" stroke-width="3"/><rect x="285" y="98" width="110" height="5" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="285" y="148" width="110" height="5" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/>${rows}<rect x="870" y="120" width="120" height="80" fill="#FFFFFF" stroke="#E3AE06" stroke-width="3"/><rect x="890" y="140" width="50" height="35" rx="4" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="1010" y="140" width="120" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="1010" y="160" width="90" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="870" y="230" width="120" height="80" fill="#422446" stroke="#422446" stroke-width="1"/><rect x="890" y="250" width="50" height="35" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="1010" y="250" width="120" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="1010" y="270" width="90" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="870" y="340" width="120" height="80" fill="#FFFFFF" stroke="#74D5DB" stroke-width="3"/><rect x="890" y="360" width="50" height="35" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="1010" y="360" width="120" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="1010" y="380" width="90" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="870" y="450" width="120" height="80" fill="#2EB872" stroke="#2EB872" stroke-width="1"/><polygon points="912,470 912,510 940,490" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><rect x="1010" y="470" width="120" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="1010" y="490" width="90" height="5" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="250" y="620" width="600" height="30" fill="none" stroke="#74D5DB" stroke-width="3"/><rect x="250" y="620" width="30" height="30" fill="none" stroke="#74D5DB" stroke-width="3"/><line x1="265" y1="628" x2="265" y2="642" stroke="#74D5DB" stroke-width="3"/><line x1="258" y1="635" x2="272" y2="635" stroke="#74D5DB" stroke-width="3"/><circle cx="1150" cy="350" r="20" fill="#2EB872" stroke="#2EB872" stroke-width="1"/><polygon points="100,720 120,450 200,380 280,400 300,550 280,720" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="180" cy="350" rx="35" ry="60" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="250" cy="450" rx="30" ry="50" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/></svg>`;
+}
+function sl8GoldHillSvg() {
+  return `<svg id="sl8-goldhill" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="600,540 600,350 800,180 1100,200 1280,300 1280,540" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="700" y="230" width="120" height="40" fill="#FFFFFF" stroke="#74D5DB" stroke-width="3"/><rect x="712" y="240" width="14" height="14" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="728" y="240" width="14" height="14" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="712" y="256" width="14" height="14" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="728" y="256" width="14" height="14" fill="#2EB872" stroke="#2EB872" stroke-width="1"/><rect x="752" y="242" width="50" height="4" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="752" y="252" width="35" height="4" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><circle cx="812" cy="250" r="12" fill="#E3AE06" stroke="#B8860B" stroke-width="2"/><rect x="900" y="240" width="120" height="40" fill="#FFFFFF" stroke="#74D5DB" stroke-width="3"/><rect x="912" y="250" width="14" height="14" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="928" y="250" width="14" height="14" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="912" y="266" width="14" height="14" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="928" y="266" width="14" height="14" fill="#2EB872" stroke="#2EB872" stroke-width="1"/><rect x="952" y="252" width="50" height="4" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="952" y="262" width="35" height="4" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><circle cx="1012" cy="260" r="12" fill="#E3AE06" stroke="#B8860B" stroke-width="2"/><rect x="900" y="450" width="300" height="20" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><line x1="900" y1="470" x2="1200" y2="470" stroke="#3A2438" stroke-width="3"/><polygon points="950,350 1150,350 1160,540 940,540" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><circle cx="1050" cy="328" r="18" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="1032,310 1068,310 1070,328 1050,320 1030,328" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><rect x="1050" y="400" width="70" height="50" fill="#FFFFFF" stroke="#3A2438" stroke-width="3"/><polygon points="850,480 860,620 840,620" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><ellipse cx="900" cy="540" rx="30" ry="12" fill="none" stroke="#74D5DB" stroke-width="3"/><ellipse cx="900" cy="580" rx="45" ry="18" fill="none" stroke="#74D5DB" stroke-width="3"/><line x1="800" y1="500" x2="830" y2="560" stroke="#E3AE06" stroke-width="3"/><line x1="820" y1="500" x2="845" y2="560" stroke="#E3AE06" stroke-width="3"/><line x1="1150" y1="500" x2="1180" y2="560" stroke="#E3AE06" stroke-width="3"/><line x1="1170" y1="500" x2="1195" y2="560" stroke="#E3AE06" stroke-width="3"/></svg>`;
+}
+function sl8WalkerSvg() {
+  return `<svg id="sl8-walker" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="620,280 750,280 760,450 610,450" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><polygon points="620,280 680,280 690,360 610,360" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><circle cx="685" cy="258" r="18" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="667,240 703,240 705,256 685,250 665,256" fill="#3A2438" stroke="#3A2438" stroke-width="1"/></svg>`;
+}
+function sl8HandSvg() {
+  return `<svg id="sl8-hand" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="400,720 420,560 500,460 600,460 650,540 660,720" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="470" cy="440" rx="40" ry="70" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="560" cy="420" rx="35" ry="60" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><ellipse cx="620" cy="470" rx="30" ry="55" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><line x1="470" y1="460" x2="500" y2="560" stroke="#D1005E" stroke-width="3"/></svg>`;
+}
+
+// Scene 9 "White Drift · Clouds" (44-48s): the golden hill drifts
+// left with three people working at an outdoor desk under floating
+// "S" notification cards; a teal curve, a gold frame outline, clouds
+// and leaf outlines drift through the white field. Measured 4 Dec
+// 2026 from frames at 45/47s. Spec: .reanimate/slack/spec.md.
+function sl9HillSvg() {
+  return `<svg id="sl9-hill" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><polygon points="0,540 0,380 150,200 350,180 550,260 700,400 700,540" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><polygon points="250,480 255,620 245,620" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><ellipse cx="230" cy="520" rx="12" ry="30" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><ellipse cx="270" cy="540" rx="12" ry="30" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><line x1="150" y1="500" x2="180" y2="540" stroke="#B8860B" stroke-width="3"/><line x1="170" y1="500" x2="195" y2="540" stroke="#B8860B" stroke-width="3"/><line x1="600" y1="500" x2="630" y2="540" stroke="#B8860B" stroke-width="3"/><line x1="620" y1="500" x2="645" y2="540" stroke="#B8860B" stroke-width="3"/></svg>`;
+}
+function sl9DeskSvg() {
+  return `<svg id="sl9-desk" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="340" y="430" width="420" height="20" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><line x1="340" y1="450" x2="760" y2="450" stroke="#3A2438" stroke-width="3"/><rect x="350" y="450" width="30" height="90" fill="#FFFFFF" stroke="#2A9D9F" stroke-width="3"/><polygon points="360,380 440,380 450,540 350,540" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><circle cx="400" cy="358" r="16" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="384,344 416,344 418,360 400,352 382,360" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><polygon points="510,380 610,380 620,540 500,540" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/><circle cx="560" cy="358" r="16" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="544,344 576,344 578,360 560,352 542,360" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><rect x="550" y="400" width="70" height="50" fill="#FFFFFF" stroke="#3A2438" stroke-width="3"/></svg>`;
+}
+function sl9MagentaSvg() {
+  return `<svg id="sl9-magenta" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect x="640" y="400" width="40" height="50" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><polygon points="660,380 740,380 750,540 650,540" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><circle cx="700" cy="358" r="16" fill="#F2C09A" stroke="#F2C09A" stroke-width="1"/><polygon points="684,344 716,344 718,360 700,352 682,360" fill="#3A2438" stroke="#3A2438" stroke-width="1"/><rect x="720" y="380" width="20" height="30" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1"/></svg>`;
+}
+function sl9CardsSvg() {
+  const card = (x, y) => `<rect x="${x}" y="${y}" width="100" height="40" fill="#FFFFFF" stroke="#74D5DB" stroke-width="3"/><rect x="${x + 10}" y="${y + 8}" width="14" height="14" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/><rect x="${x + 26}" y="${y + 8}" width="14" height="14" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><rect x="${x + 10}" y="${y + 24}" width="14" height="14" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="${x + 26}" y="${y + 24}" width="14" height="14" fill="#2EB872" stroke="#2EB872" stroke-width="1"/><rect x="${x + 48}" y="${y + 10}" width="40" height="4" fill="#E3AE06" stroke="#E3AE06" stroke-width="1"/><rect x="${x + 48}" y="${y + 20}" width="28" height="4" fill="#D1005E" stroke="#D1005E" stroke-width="1"/><circle cx="${x + 88}" cy="${y + 20}" r="10" fill="#E3AE06" stroke="#B8860B" stroke-width="2"/>`;
+  return `<svg id="sl9-cards" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">${card(400, 230)}${card(560, 280)}${card(750, 250)}</svg>`;
+}
+function sl9CurveSvg() {
+  return `<svg id="sl9-curve" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><path d="M850,200 Q1050,350 1280,250" fill="none" stroke="#74D5DB" stroke-width="3"/><rect x="1150" y="200" width="130" height="300" fill="none" stroke="#E3AE06" stroke-width="3"/><path d="M1150,100 L1170,90 Q1190,70 1210,80 Q1230,65 1245,80 Q1265,75 1270,95 L1150,100" fill="#74D5DB" stroke="#74D5DB" stroke-width="1"/></svg>`;
+}
+function sl9LeavesSvg() {
+  return `<svg id="sl9-leaves" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><path d="M300,720 L310,600 Q340,540 360,540 Q380,540 390,600 L400,720" fill="none" stroke="#74D5DB" stroke-width="3"/><line x1="350" y1="620" x2="360" y2="580" stroke="#74D5DB" stroke-width="2"/><line x1="350" y1="660" x2="365" y2="620" stroke="#74D5DB" stroke-width="2"/><polygon points="900,540 905,720 895,720" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><ellipse cx="880" cy="580" rx="14" ry="32" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><ellipse cx="925" cy="600" rx="14" ry="32" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><ellipse cx="880" cy="650" rx="14" ry="32" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/><ellipse cx="925" cy="670" rx="14" ry="32" fill="#2FA37C" stroke="#2FA37C" stroke-width="1"/></svg>`;
 }
 
 export const CLIP_TEMPLATES = [
@@ -5050,25 +6164,69 @@ export const FULL_TEMPLATES = [
         ],
       },
       // ---- Globe (1.2-2.2s) ----
+      // REAL globe (W1 bug (b), 4 Dec 2026): NASA Blue Marble disc
+      // (public/earth-disc.jpg) replaces the procedural earthSvg. Image
+      // overlay, circle-clipped. scale is 1 now — the old ov.scale 0.3
+      // duplicated the Grow clip's start scale and shrank the settled
+      // globe to 3.1% of stage width (probe-measured 22px at t=1.9); with
+      // scale 1 the clips mean what the spec says. RE-FIT (Worker C,
+      // 4 Dec 2026): width 200 -> 460 — the settled globe was 11.2%
+      // of stage width (probe-measured at t=2.0) vs the reference's
+      // 25.9% (frame 0021: coloured disc 332px / 1280, 346px incl. the
+      // white outline). 460 units renders 25.9% (image width maps at
+      // 0.05625% of stage width per unit on a 16:9 stage). Clips are
+      // scale-relative (x 0, y 0 throughout), so the Grow / Morph Out
+      // poses need no change — they land on the new size as-is.
+      // GROW RE-TIME (Worker G, 4 Dec 2026): the old single outBack
+      // Grow (1.2-2.0s, 0.3->1) hit full size by t=1.5 (probe: 25.9%
+      // of stage width, i.e. settled) while the reference is still
+      // growing then. Re-measured from the reference video (1280x720,
+      // total diameter incl. white outline, settled 332px = 25.9%):
+      // t=1.4 174px (52%), t=1.5 186px (56%), t=1.6 202px (61%),
+      // t=1.7 224px (67%), t=1.8 254px (77%), t=1.9 288px (87%),
+      // t=2.0 332px (100%). The growth is a fast morph-in from the
+      // play button (1.2-1.4s, to 52%) then a steady accelerating
+      // rise (1.4-2.0s) — NOT an outBack pop. So the Grow is now
+      // four clips: an outCubic morph-in to 0.52, then three linear
+      // segments (0.52->0.61, 0.61->0.765, 0.765->1.0) whose
+      // midpoints land within ~5px of the measured diameters.
+      // (The spec's "~30px at 1.2, ~60px at 1.5, ~90px at 2.0" was
+      // wrong — same class of error as the earlier spec numbers.)
       {
-        id: 'svg-hf6-globe', type: 'svg', name: 'Globe', svgXml: earthSvg(),
-        boxW: 200, boxH: 200, color: '#2563EB', accentColor: '#34D399', overrideColor: false, animStyle: 'none',
-        x: 0, y: 0, scale: 0.3, opacity: 1, behind: false, hidden: false, shadow: false,
+        id: 'img-hf6-globe', type: 'image', name: 'Globe', imageUrl: '/earth-disc.jpg',
+        width: 460, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 0 },
+        x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
         startTime: 1.2, duration: 1.0, speed: 1,
         animations: [
-          { id: 'hf6-globe-grow', label: 'Grow', startTime: 1.2, endTime: 2.0, easing: 'outBack', from: { x: 0, y: 0, scale: 0.3, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
+          { id: 'hf6-globe-grow-1', label: 'Grow · Morph In', startTime: 1.2, endTime: 1.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.3, opacity: 0 }, to: { x: 0, y: 0, scale: 0.52, opacity: 1 } },
+          { id: 'hf6-globe-grow-2', label: 'Grow · Steady 1', startTime: 1.4, endTime: 1.6, easing: 'linear', from: { x: 0, y: 0, scale: 0.52, opacity: 1 }, to: { x: 0, y: 0, scale: 0.61, opacity: 1 } },
+          { id: 'hf6-globe-grow-3', label: 'Grow · Steady 2', startTime: 1.6, endTime: 1.8, easing: 'linear', from: { x: 0, y: 0, scale: 0.61, opacity: 1 }, to: { x: 0, y: 0, scale: 0.765, opacity: 1 } },
+          { id: 'hf6-globe-grow-4', label: 'Grow · Settle', startTime: 1.8, endTime: 2.0, easing: 'linear', from: { x: 0, y: 0, scale: 0.765, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
           { id: 'hf6-globe-out', label: 'Morph Out', startTime: 2.0, endTime: 2.2, easing: 'outCubic', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 0.9, opacity: 0 } },
         ],
       },
       // ---- App icon (2.0-2.3s): dark rounded square + small globe ----
-      { id: 'shp-hf6-icon', type: 'shape', name: 'App Icon', shapeId: 'sharp-rect', boxW: 200, boxH: 200, fillColor: '#1E1E1E', fillOpacity: 100, strokeColor: '#3F3F46', strokeWidth: 2, cornerRadius: 40, rotation: 0, animStyle: 'none', x: 0, y: 0, scale: 0.8, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.0, duration: 0.3, speed: 1, animations: [
+      // RE-FIT (Worker C, 4 Dec 2026): boxW/boxH 200x200 -> 748x670 —
+      // the icon rendered 9.1% of stage width (probe-measured at t=2.1)
+      // vs the reference's 34.8% wide x 55.6% tall (frame 0022: squircle
+      // outline 446x400px / 1280x720). The ref icon is wider than tall
+      // (446:400), so boxW/boxH follow that aspect, not a square.
+      // cornerRadius 40 -> 150 keeps the 20% radius proportion. Clips
+      // are scale-relative (x 0, y 0), so Pop In / Fade Out need no change.
+      { id: 'shp-hf6-icon', type: 'shape', name: 'App Icon', shapeId: 'sharp-rect', boxW: 748, boxH: 670, fillColor: '#1E1E1E', fillOpacity: 100, strokeColor: '#3F3F46', strokeWidth: 2, cornerRadius: 150, rotation: 0, animStyle: 'none', x: 0, y: 0, scale: 0.8, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.0, duration: 0.3, speed: 1, animations: [
         { id: 'hf6-icon-in', label: 'Pop In', startTime: 2.0, endTime: 2.1, easing: 'outBack', from: { x: 0, y: 0, scale: 0.8, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
         { id: 'hf6-icon-out', label: 'Fade Out', startTime: 2.2, endTime: 2.3, easing: 'outCubic', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
       ] },
+      // REAL globe in the app icon (W1 bug (b)): same NASA Blue Marble
+      // disc as the main globe. scale 1 — same double-scale fix as above
+      // (old ov.scale 0.8 duplicated the Pop In clip's start scale).
+      // RE-FIT (Worker C, 4 Dec 2026): width 120 -> 449 — same x3.74
+      // factor as the icon square, so the globe emblem keeps its
+      // relative size inside the icon (renders ~25% of stage width).
       {
-        id: 'svg-hf6-icon-globe', type: 'svg', name: 'App Icon · Globe', svgXml: earthSvg(),
-        boxW: 120, boxH: 120, color: '#2563EB', accentColor: '#34D399', overrideColor: false, animStyle: 'none',
-        x: 0, y: 0, scale: 0.8, opacity: 1, behind: false, hidden: false, shadow: false,
+        id: 'img-hf6-icon-globe', type: 'image', name: 'App Icon · Globe', imageUrl: '/earth-disc.jpg',
+        width: 449, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 0 },
+        x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
         startTime: 2.0, duration: 0.3, speed: 1,
         animations: [
           { id: 'hf6-icon-globe-in', label: 'Pop In', startTime: 2.0, endTime: 2.1, easing: 'outBack', from: { x: 0, y: 0, scale: 0.8, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
@@ -5077,9 +6235,14 @@ export const FULL_TEMPLATES = [
       },
       // ---- Earth background (2.2-5.0s): fades in behind the browser,
       // then zooms 1 -> 2.2 (4.4-5.0s). ----
+      // REAL Earth background (W1 bug (b)): NASA Blue Marble equirectangular
+      // map (public/earth-equirect.jpg, 2048x1024) replaces the procedural
+      // earthBgSvg. Width 2000 covers the 16:9 frame at 2:1 (sides crop
+      // slightly, centre stays on lon 0 so the 2.2x zoom lands on land).
+      // Same fade + zoom clips.
       {
-        id: 'svg-hf6-earthbg', type: 'svg', name: 'Earth Background', svgXml: earthBgSvg(),
-        boxW: 1780, boxH: 1000, color: '#1D4ED8', accentColor: '#22C55E', overrideColor: false, animStyle: 'none',
+        id: 'img-hf6-earthbg', type: 'image', name: 'Earth Background', imageUrl: '/earth-equirect.jpg',
+        width: 2000,
         x: 0, y: 0, scale: 1, opacity: 1, behind: true, hidden: false, shadow: false,
         startTime: 2.2, duration: 2.8, speed: 1,
         animations: [
@@ -5089,209 +6252,422 @@ export const FULL_TEMPLATES = [
       },
       // ---- Browser window (2.2-3.3s): flat panel + static text.
       // Every part shares hf6InOut (slide-in 2.2-2.6s, blur-out 3.0-3.3s).
-      { id: 'shp-hf6-win', type: 'shape', name: 'Browser · Window', shapeId: 'sharp-rect', boxW: 1500, boxH: 880, fillColor: '#1E1E1E', fillOpacity: 100, strokeColor: '#3F3F46', strokeWidth: 2, cornerRadius: 16, rotation: 0, animStyle: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-win', 0, 0) },
-      { id: 'shp-hf6-dot-r', type: 'shape', name: 'Browser · Close Dot', shapeId: 'circle', boxW: 24, boxH: 24, fillColor: '#FF5F57', fillOpacity: 100, strokeColor: '#FF5F57', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -39, y: -40, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-dot-r', -39, -40) },
-      { id: 'shp-hf6-dot-y', type: 'shape', name: 'Browser · Minimise Dot', shapeId: 'circle', boxW: 24, boxH: 24, fillColor: '#FEBC2E', fillOpacity: 100, strokeColor: '#FEBC2E', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -36.5, y: -40, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-dot-y', -36.5, -40) },
-      { id: 'shp-hf6-dot-g', type: 'shape', name: 'Browser · Maximise Dot', shapeId: 'circle', boxW: 24, boxH: 24, fillColor: '#28C840', fillOpacity: 100, strokeColor: '#28C840', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -34, y: -40, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-dot-g', -34, -40) },
+      { id: 'shp-hf6-win', type: 'shape', name: 'Browser · Window', shapeId: 'sharp-rect', boxW: 1330, boxH: 880, fillColor: '#1E1E1E', fillOpacity: 100, strokeColor: '#3F3F46', strokeWidth: 2, cornerRadius: 16, rotation: 0, animStyle: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-win', 0, 0) },
+      { id: 'shp-hf6-dot-r', type: 'shape', name: 'Browser · Close Dot', shapeId: 'circle', boxW: 24, boxH: 24, fillColor: '#FF5F57', fillOpacity: 100, strokeColor: '#FF5F57', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -36.3, y: -41.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-dot-r', -36.3, -41.3) },
+      { id: 'shp-hf6-dot-y', type: 'shape', name: 'Browser · Minimise Dot', shapeId: 'circle', boxW: 24, boxH: 24, fillColor: '#FEBC2E', fillOpacity: 100, strokeColor: '#FEBC2E', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -34.8, y: -41.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-dot-y', -34.8, -41.3) },
+      { id: 'shp-hf6-dot-g', type: 'shape', name: 'Browser · Maximise Dot', shapeId: 'circle', boxW: 24, boxH: 24, fillColor: '#28C840', fillOpacity: 100, strokeColor: '#28C840', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -33.3, y: -41.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-dot-g', -33.3, -41.3) },
       makeTextOv({
         id: 'txt-hf6-tab', text: 'DemoPage',
-        fontFamily: 'Geist', fontSize: 16, fontWeight: 600, color: '#E4E4E7', align: 'left',
-        lineHeight: 1.15, x: -28, y: -40, startTime: 2.2, duration: 1.1,
+        fontFamily: 'Geist', fontSize: 20, fontWeight: 600, color: '#E4E4E7', align: 'left',
+        lineHeight: 1.15, x: -26, y: -41, startTime: 2.2, duration: 1.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf6InOut('hf6-tab', -28, -40),
+        animations: hf6InOut('hf6-tab', -26, -41),
       }),
-      { id: 'shp-hf6-urlbar', type: 'shape', name: 'Browser · URL Bar', shapeId: 'pill', boxW: 400, boxH: 40, fillColor: '#2A2A2A', fillOpacity: 100, strokeColor: '#2A2A2A', strokeWidth: 0, cornerRadius: 20, rotation: 0, animStyle: 'none', x: 0, y: -40, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-urlbar', 0, -40) },
-      makeTextOv({
+      { id: 'shp-hf6-urlbar', type: 'shape', name: 'Browser · URL Bar', shapeId: 'pill', boxW: 1110, boxH: 40, fillColor: '#2A2A2A', fillOpacity: 100, strokeColor: '#2A2A2A', strokeWidth: 0, cornerRadius: 20, rotation: 0, animStyle: 'none', x: 1, y: -40, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-urlbar', 1, -40) },
+            makeTextOv({
         id: 'txt-hf6-url', text: 'demopage.studio',
-        fontFamily: 'Geist', fontSize: 14, fontWeight: 400, color: '#A1A1AA', align: 'center',
-        lineHeight: 1.15, x: 0, y: -40, startTime: 2.2, duration: 1.1,
+        fontFamily: 'Geist', fontSize: 16, fontWeight: 400, color: '#A1A1AA', align: 'left',
+        lineHeight: 1.15, x: -24, y: -42.6, startTime: 2.2, duration: 1.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf6InOut('hf6-url', 0, -40),
+        animations: hf6InOut('hf6-url', -24, -42.6),
       }),
-      { id: 'shp-hf6-sidebar', type: 'shape', name: 'Browser · Sidebar', shapeId: 'sharp-rect', boxW: 240, boxH: 760, fillColor: '#242424', fillOpacity: 100, strokeColor: '#242424', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: -32, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-sidebar', -32, 0) },
-      makeTextOv({
+            makeTextOv({
+        id: 'txt-hf6-topnav', text: 'Hyper Effects      Motions Lab      Viral Clone',
+        fontFamily: 'Geist', fontSize: 16, fontWeight: 400, color: '#A1A1AA', align: 'left',
+        lineHeight: 1.15, x: 19, y: -34, startTime: 2.2, duration: 1.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf6InOut('hf6-topnav', 19, -34),
+      }),
+      { id: 'shp-hf6-sidebar', type: 'shape', name: 'Browser · Sidebar', shapeId: 'sharp-rect', boxW: 240, boxH: 760, fillColor: '#242424', fillOpacity: 100, strokeColor: '#242424', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: -30.5, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-sidebar', -30.5, 0) },
+            makeTextOv({
         id: 'txt-hf6-logo', text: 'DemoPage',
         fontFamily: 'Geist', fontSize: 24, fontWeight: 700, color: '#FFFFFF', align: 'left',
-        lineHeight: 1.15, x: -39, y: -34, startTime: 2.2, duration: 1.1,
+        lineHeight: 1.15, x: -25.5, y: -24.6, startTime: 2.2, duration: 1.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf6InOut('hf6-logo', -39, -34),
+        animations: hf6InOut('hf6-logo', -25.5, -24.6),
+      }),
+            makeTextOv({
+        id: 'txt-hf6-nav-top', text: 'Home\nCreative DNA\nProjects\nLaunch film\nEffects test\nAll projects',
+        fontFamily: 'Geist', fontSize: 16, fontWeight: 400, color: '#A1A1AA', align: 'left',
+        lineHeight: 1.06, x: -28, y: -15.7, startTime: 2.2, duration: 1.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf6InOut('hf6-nav-top', -28, -15.7),
       }),
       makeTextOv({
-        id: 'txt-hf6-nav', text: 'Home\nCreative DNA\nProjects\nTeam space\nFree\nSettings',
+        id: 'txt-hf6-nav-bottom', text: 'Team space\nFree\nSettings',
         fontFamily: 'Geist', fontSize: 16, fontWeight: 400, color: '#A1A1AA', align: 'left',
-        lineHeight: 1.9, x: -35.7, y: -10, startTime: 2.2, duration: 1.1,
+        lineHeight: 1.06, x: -28, y: 30.4, startTime: 2.2, duration: 1.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf6InOut('hf6-nav', -35.7, -10),
+        animations: hf6InOut('hf6-nav-bottom', -28, 30.4),
       }),
       makeTextOv({
         id: 'txt-hf6-user', text: 'Alex Rivera',
         fontFamily: 'Geist', fontSize: 16, fontWeight: 600, color: '#E4E4E7', align: 'left',
-        lineHeight: 1.15, x: -36, y: 35, startTime: 2.2, duration: 1.1,
+        lineHeight: 1.15, x: -34.5, y: 38, startTime: 2.2, duration: 1.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf6InOut('hf6-user', -36, 35),
+        animations: hf6InOut('hf6-user', -34.5, 38),
       }),
-      { id: 'shp-hf6-chat', type: 'shape', name: 'Browser · Chat Panel', shapeId: 'sharp-rect', boxW: 400, boxH: 760, fillColor: '#242424', fillOpacity: 100, strokeColor: '#242424', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: -8, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-chat', -8, 0) },
-      makeTextOv({
-        id: 'txt-hf6-agent', text: 'Studio Assistant',
-        fontFamily: 'Geist', fontSize: 18, fontWeight: 700, color: '#FFFFFF', align: 'left',
-        lineHeight: 1.15, x: -12.75, y: -28, startTime: 2.2, duration: 1.1,
+      { id: 'shp-hf6-chat', type: 'shape', name: 'Browser · Chat Panel', shapeId: 'sharp-rect', boxW: 400, boxH: 760, fillColor: '#242424', fillOpacity: 100, strokeColor: '#242424', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: -10, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-chat', -10, 0) },
+            makeTextOv({
+        id: 'txt-hf6-agent', text: 'Framey',
+        fontFamily: 'Geist', fontSize: 11, fontWeight: 700, color: '#FFFFFF', align: 'left',
+        lineHeight: 1.15, x: -19, y: -28, startTime: 2.2, duration: 1.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf6InOut('hf6-agent', -12.75, -28),
+        animations: hf6InOut('hf6-agent', -19, -28),
+      }),
+      { id: 'shp-hf6-homepill', type: 'shape', name: 'Browser · Home Agent Pill', shapeId: 'pill', boxW: 90, boxH: 28, fillColor: '#10B981', fillOpacity: 100, strokeColor: '#10B981', strokeWidth: 0, cornerRadius: 14, rotation: 0, animStyle: 'none', x: -13, y: -27.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-homepill', -13, -27.5) },
+      makeTextOv({
+        id: 'txt-hf6-homepill', text: 'Home agent',
+        fontFamily: 'Geist', fontSize: 12, fontWeight: 600, color: '#065F46', align: 'center',
+        lineHeight: 1.15, x: -13, y: -27.5, startTime: 2.2, duration: 1.1,
+        animation: 'none', kineticPreset: 'none', autoContrast: false,
+        animations: hf6InOut('hf6-homepill-t', -13, -27.5),
       }),
       makeTextOv({
         id: 'txt-hf6-welcome', text: 'Welcome back, Alex. What should we\nmake next? Describe a new video, or\none of yours to change it.',
         fontFamily: 'Geist', fontSize: 16, fontWeight: 400, color: '#D4D4D8', align: 'left',
-        lineHeight: 1.5, x: -8.05, y: -18, startTime: 2.2, duration: 1.1,
+        lineHeight: 1.5, x: -3.2, y: -14, startTime: 2.2, duration: 1.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf6InOut('hf6-welcome', -8.05, -18),
+        animations: hf6InOut('hf6-welcome', -3.2, -14),
       }),
       makeTextOv({
         id: 'txt-hf6-prompt', text: 'Ask the assistant, or @ a video...',
         fontFamily: 'Geist', fontSize: 15, fontWeight: 400, color: '#71717A', align: 'left',
-        lineHeight: 1.15, x: -9.1, y: 30, startTime: 2.2, duration: 1.1,
+        lineHeight: 1.15, x: -5.5, y: 28, startTime: 2.2, duration: 1.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf6InOut('hf6-prompt', -9.1, 30),
+        animations: hf6InOut('hf6-prompt', -5.5, 28),
       }),
-      { id: 'shp-hf6-hero', type: 'shape', name: 'Browser · Hero Card', shapeId: 'sharp-rect', boxW: 520, boxH: 220, fillColor: '#111111', fillOpacity: 100, strokeColor: '#111111', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: 20, y: -24, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-hero', 20, -24) },
+      { id: 'shp-hf6-hero', type: 'shape', name: 'Browser · Hero Card', shapeId: 'sharp-rect', boxW: 418, boxH: 200, fillColor: '#111111', fillOpacity: 100, strokeColor: '#111111', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: 14.45, y: -21, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-hero', 14.45, -21) },
+      // (RE-MEASURED, Worker G, 4 Dec 2026): the old layout put both at
+      // y -24.3 / -23.5 — 0.8 apart — so the sub printed directly on
+      // top of the title (canvas t=2.6: title band y 117-125, sub band
+      // y 117-131, same x range). Reference frame at 38.5s (1280x720,
+      // per-row counts, not the contaminated first read): title
+      // "REVERSE ANY VIDEO" x 688-879 (53.8-68.7% W), y 183-197
+      // (centre 26.4% H); sub "Remix any trending video" x 687-795
+      // (53.7-62.1% W), dense band y 207-214 (centre 29.2% H) — same
+      // left edge, 10px clear gap; CTA pill top y 225, 11px below the
+      // sub. Fixes: title y -24.3 -> -23.3 (rendered centre 25.4% ->
+      // 26.4%), fontSize 26 -> 29 (canvas width 13.4% -> ref 14.9%);
+      // sub y -23.5 -> -20.9 (centre 26.1% -> 29.2%), fontSize 20 -> 10
+      // + scale 0.55: the compositor floors fonts at 10 canvas px
+      // (compositor.js:758), so fontSize alone cannot shrink the sub
+      // below ~118px wide (14.1% W vs ref 7.7% core) — tracking cannot
+      // fix it either (letterSpacing -1.5 is already the makeTextOv
+      // default, and -3.5 would crush the letterforms). The overlay
+      // scale multiplies the rendered text (animScale = ov.scale x
+      // clip scale, compositor.js:417; probe-verified linear: 118px at
+      // scale 1.0 -> 85px at 0.72), so 0.55 takes it to ~65px wide x
+      // ~5.3px tall = ref 98px x 8px on 720, proportions preserved;
+      // the hf6InOut clips keep scale 1, so 0.55 holds through the
+      // slide-in and blur-out. x 12 -> 9.0 so its left edge aligns
+      // with the title's inside the hero card (ref-true centres would
+      // push both past the card's left edge — the card itself sits ~5%
+      // too far right, a pre-existing browser-width issue, not this
+      // fix). Clip poses updated in the hf6InOut call args too (the
+      // helper bakes x/y into the clips).
       makeTextOv({
         id: 'txt-hf6-hero-title', text: 'REVERSE ANY VIDEO',
-        fontFamily: 'Geist', fontSize: 28, fontWeight: 700, color: '#FFFFFF', align: 'left',
-        lineHeight: 1.15, x: 15.2, y: -30, startTime: 2.2, duration: 1.1,
+        fontFamily: 'Geist', fontSize: 29, fontWeight: 700, color: '#FFFFFF', align: 'left',
+        lineHeight: 1.15, x: 12.5, y: -23.3, startTime: 2.2, duration: 1.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf6InOut('hf6-hero-title', 15.2, -30),
+        animations: hf6InOut('hf6-hero-title', 12.5, -23.3),
       }),
-      makeTextOv({
+            makeTextOv({
         id: 'txt-hf6-hero-sub', text: 'Remix any trending video',
-        fontFamily: 'Geist', fontSize: 14, fontWeight: 400, color: '#A1A1AA', align: 'left',
-        lineHeight: 1.15, x: 12.8, y: -25, startTime: 2.2, duration: 1.1,
+        fontFamily: 'Geist', fontSize: 10, fontWeight: 400, color: '#A1A1AA', align: 'left',
+        lineHeight: 1.15, x: 9.0, y: -20.9, scale: 0.55, startTime: 2.2, duration: 1.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf6InOut('hf6-hero-sub', 12.8, -25),
+        animations: hf6InOut('hf6-hero-sub', 9.0, -20.9),
       }),
-      { id: 'shp-hf6-cta', type: 'shape', name: 'Browser · CTA Button', shapeId: 'pill', boxW: 200, boxH: 52, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 26, rotation: 0, animStyle: 'none', x: 14, y: -17, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-cta', 14, -17) },
+      { id: 'shp-hf6-cta', type: 'shape', name: 'Browser · CTA Button', shapeId: 'pill', boxW: 200, boxH: 52, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 26, rotation: 0, animStyle: 'none', x: 10, y: -15, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-cta', 10, -15) },
       makeTextOv({
         id: 'txt-hf6-cta', text: 'Reverse a video →',
         fontFamily: 'Geist', fontSize: 15, fontWeight: 600, color: '#09090B', align: 'center',
-        lineHeight: 1.15, x: 14, y: -17, startTime: 2.2, duration: 1.1,
+        lineHeight: 1.15, x: 10, y: -15, startTime: 2.2, duration: 1.1,
         animation: 'none', kineticPreset: 'none', autoContrast: false,
-        animations: hf6InOut('hf6-cta-t', 14, -17),
+        animations: hf6InOut('hf6-cta-t', 10, -15),
+      }),
+            makeTextOv({
+        id: 'txt-hf6-fx', text: 'Hyper Effects',
+        fontFamily: 'Geist', fontSize: 29, fontWeight: 700, color: '#FFFFFF', align: 'left',
+        lineHeight: 1.15, x: 7, y: -4.5, startTime: 2.2, duration: 1.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf6InOut('hf6-fx', 7, -4.5),
+      }),
+      // ---- "NEW DISCORD" card (top-right of the right panel, cut by the
+      // window's right edge) — ref frame 0027. ----
+      { id: 'shp-hf6-discord', type: 'shape', name: 'Browser · Discord Card', shapeId: 'sharp-rect', boxW: 180, boxH: 150, fillColor: '#24211F', fillOpacity: 100, strokeColor: '#24211F', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: 32.4, y: -21.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-discord', 32.4, -21.5) },
+      makeTextOv({
+        id: 'txt-hf6-discord', text: 'NEW DISCORD',
+        fontFamily: 'Geist', fontSize: 14, fontWeight: 700, color: '#FFFFFF', align: 'left',
+        lineHeight: 1.15, x: 32.2, y: -26, startTime: 2.2, duration: 1.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf6InOut('hf6-discord-t', 32.2, -26),
       }),
       makeTextOv({
-        id: 'txt-hf6-fx', text: 'Motion Effects',
-        fontFamily: 'Geist', fontSize: 26, fontWeight: 700, color: '#FFFFFF', align: 'left',
-        lineHeight: 1.15, x: 13, y: -2, startTime: 2.2, duration: 1.1,
+        id: 'txt-hf6-discord-sub', text: 'Post what you make.',
+        fontFamily: 'Geist', fontSize: 12, fontWeight: 400, color: '#A1A1AA', align: 'left',
+        lineHeight: 1.15, x: 32.0, y: -21, startTime: 2.2, duration: 1.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf6InOut('hf6-fx', 13, -2),
+        animations: hf6InOut('hf6-discord-s', 32.0, -21),
       }),
-      // ---- Thumbnails ×4 in the browser's right panel (pop in 2.5-2.9s,
-      // blur out with the window 3.0-3.3s). ----
-      { id: 'shp-hf6-th1', type: 'shape', name: 'Browser · Thumb 1', shapeId: 'sharp-rect', boxW: 120, boxH: 170, fillColor: '#2E7D9E', fillOpacity: 100, strokeColor: '#2E7D9E', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: 8.5, y: 18, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.5, duration: 0.8, speed: 1, animations: [
-        { id: 'hf6-th1-in', label: 'Pop In', startTime: 2.5, endTime: 2.7, easing: 'outBack', from: { x: 8.5, y: 18, scale: 0.8, opacity: 0 }, to: { x: 8.5, y: 18, scale: 1, opacity: 1 } },
-        { id: 'hf6-th1-out', label: 'Blur Out', startTime: 3.0, endTime: 3.3, easing: 'inCubic', from: { x: 8.5, y: 18, scale: 1, opacity: 1, blur: 0 }, to: { x: 8.5, y: 18, scale: 1.1, opacity: 0, blur: 6 } },
-      ] },
-      { id: 'shp-hf6-th2', type: 'shape', name: 'Browser · Thumb 2', shapeId: 'sharp-rect', boxW: 120, boxH: 170, fillColor: '#7A9B7A', fillOpacity: 100, strokeColor: '#7A9B7A', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: 16, y: 18, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.6, duration: 0.7, speed: 1, animations: [
-        { id: 'hf6-th2-in', label: 'Pop In', startTime: 2.6, endTime: 2.8, easing: 'outBack', from: { x: 16, y: 18, scale: 0.8, opacity: 0 }, to: { x: 16, y: 18, scale: 1, opacity: 1 } },
-        { id: 'hf6-th2-out', label: 'Blur Out', startTime: 3.0, endTime: 3.3, easing: 'inCubic', from: { x: 16, y: 18, scale: 1, opacity: 1, blur: 0 }, to: { x: 16, y: 18, scale: 1.1, opacity: 0, blur: 6 } },
-      ] },
-      { id: 'shp-hf6-th3', type: 'shape', name: 'Browser · Thumb 3', shapeId: 'sharp-rect', boxW: 120, boxH: 170, fillColor: '#C9A227', fillOpacity: 100, strokeColor: '#C9A227', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: 23.5, y: 18, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.7, duration: 0.6, speed: 1, animations: [
-        { id: 'hf6-th3-in', label: 'Pop In', startTime: 2.7, endTime: 2.9, easing: 'outBack', from: { x: 23.5, y: 18, scale: 0.8, opacity: 0 }, to: { x: 23.5, y: 18, scale: 1, opacity: 1 } },
-        { id: 'hf6-th3-out', label: 'Blur Out', startTime: 3.0, endTime: 3.3, easing: 'inCubic', from: { x: 23.5, y: 18, scale: 1, opacity: 1, blur: 0 }, to: { x: 23.5, y: 18, scale: 1.1, opacity: 0, blur: 6 } },
-      ] },
-      { id: 'shp-hf6-th4', type: 'shape', name: 'Browser · Thumb 4', shapeId: 'sharp-rect', boxW: 120, boxH: 170, fillColor: '#B85C5C', fillOpacity: 100, strokeColor: '#B85C5C', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: 31, y: 18, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.8, duration: 0.5, speed: 1, animations: [
-        { id: 'hf6-th4-in', label: 'Pop In', startTime: 2.8, endTime: 3.0, easing: 'outBack', from: { x: 31, y: 18, scale: 0.8, opacity: 0 }, to: { x: 31, y: 18, scale: 1, opacity: 1 } },
-        { id: 'hf6-th4-out', label: 'Blur Out', startTime: 3.0, endTime: 3.3, easing: 'inCubic', from: { x: 31, y: 18, scale: 1, opacity: 1, blur: 0 }, to: { x: 31, y: 18, scale: 1.1, opacity: 0, blur: 6 } },
-      ] },
+      { id: 'shp-hf6-discord-join', type: 'shape', name: 'Browser · Discord Join Pill', shapeId: 'pill', boxW: 70, boxH: 30, fillColor: '#3F3F46', fillOpacity: 100, strokeColor: '#3F3F46', strokeWidth: 0, cornerRadius: 15, rotation: 0, animStyle: 'none', x: 30.2, y: -17, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.2, duration: 1.1, speed: 1, animations: hf6InOut('hf6-discord-j', 30.2, -17) },
+      makeTextOv({
+        id: 'txt-hf6-discord-join', text: 'Join',
+        fontFamily: 'Geist', fontSize: 12, fontWeight: 600, color: '#FFFFFF', align: 'center',
+        lineHeight: 1.15, x: 30.2, y: -17, startTime: 2.2, duration: 1.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf6InOut('hf6-discord-jt', 30.2, -17),
+      }),
+      // ---- Thumbnails ×3 in the browser's right panel (pop in 2.3-2.7s,
+      // blur out with the window 3.0-3.3s). Portrait video frames with a
+      // person silhouette + progress bar (ref frame 0027: two full thumbs
+      // + a third cut at the panel's bottom edge). ----
+            {
+        id: 'svg-hf6-th1', type: 'svg', name: 'Browser · Thumb 1', svgXml: thumbSvg('#2E7D9E', '#1F5A73', '#8D5524', '#F5C518'),
+        boxW: 200, boxH: 250, color: '#2E7D9E', accentColor: '#F5C518', overrideColor: false, animStyle: 'none', strokeWidth: 0,
+        x: 10.3, y: 23.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+        startTime: 2.3, duration: 1.0, speed: 1,
+        animations: [
+          { id: 'hf6-th1-in', label: 'Pop In', startTime: 2.3, endTime: 2.5, easing: 'outBack', from: { x: 10.3, y: 23.5, scale: 0.8, opacity: 0 }, to: { x: 10.3, y: 23.5, scale: 1, opacity: 1 } },
+          { id: 'hf6-th1-out', label: 'Blur Out', startTime: 3.0, endTime: 3.3, easing: 'inCubic', from: { x: 10.3, y: 23.5, scale: 1, opacity: 1, blur: 0 }, to: { x: 10.3, y: 23.5, scale: 1.1, opacity: 0, blur: 6 } },
+        ],
+      },
+            {
+        id: 'svg-hf6-th2', type: 'svg', name: 'Browser · Thumb 2', svgXml: thumbSvg('#7A5A4A', '#5C4238', '#C68642', '#E8E0D0'),
+        boxW: 200, boxH: 250, color: '#7A5A4A', accentColor: '#E8E0D0', overrideColor: false, animStyle: 'none', strokeWidth: 0,
+        x: 21.5, y: 23.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+        startTime: 2.4, duration: 0.9, speed: 1,
+        animations: [
+          { id: 'hf6-th2-in', label: 'Pop In', startTime: 2.4, endTime: 2.6, easing: 'outBack', from: { x: 21.5, y: 23.5, scale: 0.8, opacity: 0 }, to: { x: 21.5, y: 23.5, scale: 1, opacity: 1 } },
+          { id: 'hf6-th2-out', label: 'Blur Out', startTime: 3.0, endTime: 3.3, easing: 'inCubic', from: { x: 21.5, y: 23.5, scale: 1, opacity: 1, blur: 0 }, to: { x: 21.5, y: 23.5, scale: 1.1, opacity: 0, blur: 6 } },
+        ],
+      },
+            {
+        id: 'svg-hf6-th3', type: 'svg', name: 'Browser · Thumb 3', svgXml: thumbSvg('#B8A88A', '#8A7A5E', '#A0663A', '#5A6B7A'),
+        boxW: 200, boxH: 250, color: '#B8A88A', accentColor: '#5A6B7A', overrideColor: false, animStyle: 'none', strokeWidth: 0,
+        x: 33, y: 42, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+        startTime: 2.5, duration: 0.8, speed: 1,
+        animations: [
+          { id: 'hf6-th3-in', label: 'Pop In', startTime: 2.5, endTime: 2.7, easing: 'outBack', from: { x: 33, y: 42, scale: 0.8, opacity: 0 }, to: { x: 33, y: 42, scale: 1, opacity: 1 } },
+          { id: 'hf6-th3-out', label: 'Blur Out', startTime: 3.0, endTime: 3.3, easing: 'inCubic', from: { x: 33, y: 42, scale: 1, opacity: 1, blur: 0 }, to: { x: 33, y: 42, scale: 1.1, opacity: 0, blur: 6 } },
+        ],
+      },
       // ---- Browser close-up (3.2-4.4s): the top-left at ~1.8x, placed
       // large for the close-up framing (frame 0035). Fades in 3.2-3.4s,
       // holds, fades out 4.3-4.4s. ----
-      { id: 'shp-hf6-cu-bg', type: 'shape', name: 'Close-up · Background', shapeId: 'sharp-rect', boxW: 1780, boxH: 700, fillColor: '#1E1E1E', fillOpacity: 100, strokeColor: '#1E1E1E', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 0, y: -15, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 1.2, speed: 1, animations: [
-        { id: 'hf6-cu-bg-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: 0, y: -15, scale: 0.95, opacity: 0 }, to: { x: 0, y: -15, scale: 1, opacity: 1 } },
-        { id: 'hf6-cu-bg-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: 0, y: -15, scale: 1, opacity: 1 }, to: { x: 0, y: -15, scale: 1, opacity: 0 } },
+            { id: 'shp-hf6-cu-bg', type: 'shape', name: 'Close-up · Background', shapeId: 'sharp-rect', boxW: 1640, boxH: 1000, fillColor: '#1E1E1E', fillOpacity: 100, strokeColor: '#1E1E1E', strokeWidth: 0, cornerRadius: 28, rotation: 0, animStyle: 'none', x: 4, y: 15, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 1.2, speed: 1, animations: [
+        { id: 'hf6-cu-bg-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: 4, y: 15, scale: 0.95, opacity: 0 }, to: { x: 4, y: 15, scale: 1, opacity: 1 } },
+        { id: 'hf6-cu-bg-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: 4, y: 15, scale: 1, opacity: 1 }, to: { x: 4, y: 15, scale: 1.02, opacity: 1 } },
+        { id: 'hf6-cu-bg-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: 4, y: 15, scale: 1.02, opacity: 1 }, to: { x: 4, y: 15, scale: 1.02, opacity: 0 } },
       ] },
-      { id: 'shp-hf6-cu-r', type: 'shape', name: 'Close-up · Close Dot', shapeId: 'circle', boxW: 60, boxH: 60, fillColor: '#FF5F57', fillOpacity: 100, strokeColor: '#FF5F57', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -41, y: -21, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 1.2, speed: 1, animations: [
-        { id: 'hf6-cu-r-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -41, y: -21, scale: 0.95, opacity: 0 }, to: { x: -41, y: -21, scale: 1, opacity: 1 } },
-        { id: 'hf6-cu-r-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -41, y: -21, scale: 1, opacity: 1 }, to: { x: -41, y: -21, scale: 1, opacity: 0 } },
+            { id: 'shp-hf6-cu-r', type: 'shape', name: 'Close-up · Close Dot', shapeId: 'circle', boxW: 42, boxH: 42, fillColor: '#FF5F57', fillOpacity: 100, strokeColor: '#FF5F57', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -37.6, y: -19.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 1.2, speed: 1, animations: [
+        { id: 'hf6-cu-r-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -37.6, y: -19.7, scale: 0.95, opacity: 0 }, to: { x: -37.6, y: -19.7, scale: 1, opacity: 1 } },
+        { id: 'hf6-cu-r-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: -37.6, y: -19.7, scale: 1, opacity: 1 }, to: { x: -33.6, y: -14.9, scale: 1.02, opacity: 1 } },
+        { id: 'hf6-cu-r-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -33.6, y: -14.9, scale: 1.02, opacity: 1 }, to: { x: -33.6, y: -14.9, scale: 1.02, opacity: 0 } },
       ] },
-      { id: 'shp-hf6-cu-y', type: 'shape', name: 'Close-up · Minimise Dot', shapeId: 'circle', boxW: 60, boxH: 60, fillColor: '#FEBC2E', fillOpacity: 100, strokeColor: '#FEBC2E', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -37, y: -21, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 1.2, speed: 1, animations: [
-        { id: 'hf6-cu-y-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -37, y: -21, scale: 0.95, opacity: 0 }, to: { x: -37, y: -21, scale: 1, opacity: 1 } },
-        { id: 'hf6-cu-y-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -37, y: -21, scale: 1, opacity: 1 }, to: { x: -37, y: -21, scale: 1, opacity: 0 } },
+            { id: 'shp-hf6-cu-y', type: 'shape', name: 'Close-up · Minimise Dot', shapeId: 'circle', boxW: 42, boxH: 42, fillColor: '#FEBC2E', fillOpacity: 100, strokeColor: '#FEBC2E', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -33.4, y: -19.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 1.2, speed: 1, animations: [
+        { id: 'hf6-cu-y-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -33.4, y: -19.7, scale: 0.95, opacity: 0 }, to: { x: -33.4, y: -19.7, scale: 1, opacity: 1 } },
+        { id: 'hf6-cu-y-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: -33.4, y: -19.7, scale: 1, opacity: 1 }, to: { x: -29.4, y: -14.9, scale: 1.02, opacity: 1 } },
+        { id: 'hf6-cu-y-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -29.4, y: -14.9, scale: 1.02, opacity: 1 }, to: { x: -29.4, y: -14.9, scale: 1.02, opacity: 0 } },
       ] },
-      { id: 'shp-hf6-cu-g', type: 'shape', name: 'Close-up · Maximise Dot', shapeId: 'circle', boxW: 60, boxH: 60, fillColor: '#28C840', fillOpacity: 100, strokeColor: '#28C840', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -33, y: -21, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 1.2, speed: 1, animations: [
-        { id: 'hf6-cu-g-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -33, y: -21, scale: 0.95, opacity: 0 }, to: { x: -33, y: -21, scale: 1, opacity: 1 } },
-        { id: 'hf6-cu-g-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -33, y: -21, scale: 1, opacity: 1 }, to: { x: -33, y: -21, scale: 1, opacity: 0 } },
+            { id: 'shp-hf6-cu-g', type: 'shape', name: 'Close-up · Maximise Dot', shapeId: 'circle', boxW: 42, boxH: 42, fillColor: '#28C840', fillOpacity: 100, strokeColor: '#28C840', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -29.5, y: -19.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 1.2, speed: 1, animations: [
+        { id: 'hf6-cu-g-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -29.5, y: -19.7, scale: 0.95, opacity: 0 }, to: { x: -29.5, y: -19.7, scale: 1, opacity: 1 } },
+        { id: 'hf6-cu-g-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: -29.5, y: -19.7, scale: 1, opacity: 1 }, to: { x: -25.5, y: -14.9, scale: 1.02, opacity: 1 } },
+        { id: 'hf6-cu-g-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -25.5, y: -14.9, scale: 1.02, opacity: 1 }, to: { x: -25.5, y: -14.9, scale: 1.02, opacity: 0 } },
       ] },
-      makeTextOv({
+            {
+        id: 'svg-hf6-cu-tabicon', type: 'svg', name: 'Close-up · Tab Icon', svgXml: diamondSvg(),
+        boxW: 40, boxH: 40, color: '#34D399', accentColor: '#2563EB', overrideColor: false, animStyle: 'none', strokeWidth: 0,
+        x: -20, y: -18.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+        startTime: 3.2, duration: 1.2, speed: 1,
+        animations: [
+          { id: 'hf6-cu-tabicon-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -20, y: -18.6, scale: 0.95, opacity: 0 }, to: { x: -20, y: -18.6, scale: 1, opacity: 1 } },
+          { id: 'hf6-cu-tabicon-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: -20, y: -18.6, scale: 1, opacity: 1 }, to: { x: -16.6, y: -14, scale: 1.02, opacity: 1 } },
+          { id: 'hf6-cu-tabicon-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -16.6, y: -14, scale: 1.02, opacity: 1 }, to: { x: -16.6, y: -14, scale: 1.02, opacity: 0 } },
+        ],
+      },
+            makeTextOv({
         id: 'txt-hf6-cu-tab', text: 'DemoPage',
-        fontFamily: 'Geist', fontSize: 28, fontWeight: 600, color: '#E4E4E7', align: 'left',
-        lineHeight: 1.15, x: -27.5, y: -21, startTime: 3.2, duration: 1.2,
+        fontFamily: 'Geist', fontSize: 55, fontWeight: 600, color: '#E4E4E7', align: 'left',
+        lineHeight: 1.15, x: -8.5, y: -18.3, startTime: 3.2, duration: 1.2,
         animation: 'none', kineticPreset: 'none',
         animations: [
-          { id: 'hf6-cu-tab-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -25, y: -21, scale: 0.95, opacity: 0 }, to: { x: -25, y: -21, scale: 1, opacity: 1 } },
-          { id: 'hf6-cu-tab-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -25, y: -21, scale: 1, opacity: 1 }, to: { x: -25, y: -21, scale: 1, opacity: 0 } },
+          { id: 'hf6-cu-tab-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -8.5, y: -18.3, scale: 0.95, opacity: 0 }, to: { x: -8.5, y: -18.3, scale: 1, opacity: 1 } },
+          { id: 'hf6-cu-tab-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: -8.5, y: -18.3, scale: 1, opacity: 1 }, to: { x: -5.4, y: -13.5, scale: 1.02, opacity: 1 } },
+          { id: 'hf6-cu-tab-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -5.4, y: -13.5, scale: 1.02, opacity: 1 }, to: { x: -5.4, y: -13.5, scale: 1.02, opacity: 0 } },
         ],
       }),
-      { id: 'shp-hf6-cu-url', type: 'shape', name: 'Close-up · URL Bar', shapeId: 'pill', boxW: 700, boxH: 70, fillColor: '#2A2A2A', fillOpacity: 100, strokeColor: '#2A2A2A', strokeWidth: 0, cornerRadius: 35, rotation: 0, animStyle: 'none', x: 0, y: -6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 1.2, speed: 1, animations: [
-        { id: 'hf6-cu-url-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: 0, y: -6, scale: 0.95, opacity: 0 }, to: { x: 0, y: -6, scale: 1, opacity: 1 } },
-        { id: 'hf6-cu-url-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: 0, y: -6, scale: 1, opacity: 1 }, to: { x: 0, y: -6, scale: 1, opacity: 0 } },
+      {
+        id: 'svg-hf6-cu-arrows', type: 'svg', name: 'Close-up · Nav Arrows', svgXml: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 60"><path d="M56,14 L38,30 L56,46" fill="none" stroke="#A1A1AA" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M129,14 L147,30 L129,46" fill="none" stroke="#A1A1AA" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="256" cy="30" r="18" fill="none" stroke="#A1A1AA" stroke-width="5"/><path d="M256,8 L268,18 L256,24 Z" fill="#A1A1AA" stroke="#A1A1AA"/></svg>',
+        boxW: 300, boxH: 60, color: '#A1A1AA', accentColor: '#A1A1AA', overrideColor: false, animStyle: 'none', strokeWidth: 0,
+        x: -34, y: -7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+        startTime: 3.2, duration: 1.2, speed: 1,
+        animations: [
+          { id: 'hf6-cu-arrows-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -34, y: -7, scale: 0.95, opacity: 0 }, to: { x: -34, y: -7, scale: 1, opacity: 1 } },
+          { id: 'hf6-cu-arrows-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: -34, y: -7, scale: 1, opacity: 1 }, to: { x: -34, y: -1, scale: 1.15, opacity: 1 } },
+          { id: 'hf6-cu-arrows-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -34, y: -1, scale: 1.15, opacity: 1 }, to: { x: -34, y: -1, scale: 1.15, opacity: 0 } },
+        ],
+      },
+      { id: 'shp-hf6-cu-url', type: 'shape', name: 'Close-up · URL Bar', shapeId: 'pill', boxW: 820, boxH: 115, fillColor: '#2A2A2A', fillOpacity: 100, strokeColor: '#2A2A2A', strokeWidth: 0, cornerRadius: 57, rotation: 0, animStyle: 'none', x: 6, y: -4.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 1.2, speed: 1, animations: [
+        { id: 'hf6-cu-url-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: 6, y: -4.5, scale: 0.95, opacity: 0 }, to: { x: 6, y: -4.5, scale: 1, opacity: 1 } },
+        { id: 'hf6-cu-url-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: 6, y: -4.5, scale: 1, opacity: 1 }, to: { x: 6, y: 0, scale: 1.15, opacity: 1 } },
+        { id: 'hf6-cu-url-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: 6, y: 0, scale: 1.15, opacity: 1 }, to: { x: 6, y: 0, scale: 1.15, opacity: 0 } },
       ] },
-      makeTextOv({
+            makeTextOv({
         id: 'txt-hf6-cu-url', text: 'demopage.studio',
-        fontFamily: 'Geist', fontSize: 24, fontWeight: 400, color: '#A1A1AA', align: 'center',
-        lineHeight: 1.15, x: 0, y: -6, startTime: 3.2, duration: 1.2,
+        fontFamily: 'Geist', fontSize: 62, fontWeight: 400, color: '#A1A1AA', align: 'center',
+        lineHeight: 1.15, x: 3.4, y: -4, startTime: 3.2, duration: 1.2,
         animation: 'none', kineticPreset: 'none',
         animations: [
-          { id: 'hf6-cu-url-t-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: 0, y: -6, scale: 0.95, opacity: 0 }, to: { x: 0, y: -6, scale: 1, opacity: 1 } },
-          { id: 'hf6-cu-url-t-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: 0, y: -6, scale: 1, opacity: 1 }, to: { x: 0, y: -6, scale: 1, opacity: 0 } },
+          { id: 'hf6-cu-url-t-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: 3.4, y: -4, scale: 0.95, opacity: 0 }, to: { x: 3.4, y: -4, scale: 1, opacity: 1 } },
+          { id: 'hf6-cu-url-t-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: 3.4, y: -4, scale: 1, opacity: 1 }, to: { x: 7.4, y: 0.8, scale: 1.02, opacity: 1 } },
+          { id: 'hf6-cu-url-t-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: 7.4, y: 0.8, scale: 1.02, opacity: 1 }, to: { x: 7.4, y: 0.8, scale: 1.02, opacity: 0 } },
         ],
       }),
-      makeTextOv({
+            {
+        id: 'svg-hf6-cu-logoicon', type: 'svg', name: 'Close-up · Logo Icon', svgXml: diamondSvg(),
+        boxW: 48, boxH: 48, color: '#34D399', accentColor: '#2563EB', overrideColor: false, animStyle: 'none', strokeWidth: 0,
+        x: -35.5, y: 18.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+        startTime: 3.2, duration: 1.2, speed: 1,
+        animations: [
+          { id: 'hf6-cu-logoicon-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -35.5, y: 18.5, scale: 0.95, opacity: 0 }, to: { x: -35.5, y: 18.5, scale: 1, opacity: 1 } },
+          { id: 'hf6-cu-logoicon-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: -35.5, y: 18.5, scale: 1, opacity: 1 }, to: { x: -30, y: 22, scale: 1.02, opacity: 1 } },
+          { id: 'hf6-cu-logoicon-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -30, y: 22, scale: 1.02, opacity: 1 }, to: { x: -30, y: 22, scale: 1.02, opacity: 0 } },
+        ],
+      },
+            makeTextOv({
         id: 'txt-hf6-cu-logo', text: 'DemoPage',
-        fontFamily: 'Geist', fontSize: 48, fontWeight: 700, color: '#FFFFFF', align: 'left',
-        lineHeight: 1.15, x: -22.15, y: 15, startTime: 3.2, duration: 1.2,
+        fontFamily: 'Geist', fontSize: 70, fontWeight: 700, color: '#FFFFFF', align: 'left',
+        lineHeight: 1.15, x: -19.1, y: 17.7, startTime: 3.2, duration: 1.2,
         animation: 'none', kineticPreset: 'none',
         animations: [
-          { id: 'hf6-cu-logo-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -28, y: 15, scale: 0.95, opacity: 0 }, to: { x: -28, y: 15, scale: 1, opacity: 1 } },
-          { id: 'hf6-cu-logo-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -28, y: 15, scale: 1, opacity: 1 }, to: { x: -28, y: 15, scale: 1, opacity: 0 } },
+          { id: 'hf6-cu-logo-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -19.1, y: 17.7, scale: 0.95, opacity: 0 }, to: { x: -19.1, y: 17.7, scale: 1, opacity: 1 } },
+          { id: 'hf6-cu-logo-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: -19.1, y: 17.7, scale: 1, opacity: 1 }, to: { x: -14.9, y: 21.4, scale: 1.02, opacity: 1 } },
+          { id: 'hf6-cu-logo-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -14.9, y: 21.4, scale: 1.02, opacity: 1 }, to: { x: -14.9, y: 21.4, scale: 1.02, opacity: 0 } },
         ],
       }),
+      // ---- Close-up · Framey card (bottom-right, cut by the frame edge) ----
+            { id: 'shp-hf6-cu-framey', type: 'shape', name: 'Close-up · Framey Card', shapeId: 'sharp-rect', boxW: 540, boxH: 360, fillColor: '#242424', fillOpacity: 100, strokeColor: '#242424', strokeWidth: 0, cornerRadius: 16, rotation: 0, animStyle: 'none', x: 35, y: 54, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 1.2, speed: 1, animations: [
+        { id: 'hf6-cu-framey-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: 35, y: 54, scale: 0.95, opacity: 0 }, to: { x: 35, y: 54, scale: 1, opacity: 1 } },
+        { id: 'hf6-cu-framey-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: 35, y: 54, scale: 1, opacity: 1 }, to: { x: 35, y: 54, scale: 1, opacity: 0 } },
+      ] },
+            {
+        id: 'svg-hf6-cu-frameyicon', type: 'svg', name: 'Close-up · Framey Icon', svgXml: diamondSvg(),
+        boxW: 40, boxH: 40, color: '#34D399', accentColor: '#2563EB', overrideColor: false, animStyle: 'none', strokeWidth: 0,
+        x: 23.2, y: 40.1, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+        startTime: 3.2, duration: 1.2, speed: 1,
+        animations: [
+          { id: 'hf6-cu-frameyicon-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: 23.2, y: 40.1, scale: 0.95, opacity: 0 }, to: { x: 23.2, y: 40.1, scale: 1, opacity: 1 } },
+          { id: 'hf6-cu-frameyicon-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: 23.2, y: 40.1, scale: 1, opacity: 1 }, to: { x: 27, y: 44.5, scale: 1.02, opacity: 1 } },
+          { id: 'hf6-cu-frameyicon-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: 27, y: 44.5, scale: 1.02, opacity: 1 }, to: { x: 27, y: 44.5, scale: 1.02, opacity: 0 } },
+        ],
+      },
+            makeTextOv({
+        id: 'txt-hf6-cu-framey', text: 'Framey',
+        fontFamily: 'Geist', fontSize: 48, fontWeight: 700, color: '#FFFFFF', align: 'left',
+        lineHeight: 1.15, x: 30.7, y: 41.5, startTime: 3.2, duration: 1.2,
+        animation: 'none', kineticPreset: 'none',
+        animations: [
+          { id: 'hf6-cu-framey-t-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: 30.7, y: 41.5, scale: 0.95, opacity: 0 }, to: { x: 30.7, y: 41.5, scale: 1, opacity: 1 } },
+          { id: 'hf6-cu-framey-t-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: 30.7, y: 41.5, scale: 1, opacity: 1 }, to: { x: 33.7, y: 44.5, scale: 1.02, opacity: 1 } },
+          { id: 'hf6-cu-framey-t-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: 33.7, y: 44.5, scale: 1.02, opacity: 1 }, to: { x: 33.7, y: 44.5, scale: 1.02, opacity: 0 } },
+        ],
+      }),
+            { id: 'shp-hf6-cu-frameypill', type: 'shape', name: 'Close-up · Framey Pill', shapeId: 'pill', boxW: 200, boxH: 40, fillColor: '#10B981', fillOpacity: 100, strokeColor: '#10B981', strokeWidth: 0, cornerRadius: 20, rotation: 0, animStyle: 'none', x: 45, y: 41.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 1.2, speed: 1, animations: [
+        { id: 'hf6-cu-frameypill-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: 45, y: 41.5, scale: 0.95, opacity: 0 }, to: { x: 45, y: 41.5, scale: 1, opacity: 1 } },
+        { id: 'hf6-cu-frameypill-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: 45, y: 41.5, scale: 1, opacity: 1 }, to: { x: 46, y: 44.5, scale: 1.02, opacity: 1 } },
+        { id: 'hf6-cu-frameypill-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: 46, y: 44.5, scale: 1.02, opacity: 1 }, to: { x: 46, y: 44.5, scale: 1.02, opacity: 0 } },
+      ] },
+            makeTextOv({
+        id: 'txt-hf6-cu-frameypill', text: 'Home agent',
+        fontFamily: 'Geist', fontSize: 14, fontWeight: 600, color: '#065F46', align: 'center',
+        lineHeight: 1.15, x: 45, y: 41.5, startTime: 3.2, duration: 1.2,
+        animation: 'none', kineticPreset: 'none', autoContrast: false,
+        animations: [
+          { id: 'hf6-cu-frameypill-t-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: 45, y: 41.5, scale: 0.95, opacity: 0 }, to: { x: 45, y: 41.5, scale: 1, opacity: 1 } },
+          { id: 'hf6-cu-frameypill-t-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: 45, y: 41.5, scale: 1, opacity: 1 }, to: { x: 46, y: 44.5, scale: 1.02, opacity: 1 } },
+          { id: 'hf6-cu-frameypill-t-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: 46, y: 44.5, scale: 1.02, opacity: 1 }, to: { x: 46, y: 44.5, scale: 1.02, opacity: 0 } },
+        ],
+      }),
+            { id: 'shp-hf6-cu-sideicon', type: 'shape', name: 'Close-up · Sidebar Icon', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#1E1E1E', fillOpacity: 0, strokeColor: '#FFFFFF', strokeWidth: 2, cornerRadius: 4, rotation: 0, animStyle: 'none', x: -33.8, y: 41.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 1.2, speed: 1, animations: [
+        { id: 'hf6-cu-sideicon-in', label: 'Fade In', startTime: 3.2, endTime: 3.4, easing: 'outCubic', from: { x: -33.8, y: 41.5, scale: 0.95, opacity: 0 }, to: { x: -33.8, y: 41.5, scale: 1, opacity: 1 } },
+        { id: 'hf6-cu-sideicon-drift', label: 'Zoom In', startTime: 3.9, endTime: 4.2, easing: 'linear', from: { x: -33.8, y: 41.5, scale: 1, opacity: 1 }, to: { x: -30, y: 44.5, scale: 1.02, opacity: 1 } },
+        { id: 'hf6-cu-sideicon-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -30, y: 44.5, scale: 1.02, opacity: 1 }, to: { x: -30, y: 44.5, scale: 1.02, opacity: 0 } },
+      ] },
       // ---- Cursor (3.6-5.0s): across the close-up, then along the Dock. ----
       // ---- Dock (4.7-5.0s): dark pill + 8 tiny app icons. ----
-      { id: 'shp-hf6-dock', type: 'shape', name: 'Dock', shapeId: 'pill', boxW: 800, boxH: 70, fillColor: '#2A2A2A', fillOpacity: 90, strokeColor: '#2A2A2A', strokeWidth: 0, cornerRadius: 35, rotation: 0, animStyle: 'none', x: 0, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.7, duration: 0.3, speed: 1, animations: [
-        { id: 'hf6-dock-in', label: 'Fade In', startTime: 4.7, endTime: 5.0, easing: 'outCubic', from: { x: 0, y: 44, scale: 1, opacity: 0 }, to: { x: 0, y: 44, scale: 1, opacity: 1 } },
+      // ---- Dock (4.6-5.0s): wide pill + 13 icons (ref frame 0051: 12 apps
+      // + Trash, pitch ~6.8%, icons ~76px). Fades in 4.6-4.8s. ----
+      { id: 'shp-hf6-dock', type: 'shape', name: 'Dock', shapeId: 'pill', boxW: 1600, boxH: 150, fillColor: '#2A2A2A', fillOpacity: 90, strokeColor: '#2A2A2A', strokeWidth: 0, cornerRadius: 35, rotation: 0, animStyle: 'none', x: -2, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.6, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock-in', label: 'Fade In', startTime: 4.6, endTime: 4.8, easing: 'outCubic', from: { x: -2, y: 39.5, scale: 1, opacity: 0 }, to: { x: -2, y: 39.5, scale: 1, opacity: 1 } },
       ] },
-      { id: 'shp-hf6-dock1', type: 'shape', name: 'Dock · Icon 1', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#2563EB', fillOpacity: 100, strokeColor: '#2563EB', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -19.25, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.7, duration: 0.3, speed: 1, animations: [
-        { id: 'hf6-dock1-in', label: 'Fade In', startTime: 4.7, endTime: 4.9, easing: 'outCubic', from: { x: -19.25, y: 44, scale: 1, opacity: 0 }, to: { x: -19.25, y: 44, scale: 1, opacity: 1 } },
+      { id: 'shp-hf6-dock1', type: 'shape', name: 'Dock · Finder', shapeId: 'sharp-rect', boxW: 76, boxH: 76, fillColor: '#5B9BD5', fillOpacity: 100, strokeColor: '#5B9BD5', strokeWidth: 0, cornerRadius: 18, rotation: 0, animStyle: 'none', x: -42.6, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.60, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock1-in', label: 'Fade In', startTime: 4.60, endTime: 4.78, easing: 'outCubic', from: { x: -42.6, y: 39.5, scale: 1, opacity: 0 }, to: { x: -42.6, y: 39.5, scale: 1, opacity: 1 } },
       ] },
-      { id: 'shp-hf6-dock2', type: 'shape', name: 'Dock · Icon 2', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#34D399', fillOpacity: 100, strokeColor: '#34D399', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -13.75, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.72, duration: 0.28, speed: 1, animations: [
-        { id: 'hf6-dock2-in', label: 'Fade In', startTime: 4.72, endTime: 4.92, easing: 'outCubic', from: { x: -13.75, y: 44, scale: 1, opacity: 0 }, to: { x: -13.75, y: 44, scale: 1, opacity: 1 } },
+      { id: 'shp-hf6-dock2', type: 'shape', name: 'Dock · Safari', shapeId: 'sharp-rect', boxW: 76, boxH: 76, fillColor: '#E8E8E8', fillOpacity: 100, strokeColor: '#E8E8E8', strokeWidth: 0, cornerRadius: 18, rotation: 0, animStyle: 'none', x: -35.85, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.61, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock2-in', label: 'Fade In', startTime: 4.61, endTime: 4.79, easing: 'outCubic', from: { x: -35.85, y: 39.5, scale: 1, opacity: 0 }, to: { x: -35.85, y: 39.5, scale: 1, opacity: 1 } },
       ] },
-      { id: 'shp-hf6-dock3', type: 'shape', name: 'Dock · Icon 3', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#F59E0B', fillOpacity: 100, strokeColor: '#F59E0B', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -8.25, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.74, duration: 0.26, speed: 1, animations: [
-        { id: 'hf6-dock3-in', label: 'Fade In', startTime: 4.74, endTime: 4.94, easing: 'outCubic', from: { x: -8.25, y: 44, scale: 1, opacity: 0 }, to: { x: -8.25, y: 44, scale: 1, opacity: 1 } },
+      { id: 'shp-hf6-dock3', type: 'shape', name: 'Dock · Chrome', shapeId: 'sharp-rect', boxW: 76, boxH: 76, fillColor: '#EA4335', fillOpacity: 100, strokeColor: '#EA4335', strokeWidth: 0, cornerRadius: 18, rotation: 0, animStyle: 'none', x: -29.15, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.63, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock3-in', label: 'Fade In', startTime: 4.63, endTime: 4.81, easing: 'outCubic', from: { x: -29.15, y: 39.5, scale: 1, opacity: 0 }, to: { x: -29.15, y: 39.5, scale: 1, opacity: 1 } },
       ] },
-      { id: 'shp-hf6-dock4', type: 'shape', name: 'Dock · Icon 4', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#EF4444', fillOpacity: 100, strokeColor: '#EF4444', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -2.75, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.76, duration: 0.24, speed: 1, animations: [
-        { id: 'hf6-dock4-in', label: 'Fade In', startTime: 4.76, endTime: 4.96, easing: 'outCubic', from: { x: -2.75, y: 44, scale: 1, opacity: 0 }, to: { x: -2.75, y: 44, scale: 1, opacity: 1 } },
+      { id: 'shp-hf6-dock4', type: 'shape', name: 'Dock · Messages', shapeId: 'sharp-rect', boxW: 76, boxH: 76, fillColor: '#34C759', fillOpacity: 100, strokeColor: '#34C759', strokeWidth: 0, cornerRadius: 18, rotation: 0, animStyle: 'none', x: -22.4, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.64, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock4-in', label: 'Fade In', startTime: 4.64, endTime: 4.82, easing: 'outCubic', from: { x: -22.4, y: 39.5, scale: 1, opacity: 0 }, to: { x: -22.4, y: 39.5, scale: 1, opacity: 1 } },
       ] },
-      { id: 'shp-hf6-dock5', type: 'shape', name: 'Dock · Icon 5', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#8B5CF6', fillOpacity: 100, strokeColor: '#8B5CF6', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 2.75, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.78, duration: 0.22, speed: 1, animations: [
-        { id: 'hf6-dock5-in', label: 'Fade In', startTime: 4.78, endTime: 4.98, easing: 'outCubic', from: { x: 2.75, y: 44, scale: 1, opacity: 0 }, to: { x: 2.75, y: 44, scale: 1, opacity: 1 } },
+      { id: 'shp-hf6-dock5', type: 'shape', name: 'Dock · Mail', shapeId: 'sharp-rect', boxW: 76, boxH: 76, fillColor: '#007AFF', fillOpacity: 100, strokeColor: '#007AFF', strokeWidth: 0, cornerRadius: 18, rotation: 0, animStyle: 'none', x: -15.6, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.66, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock5-in', label: 'Fade In', startTime: 4.66, endTime: 4.84, easing: 'outCubic', from: { x: -15.6, y: 39.5, scale: 1, opacity: 0 }, to: { x: -15.6, y: 39.5, scale: 1, opacity: 1 } },
       ] },
-      { id: 'shp-hf6-dock6', type: 'shape', name: 'Dock · Icon 6', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#EC4899', fillOpacity: 100, strokeColor: '#EC4899', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 8.25, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.8, duration: 0.2, speed: 1, animations: [
-        { id: 'hf6-dock6-in', label: 'Fade In', startTime: 4.8, endTime: 5.0, easing: 'outCubic', from: { x: 8.25, y: 44, scale: 1, opacity: 0 }, to: { x: 8.25, y: 44, scale: 1, opacity: 1 } },
+      { id: 'shp-hf6-dock6', type: 'shape', name: 'Dock · Photos', shapeId: 'sharp-rect', boxW: 76, boxH: 76, fillColor: '#F5A623', fillOpacity: 100, strokeColor: '#F5A623', strokeWidth: 0, cornerRadius: 18, rotation: 0, animStyle: 'none', x: -8.85, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.67, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock6-in', label: 'Fade In', startTime: 4.67, endTime: 4.85, easing: 'outCubic', from: { x: -8.85, y: 39.5, scale: 1, opacity: 0 }, to: { x: -8.85, y: 39.5, scale: 1, opacity: 1 } },
       ] },
-      { id: 'shp-hf6-dock7', type: 'shape', name: 'Dock · Icon 7', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#10B981', fillOpacity: 100, strokeColor: '#10B981', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 13.75, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.82, duration: 0.18, speed: 1, animations: [
-        { id: 'hf6-dock7-in', label: 'Fade In', startTime: 4.82, endTime: 5.0, easing: 'outCubic', from: { x: 13.75, y: 44, scale: 1, opacity: 0 }, to: { x: 13.75, y: 44, scale: 1, opacity: 1 } },
+      { id: 'shp-hf6-dock7', type: 'shape', name: 'Dock · Notes', shapeId: 'sharp-rect', boxW: 76, boxH: 76, fillColor: '#FFF3B0', fillOpacity: 100, strokeColor: '#FFF3B0', strokeWidth: 0, cornerRadius: 18, rotation: 0, animStyle: 'none', x: -2.3, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.69, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock7-in', label: 'Fade In', startTime: 4.69, endTime: 4.87, easing: 'outCubic', from: { x: -2.3, y: 39.5, scale: 1, opacity: 0 }, to: { x: -2.3, y: 39.5, scale: 1, opacity: 1 } },
       ] },
-      { id: 'shp-hf6-dock8', type: 'shape', name: 'Dock · Icon 8', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#F5F0E6', fillOpacity: 100, strokeColor: '#F5F0E6', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 19.25, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.84, duration: 0.16, speed: 1, animations: [
-        { id: 'hf6-dock8-in', label: 'Fade In', startTime: 4.84, endTime: 5.0, easing: 'outCubic', from: { x: 19.25, y: 44, scale: 1, opacity: 0 }, to: { x: 19.25, y: 44, scale: 1, opacity: 1 } },
+      { id: 'shp-hf6-dock8', type: 'shape', name: 'Dock · Slack', shapeId: 'sharp-rect', boxW: 76, boxH: 76, fillColor: '#611F69', fillOpacity: 100, strokeColor: '#611F69', strokeWidth: 0, cornerRadius: 18, rotation: 0, animStyle: 'none', x: 4.6, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.71, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock8-in', label: 'Fade In', startTime: 4.71, endTime: 4.88, easing: 'outCubic', from: { x: 4.6, y: 39.5, scale: 1, opacity: 0 }, to: { x: 4.6, y: 39.5, scale: 1, opacity: 1 } },
       ] },
+      { id: 'shp-hf6-dock9', type: 'shape', name: 'Dock · Figma', shapeId: 'sharp-rect', boxW: 76, boxH: 76, fillColor: '#F24E1E', fillOpacity: 100, strokeColor: '#F24E1E', strokeWidth: 0, cornerRadius: 18, rotation: 0, animStyle: 'none', x: 11.3, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.72, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock9-in', label: 'Fade In', startTime: 4.72, endTime: 4.90, easing: 'outCubic', from: { x: 11.3, y: 39.5, scale: 1, opacity: 0 }, to: { x: 11.3, y: 39.5, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-hf6-dock10', type: 'shape', name: 'Dock · HyperFrames', shapeId: 'sharp-rect', boxW: 76, boxH: 76, fillColor: '#F97316', fillOpacity: 100, strokeColor: '#F97316', strokeWidth: 0, cornerRadius: 18, rotation: 0, animStyle: 'none', x: 18.15, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.73, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock10-in', label: 'Fade In', startTime: 4.73, endTime: 4.91, easing: 'outCubic', from: { x: 18.15, y: 39.5, scale: 1, opacity: 0 }, to: { x: 18.15, y: 39.5, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-hf6-dock11', type: 'shape', name: 'Dock · DemoPage', shapeId: 'sharp-rect', boxW: 76, boxH: 76, fillColor: '#1E1E1E', fillOpacity: 100, strokeColor: '#1E1E1E', strokeWidth: 0, cornerRadius: 18, rotation: 0, animStyle: 'none', x: 24.8, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.75, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock11-in', label: 'Fade In', startTime: 4.75, endTime: 4.93, easing: 'outCubic', from: { x: 24.8, y: 39.5, scale: 1, opacity: 0 }, to: { x: 24.8, y: 39.5, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-hf6-dock12', type: 'shape', name: 'Dock · Settings', shapeId: 'sharp-rect', boxW: 76, boxH: 76, fillColor: '#8E8E93', fillOpacity: 100, strokeColor: '#8E8E93', strokeWidth: 0, cornerRadius: 18, rotation: 0, animStyle: 'none', x: 31.4, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.76, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock12-in', label: 'Fade In', startTime: 4.76, endTime: 4.94, easing: 'outCubic', from: { x: 31.4, y: 39.5, scale: 1, opacity: 0 }, to: { x: 31.4, y: 39.5, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-hf6-dock13', type: 'shape', name: 'Dock · Trash', shapeId: 'sharp-rect', boxW: 76, boxH: 76, fillColor: '#C7C7CC', fillOpacity: 100, strokeColor: '#C7C7CC', strokeWidth: 0, cornerRadius: 18, rotation: 0, animStyle: 'none', x: 39.2, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.78, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock13-in', label: 'Fade In', startTime: 4.78, endTime: 4.96, easing: 'outCubic', from: { x: 39.2, y: 39.5, scale: 1, opacity: 0 }, to: { x: 39.2, y: 39.5, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-hf6-dock-div', type: 'shape', name: 'Dock · Divider', shapeId: 'sharp-rect', boxW: 2, boxH: 90, fillColor: '#666666', fillOpacity: 100, strokeColor: '#666666', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 35.3, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 4.6, duration: 0.4, speed: 1, animations: [
+        { id: 'hf6-dock-div-in', label: 'Fade In', startTime: 4.6, endTime: 4.8, easing: 'outCubic', from: { x: 35.3, y: 39.5, scale: 1, opacity: 0 }, to: { x: 35.3, y: 39.5, scale: 1, opacity: 1 } },
+      ] },
+      {
+        id: 'svg-hf6-dock-app', type: 'svg', name: 'Dock · DemoPage Mark', svgXml: diamondSvg(),
+        boxW: 44, boxH: 44, color: '#34D399', accentColor: '#2563EB', overrideColor: false, animStyle: 'none', strokeWidth: 0,
+        x: 24.8, y: 39.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+        startTime: 4.75, duration: 0.25, speed: 1,
+        animations: [
+          { id: 'hf6-dock-app-in', label: 'Fade In', startTime: 4.75, endTime: 4.9, easing: 'outCubic', from: { x: 24.8, y: 39.5, scale: 1, opacity: 0 }, to: { x: 24.8, y: 39.5, scale: 1, opacity: 1 } },
+        ],
+      },
       {
         id: 'svg-hf6-cursor', type: 'svg', name: 'Cursor', svgXml: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><path d="M6 2 L50 32 L32 38 L42 62 L33 66 L23 42 L6 56 Z" fill="#FFFFFF" stroke="#111111" stroke-width="3" stroke-linejoin="round"/></svg>',
         boxW: 80, boxH: 80, color: '#FFFFFF', accentColor: '#FFFFFF', overrideColor: false, animStyle: 'none',
-        x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+        x: -32.8, y: -12.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
         startTime: 3.6, duration: 1.4, speed: 1,
         animations: [
-          { id: 'hf6-cursor-move1', label: 'Move', startTime: 3.6, endTime: 4.2, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: -38, y: -30, scale: 1, opacity: 1 } },
-          { id: 'hf6-cursor-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -38, y: -30, scale: 1, opacity: 1 }, to: { x: -38, y: -30, scale: 1, opacity: 0 } },
-          { id: 'hf6-cursor-dock-in', label: 'Fade In', startTime: 4.7, endTime: 4.8, easing: 'outCubic', from: { x: -13.75, y: 44, scale: 1, opacity: 0 }, to: { x: -13.75, y: 44, scale: 1, opacity: 1 } },
-          { id: 'hf6-cursor-move2', label: 'Move', startTime: 4.8, endTime: 5.0, easing: 'linear', from: { x: -13.75, y: 44, scale: 1, opacity: 1 }, to: { x: 10, y: 44, scale: 1, opacity: 1 } },
+          { id: 'hf6-cursor-in', label: 'Fade In', startTime: 3.6, endTime: 3.65, easing: 'outCubic', from: { x: -32.8, y: -12.5, scale: 1, opacity: 0 }, to: { x: -32.8, y: -12.5, scale: 1, opacity: 1 } },
+          { id: 'hf6-cursor-cu', label: 'Move', startTime: 3.65, endTime: 4.2, easing: 'linear', from: { x: -32.8, y: -12.5, scale: 1, opacity: 1 }, to: { x: -37.1, y: -18.1, scale: 1, opacity: 1 } },
+          { id: 'hf6-cursor-out', label: 'Fade Out', startTime: 4.3, endTime: 4.4, easing: 'outCubic', from: { x: -37.1, y: -18.1, scale: 1, opacity: 1 }, to: { x: -37.1, y: -18.1, scale: 1, opacity: 0 } },
+          { id: 'hf6-cursor-dock-in', label: 'Fade In', startTime: 4.6, endTime: 4.65, easing: 'outCubic', from: { x: -3.9, y: -5.8, scale: 1, opacity: 0 }, to: { x: -3.9, y: -5.8, scale: 1, opacity: 1 } },
+          { id: 'hf6-cursor-move1', label: 'Move', startTime: 4.65, endTime: 4.7, easing: 'linear', from: { x: -3.9, y: -5.8, scale: 1, opacity: 1 }, to: { x: -0.4, y: -13.9, scale: 1, opacity: 1 } },
+          { id: 'hf6-cursor-dive1', label: 'Dive', startTime: 4.7, endTime: 4.8, easing: 'inCubic', from: { x: -0.4, y: -13.9, scale: 1, opacity: 1 }, to: { x: 7.8, y: 2.8, scale: 1, opacity: 1 } },
+          { id: 'hf6-cursor-dive2', label: 'Dive', startTime: 4.8, endTime: 4.9, easing: 'inCubic', from: { x: 7.8, y: 2.8, scale: 1, opacity: 1 }, to: { x: 22, y: 26, scale: 1, opacity: 1 } },
+          { id: 'hf6-cursor-dive3', label: 'Dive', startTime: 4.9, endTime: 5.0, easing: 'inCubic', from: { x: 22, y: 26, scale: 1, opacity: 1 }, to: { x: 24.5, y: 40, scale: 1, opacity: 1 } },
         ],
       },
     ],
@@ -5327,7 +6703,7 @@ export const FULL_TEMPLATES = [
       // scale 2.2), pulls back to 1.5 as the window arrives, fades out. ----
       {
         id: 'svg-hf7-earthbg', type: 'svg', name: 'Earth Background', svgXml: earthBgSvg(),
-        boxW: 1780, boxH: 1000, color: '#1D4ED8', accentColor: '#22C55E', overrideColor: false, animStyle: 'none',
+        boxW: 1780, boxH: 1000, color: '#1D4ED8', accentColor: '#22C55E', overrideColor: false, animStyle: 'none', strokeWidth: 0,
         x: 0, y: 0, scale: 2.2, opacity: 1, behind: true, hidden: false, shadow: false,
         startTime: 0, duration: 3.3, speed: 1,
         animations: [
@@ -5337,7 +6713,7 @@ export const FULL_TEMPLATES = [
       },
       // ---- Menu bar (0.0-3.3s) ----
       { id: 'shp-hf7-menubar', type: 'shape', name: 'Menu Bar', shapeId: 'sharp-rect', boxW: 1780, boxH: 30, fillColor: '#1A1A1A', fillOpacity: 100, strokeColor: '#1A1A1A', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 0, y: -48.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
-        { id: 'hf7-menubar-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 0, y: -48.5, scale: 1, opacity: 0 }, to: { x: 0, y: -48.5, scale: 1, opacity: 1 } },
+        { id: 'hf7-menubar-in', label: 'Fade In', startTime: 0.9, endTime: 1.2, easing: 'outCubic', from: { x: 0, y: -48.5, scale: 1, opacity: 0 }, to: { x: 0, y: -48.5, scale: 1, opacity: 1 } },
         { id: 'hf7-menubar-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 0, y: -48.5, scale: 1, opacity: 1 }, to: { x: 0, y: -48.5, scale: 1, opacity: 0 } },
       ] },
       makeTextOv({
@@ -5346,7 +6722,7 @@ export const FULL_TEMPLATES = [
         lineHeight: 1.15, x: -36, y: -48.5, startTime: 0, duration: 3.3,
         animation: 'none', kineticPreset: 'none',
         animations: [
-          { id: 'hf7-menuleft-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: -36, y: -48.5, scale: 1, opacity: 0 }, to: { x: -36, y: -48.5, scale: 1, opacity: 1 } },
+          { id: 'hf7-menuleft-in', label: 'Fade In', startTime: 0.9, endTime: 1.2, easing: 'outCubic', from: { x: -36, y: -48.5, scale: 1, opacity: 0 }, to: { x: -36, y: -48.5, scale: 1, opacity: 1 } },
           { id: 'hf7-menuleft-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: -36, y: -48.5, scale: 1, opacity: 1 }, to: { x: -36, y: -48.5, scale: 1, opacity: 0 } },
         ],
       }),
@@ -5356,90 +6732,108 @@ export const FULL_TEMPLATES = [
         lineHeight: 1.15, x: 42, y: -48.5, startTime: 0, duration: 3.3,
         animation: 'none', kineticPreset: 'none',
         animations: [
-          { id: 'hf7-menuright-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 42, y: -48.5, scale: 1, opacity: 0 }, to: { x: 42, y: -48.5, scale: 1, opacity: 1 } },
+          { id: 'hf7-menuright-in', label: 'Fade In', startTime: 0.9, endTime: 1.2, easing: 'outCubic', from: { x: 42, y: -48.5, scale: 1, opacity: 0 }, to: { x: 42, y: -48.5, scale: 1, opacity: 1 } },
           { id: 'hf7-menuright-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 42, y: -48.5, scale: 1, opacity: 1 }, to: { x: 42, y: -48.5, scale: 1, opacity: 0 } },
         ],
       }),
-      // ---- Dock (0.0-3.3s): reused from Scene 6 (pill + 8 icons). ----
-      { id: 'shp-hf7-dock', type: 'shape', name: 'Dock', shapeId: 'pill', boxW: 800, boxH: 70, fillColor: '#2A2A2A', fillOpacity: 90, strokeColor: '#2A2A2A', strokeWidth: 0, cornerRadius: 35, rotation: 0, animStyle: 'none', x: 0, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
-        { id: 'hf7-dock-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 0, y: 44, scale: 1, opacity: 0 }, to: { x: 0, y: 44, scale: 1, opacity: 1 } },
-        { id: 'hf7-dock-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 0, y: 44, scale: 1, opacity: 1 }, to: { x: 0, y: 44, scale: 1, opacity: 0 } },
+      // ---- Dock (0.0-3.3s): re-measured from ref frames 0007/0019 — pill
+      // 54% wide, 13 icons at pitch 4.2, icon 53px (ref settled: pill
+      // x 23-77%, y 92-97.5%; icons span ~25-75%). ----
+      { id: 'shp-hf7-dock', type: 'shape', name: 'Dock', shapeId: 'pill', boxW: 960, boxH: 55, fillColor: '#2A2A2A', fillOpacity: 90, strokeColor: '#2A2A2A', strokeWidth: 0, cornerRadius: 27, rotation: 0, animStyle: 'none', x: 0, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 0, y: 45, scale: 1, opacity: 0 }, to: { x: 0, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 0, y: 45, scale: 1, opacity: 1 }, to: { x: 0, y: 45, scale: 1, opacity: 0 } },
       ] },
-      { id: 'shp-hf7-dock1', type: 'shape', name: 'Dock · Icon 1', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#2563EB', fillOpacity: 100, strokeColor: '#2563EB', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -19.25, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
-        { id: 'hf7-dock1-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: -19.25, y: 44, scale: 1, opacity: 0 }, to: { x: -19.25, y: 44, scale: 1, opacity: 1 } },
-        { id: 'hf7-dock1-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: -19.25, y: 44, scale: 1, opacity: 1 }, to: { x: -19.25, y: 44, scale: 1, opacity: 0 } },
+      { id: 'shp-hf7-dock1', type: 'shape', name: 'Dock · Icon 1', shapeId: 'sharp-rect', boxW: 53, boxH: 53, fillColor: '#2563EB', fillOpacity: 100, strokeColor: '#2563EB', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: -25, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock1-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: -25, y: 45, scale: 1, opacity: 0 }, to: { x: -25, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock1-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: -25, y: 45, scale: 1, opacity: 1 }, to: { x: -25, y: 45, scale: 1, opacity: 0 } },
       ] },
-      { id: 'shp-hf7-dock2', type: 'shape', name: 'Dock · Icon 2', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#34D399', fillOpacity: 100, strokeColor: '#34D399', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -13.75, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
-        { id: 'hf7-dock2-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: -13.75, y: 44, scale: 1, opacity: 0 }, to: { x: -13.75, y: 44, scale: 1, opacity: 1 } },
-        { id: 'hf7-dock2-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: -13.75, y: 44, scale: 1, opacity: 1 }, to: { x: -13.75, y: 44, scale: 1, opacity: 0 } },
+      { id: 'shp-hf7-dock2', type: 'shape', name: 'Dock · Icon 2', shapeId: 'sharp-rect', boxW: 53, boxH: 53, fillColor: '#34D399', fillOpacity: 100, strokeColor: '#34D399', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: -20.8, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock2-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: -20.8, y: 45, scale: 1, opacity: 0 }, to: { x: -20.8, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock2-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: -20.8, y: 45, scale: 1, opacity: 1 }, to: { x: -20.8, y: 45, scale: 1, opacity: 0 } },
       ] },
-      { id: 'shp-hf7-dock3', type: 'shape', name: 'Dock · Icon 3', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#F59E0B', fillOpacity: 100, strokeColor: '#F59E0B', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -8.25, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
-        { id: 'hf7-dock3-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: -8.25, y: 44, scale: 1, opacity: 0 }, to: { x: -8.25, y: 44, scale: 1, opacity: 1 } },
-        { id: 'hf7-dock3-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: -8.25, y: 44, scale: 1, opacity: 1 }, to: { x: -8.25, y: 44, scale: 1, opacity: 0 } },
+      { id: 'shp-hf7-dock3', type: 'shape', name: 'Dock · Icon 3', shapeId: 'sharp-rect', boxW: 53, boxH: 53, fillColor: '#F59E0B', fillOpacity: 100, strokeColor: '#F59E0B', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: -16.6, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock3-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: -16.6, y: 45, scale: 1, opacity: 0 }, to: { x: -16.6, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock3-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: -16.6, y: 45, scale: 1, opacity: 1 }, to: { x: -16.6, y: 45, scale: 1, opacity: 0 } },
       ] },
-      { id: 'shp-hf7-dock4', type: 'shape', name: 'Dock · Icon 4', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#EF4444', fillOpacity: 100, strokeColor: '#EF4444', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -2.75, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
-        { id: 'hf7-dock4-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: -2.75, y: 44, scale: 1, opacity: 0 }, to: { x: -2.75, y: 44, scale: 1, opacity: 1 } },
-        { id: 'hf7-dock4-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: -2.75, y: 44, scale: 1, opacity: 1 }, to: { x: -2.75, y: 44, scale: 1, opacity: 0 } },
+      { id: 'shp-hf7-dock4', type: 'shape', name: 'Dock · Icon 4', shapeId: 'sharp-rect', boxW: 53, boxH: 53, fillColor: '#EF4444', fillOpacity: 100, strokeColor: '#EF4444', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: -12.4, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock4-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: -12.4, y: 45, scale: 1, opacity: 0 }, to: { x: -12.4, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock4-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: -12.4, y: 45, scale: 1, opacity: 1 }, to: { x: -12.4, y: 45, scale: 1, opacity: 0 } },
       ] },
-      { id: 'shp-hf7-dock5', type: 'shape', name: 'Dock · Icon 5', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#8B5CF6', fillOpacity: 100, strokeColor: '#8B5CF6', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 2.75, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
-        { id: 'hf7-dock5-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 2.75, y: 44, scale: 1, opacity: 0 }, to: { x: 2.75, y: 44, scale: 1, opacity: 1 } },
-        { id: 'hf7-dock5-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 2.75, y: 44, scale: 1, opacity: 1 }, to: { x: 2.75, y: 44, scale: 1, opacity: 0 } },
+      { id: 'shp-hf7-dock5', type: 'shape', name: 'Dock · Icon 5', shapeId: 'sharp-rect', boxW: 53, boxH: 53, fillColor: '#8B5CF6', fillOpacity: 100, strokeColor: '#8B5CF6', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: -8.2, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock5-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: -8.2, y: 45, scale: 1, opacity: 0 }, to: { x: -8.2, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock5-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: -8.2, y: 45, scale: 1, opacity: 1 }, to: { x: -8.2, y: 45, scale: 1, opacity: 0 } },
       ] },
-      { id: 'shp-hf7-dock6', type: 'shape', name: 'Dock · Icon 6', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#EC4899', fillOpacity: 100, strokeColor: '#EC4899', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 8.25, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
-        { id: 'hf7-dock6-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 8.25, y: 44, scale: 1, opacity: 0 }, to: { x: 8.25, y: 44, scale: 1, opacity: 1 } },
-        { id: 'hf7-dock6-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 8.25, y: 44, scale: 1, opacity: 1 }, to: { x: 8.25, y: 44, scale: 1, opacity: 0 } },
+      { id: 'shp-hf7-dock6', type: 'shape', name: 'Dock · Icon 6', shapeId: 'sharp-rect', boxW: 53, boxH: 53, fillColor: '#EC4899', fillOpacity: 100, strokeColor: '#EC4899', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: -4, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock6-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: -4, y: 45, scale: 1, opacity: 0 }, to: { x: -4, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock6-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: -4, y: 45, scale: 1, opacity: 1 }, to: { x: -4, y: 45, scale: 1, opacity: 0 } },
       ] },
-      { id: 'shp-hf7-dock7', type: 'shape', name: 'Dock · Icon 7', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#10B981', fillOpacity: 100, strokeColor: '#10B981', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 13.75, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
-        { id: 'hf7-dock7-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 13.75, y: 44, scale: 1, opacity: 0 }, to: { x: 13.75, y: 44, scale: 1, opacity: 1 } },
-        { id: 'hf7-dock7-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 13.75, y: 44, scale: 1, opacity: 1 }, to: { x: 13.75, y: 44, scale: 1, opacity: 0 } },
+      { id: 'shp-hf7-dock7', type: 'shape', name: 'Dock · Icon 7', shapeId: 'sharp-rect', boxW: 53, boxH: 53, fillColor: '#10B981', fillOpacity: 100, strokeColor: '#10B981', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: 0.2, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock7-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 0.2, y: 45, scale: 1, opacity: 0 }, to: { x: 0.2, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock7-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 0.2, y: 45, scale: 1, opacity: 1 }, to: { x: 0.2, y: 45, scale: 1, opacity: 0 } },
       ] },
-      { id: 'shp-hf7-dock8', type: 'shape', name: 'Dock · Icon 8', shapeId: 'sharp-rect', boxW: 40, boxH: 40, fillColor: '#F5F0E6', fillOpacity: 100, strokeColor: '#F5F0E6', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 19.25, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
-        { id: 'hf7-dock8-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 19.25, y: 44, scale: 1, opacity: 0 }, to: { x: 19.25, y: 44, scale: 1, opacity: 1 } },
-        { id: 'hf7-dock8-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 19.25, y: 44, scale: 1, opacity: 1 }, to: { x: 19.25, y: 44, scale: 1, opacity: 0 } },
+      { id: 'shp-hf7-dock8', type: 'shape', name: 'Dock · Icon 8', shapeId: 'sharp-rect', boxW: 53, boxH: 53, fillColor: '#F5F0E6', fillOpacity: 100, strokeColor: '#F5F0E6', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: 4.4, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock8-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 4.4, y: 45, scale: 1, opacity: 0 }, to: { x: 4.4, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock8-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 4.4, y: 45, scale: 1, opacity: 1 }, to: { x: 4.4, y: 45, scale: 1, opacity: 0 } },
       ] },
-      // ---- Cursor (0.0-3.3s): holds over the green Dock icon, fades out
-      // with the desktop. Placed AFTER the Dock so it renders on top. ----
+      { id: 'shp-hf7-dock9', type: 'shape', name: 'Dock · Icon 9', shapeId: 'sharp-rect', boxW: 53, boxH: 53, fillColor: '#5AC8FA', fillOpacity: 100, strokeColor: '#5AC8FA', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: 8.6, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock9-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 8.6, y: 45, scale: 1, opacity: 0 }, to: { x: 8.6, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock9-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 8.6, y: 45, scale: 1, opacity: 1 }, to: { x: 8.6, y: 45, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'shp-hf7-dock10', type: 'shape', name: 'Dock · Icon 10', shapeId: 'sharp-rect', boxW: 53, boxH: 53, fillColor: '#FFD60A', fillOpacity: 100, strokeColor: '#FFD60A', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: 12.8, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock10-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 12.8, y: 45, scale: 1, opacity: 0 }, to: { x: 12.8, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock10-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 12.8, y: 45, scale: 1, opacity: 1 }, to: { x: 12.8, y: 45, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'shp-hf7-dock11', type: 'shape', name: 'Dock · Icon 11', shapeId: 'sharp-rect', boxW: 53, boxH: 53, fillColor: '#BF5AF2', fillOpacity: 100, strokeColor: '#BF5AF2', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: 17, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock11-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 17, y: 45, scale: 1, opacity: 0 }, to: { x: 17, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock11-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 17, y: 45, scale: 1, opacity: 1 }, to: { x: 17, y: 45, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'shp-hf7-dock12', type: 'shape', name: 'Dock · Icon 12', shapeId: 'sharp-rect', boxW: 53, boxH: 53, fillColor: '#64D2FF', fillOpacity: 100, strokeColor: '#64D2FF', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: 21.2, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock12-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 21.2, y: 45, scale: 1, opacity: 0 }, to: { x: 21.2, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock12-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 21.2, y: 45, scale: 1, opacity: 1 }, to: { x: 21.2, y: 45, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'shp-hf7-dock13', type: 'shape', name: 'Dock · Icon 13', shapeId: 'sharp-rect', boxW: 53, boxH: 53, fillColor: '#30D158', fillOpacity: 100, strokeColor: '#30D158', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: 25.4, y: 45, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: [
+        { id: 'hf7-dock13-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 25.4, y: 45, scale: 1, opacity: 0 }, to: { x: 25.4, y: 45, scale: 1, opacity: 1 } },
+        { id: 'hf7-dock13-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 25.4, y: 45, scale: 1, opacity: 1 }, to: { x: 25.4, y: 45, scale: 1, opacity: 0 } },
+      ] },
+      // ---- Cursor (0.0-3.3s): continues from Scene 6's end — over the
+      // right-side Dock icons (ref 0007: ~(74%, 94%); ref 0019: ~(70%, 93%)),
+      // drifting slightly left as the camera pulls back. Placed AFTER the
+      // Dock so it renders on top. ----
       {
         id: 'svg-hf7-cursor', type: 'svg', name: 'Cursor', svgXml: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><path d="M6 2 L50 32 L32 38 L42 62 L33 66 L23 42 L6 56 Z" fill="#FFFFFF" stroke="#111111" stroke-width="3" stroke-linejoin="round"/></svg>',
         boxW: 80, boxH: 80, color: '#FFFFFF', accentColor: '#FFFFFF', overrideColor: false, animStyle: 'none',
-        x: -13.75, y: 44, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+        x: 24.5, y: 43.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
         startTime: 0, duration: 3.3, speed: 1,
         animations: [
-          { id: 'hf7-cursor-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: -13.75, y: 44, scale: 1, opacity: 0 }, to: { x: -13.75, y: 44, scale: 1, opacity: 1 } },
-          { id: 'hf7-cursor-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: -13.75, y: 44, scale: 1, opacity: 1 }, to: { x: -13.75, y: 44, scale: 1, opacity: 0 } },
+          { id: 'hf7-cursor-in', label: 'Fade In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 24.5, y: 43.5, scale: 1, opacity: 0 }, to: { x: 24.5, y: 43.5, scale: 1, opacity: 1 } },
+          { id: 'hf7-cursor-drift', label: 'Drift Left', startTime: 0.3, endTime: 1.8, easing: 'outCubic', from: { x: 24.5, y: 43.5, scale: 1, opacity: 1 }, to: { x: 21, y: 43.5, scale: 1, opacity: 1 } },
+          { id: 'hf7-cursor-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 21, y: 43.5, scale: 1, opacity: 1 }, to: { x: 21, y: 43.5, scale: 1, opacity: 0 } },
         ],
       },
       // ---- "and in the desktop app" (1.0-3.3s) ----
       makeTextOv({
         id: 'txt-hf7-desktop', text: 'and in the desktop app',
-        fontFamily: 'Geist', fontSize: 55, fontWeight: 700, color: '#FFFFFF', align: 'center',
-        lineHeight: 1.15, x: 0, y: 35, startTime: 1.0, duration: 2.3,
+        fontFamily: 'Geist', fontSize: 56, fontWeight: 700, color: '#FFFFFF', align: 'center',
+        lineHeight: 1.15, letterSpacing: 3, x: 0, y: 32, startTime: 1.0, duration: 2.3,
         animation: 'none', kineticPreset: 'none',
         animations: [
-          { id: 'hf7-desktop-in', label: 'Slide Up', startTime: 1.0, endTime: 1.4, easing: 'outCubic', from: { x: 0, y: 50, scale: 1, opacity: 0 }, to: { x: 0, y: 35, scale: 1, opacity: 1 } },
-          { id: 'hf7-desktop-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 0, y: 35, scale: 1, opacity: 1 }, to: { x: 0, y: 35, scale: 1, opacity: 0 } },
+          { id: 'hf7-desktop-in', label: 'Slide Up', startTime: 1.0, endTime: 1.4, easing: 'outCubic', from: { x: 0, y: 50, scale: 1, opacity: 0 }, to: { x: 0, y: 32, scale: 1, opacity: 1 } },
+          { id: 'hf7-desktop-out', label: 'Fade Out', startTime: 3.0, endTime: 3.3, easing: 'outCubic', from: { x: 0, y: 32, scale: 1, opacity: 1 }, to: { x: 0, y: 32, scale: 1, opacity: 0 } },
         ],
       }),
       // ---- App window (0.5-3.6s): Scene 6's browser layout, scaled x0.76,
       // centred at (0, -10). Every part shares hf7InOut (dive-in + shrink-out).
       { id: 'shp-hf7-win', type: 'shape', name: 'App · Window', shapeId: 'sharp-rect', boxW: 1150, boxH: 670, fillColor: '#1E1E1E', fillOpacity: 100, strokeColor: '#3F3F46', strokeWidth: 2, cornerRadius: 12, rotation: 0, animStyle: 'none', x: 0, y: -10, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-win', 0, -10) },
-      { id: 'shp-hf7-dot-r', type: 'shape', name: 'App · Close Dot', shapeId: 'circle', boxW: 18, boxH: 18, fillColor: '#FF5F57', fillOpacity: 100, strokeColor: '#FF5F57', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -30, y: -40, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-dot-r', -30, -40) },
-      { id: 'shp-hf7-dot-y', type: 'shape', name: 'App · Minimise Dot', shapeId: 'circle', boxW: 18, boxH: 18, fillColor: '#FEBC2E', fillOpacity: 100, strokeColor: '#FEBC2E', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -28, y: -40, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-dot-y', -28, -40) },
-      { id: 'shp-hf7-dot-g', type: 'shape', name: 'App · Maximise Dot', shapeId: 'circle', boxW: 18, boxH: 18, fillColor: '#28C840', fillOpacity: 100, strokeColor: '#28C840', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -26, y: -40, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-dot-g', -26, -40) },
-      makeTextOv({
-        id: 'txt-hf7-tab', text: 'DemoPage',
-        fontFamily: 'Geist', fontSize: 12, fontWeight: 600, color: '#E4E4E7', align: 'left',
-        lineHeight: 1.15, x: -23, y: -40, startTime: 0.5, duration: 3.1,
-        animation: 'none', kineticPreset: 'none',
-        animations: hf7InOut('hf7-tab', -23, -40),
-      }),
+      { id: 'shp-hf7-dot-r', type: 'shape', name: 'App · Close Dot', shapeId: 'circle', boxW: 14, boxH: 14, fillColor: '#FF5F57', fillOpacity: 100, strokeColor: '#FF5F57', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -27.4, y: -43.1, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-dot-r', -27.4, -43.1) },
+      { id: 'shp-hf7-dot-y', type: 'shape', name: 'App · Minimise Dot', shapeId: 'circle', boxW: 14, boxH: 14, fillColor: '#FEBC2E', fillOpacity: 100, strokeColor: '#FEBC2E', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -26.6, y: -43.1, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-dot-y', -26.6, -43.1) },
+      { id: 'shp-hf7-dot-g', type: 'shape', name: 'App · Maximise Dot', shapeId: 'circle', boxW: 14, boxH: 14, fillColor: '#28C840', fillOpacity: 100, strokeColor: '#28C840', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -25.8, y: -43.1, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-dot-g', -25.8, -43.1) },
       { id: 'shp-hf7-sidebar', type: 'shape', name: 'App · Sidebar', shapeId: 'sharp-rect', boxW: 185, boxH: 580, fillColor: '#242424', fillOpacity: 100, strokeColor: '#242424', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: -24, y: -10, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-sidebar', -24, -10) },
       makeTextOv({
         id: 'txt-hf7-logo', text: 'DemoPage',
-        fontFamily: 'Geist', fontSize: 18, fontWeight: 700, color: '#FFFFFF', align: 'left',
-        lineHeight: 1.15, x: -25.8, y: -36, startTime: 0.5, duration: 3.1,
+        fontFamily: 'Geist', fontSize: 10, fontWeight: 700, color: '#FFFFFF', align: 'left',
+        lineHeight: 1.15, letterSpacing: 0, x: -25, y: -38.3, startTime: 0.5, duration: 3.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf7InOut('hf7-logo', -25.8, -36),
+        animations: hf7InOut('hf7-logo', -25, -38.3),
       }),
       makeTextOv({
         id: 'txt-hf7-nav', text: 'Home\nCreative DNA\nProjects\nTeam space\nFree\nSettings',
@@ -5455,87 +6849,177 @@ export const FULL_TEMPLATES = [
         animation: 'none', kineticPreset: 'none',
         animations: hf7InOut('hf7-user', -25.95, 17),
       }),
-      { id: 'shp-hf7-chat', type: 'shape', name: 'App · Chat Panel', shapeId: 'sharp-rect', boxW: 305, boxH: 580, fillColor: '#242424', fillOpacity: 100, strokeColor: '#242424', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: -6, y: -10, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-chat', -6, -10) },
+      { id: 'shp-hf7-chat', type: 'shape', name: 'App · Chat Panel', shapeId: 'sharp-rect', boxW: 360, boxH: 580, fillColor: '#242424', fillOpacity: 100, strokeColor: '#242424', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: -9, y: -10, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-chat', -9, -10) },
       makeTextOv({
         id: 'txt-hf7-agent', text: 'Studio Assistant',
         fontFamily: 'Geist', fontSize: 14, fontWeight: 700, color: '#FFFFFF', align: 'left',
-        lineHeight: 1.15, x: -9.55, y: -31, startTime: 0.5, duration: 3.1,
+        lineHeight: 1.15, x: -12.55, y: -33, startTime: 0.5, duration: 3.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf7InOut('hf7-agent', -9.55, -31),
+        animations: hf7InOut('hf7-agent', -12.55, -33),
       }),
       makeTextOv({
         id: 'txt-hf7-welcome', text: 'Welcome back, Alex. What should we\nmake next? Describe a new video, or\none of yours to change it.',
-        fontFamily: 'Geist', fontSize: 12, fontWeight: 400, color: '#D4D4D8', align: 'left',
-        lineHeight: 1.5, x: -6.15, y: -24, startTime: 0.5, duration: 3.1,
+        fontFamily: 'Geist', fontSize: 10, fontWeight: 400, color: '#D4D4D8', align: 'left',
+        lineHeight: 1.5, x: -10, y: -24, startTime: 0.5, duration: 3.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf7InOut('hf7-welcome', -6.15, -24),
+        animations: hf7InOut('hf7-welcome', -10, -24),
       }),
       makeTextOv({
         id: 'txt-hf7-prompt', text: 'Ask the assistant, or @ a video...',
         fontFamily: 'Geist', fontSize: 11, fontWeight: 400, color: '#71717A', align: 'left',
-        lineHeight: 1.15, x: -7.05, y: 13, startTime: 0.5, duration: 3.1,
+        lineHeight: 1.15, x: -10.05, y: 8, startTime: 0.5, duration: 3.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf7InOut('hf7-prompt', -7.05, 13),
+        animations: hf7InOut('hf7-prompt', -10.05, 8),
       }),
-      { id: 'shp-hf7-hero', type: 'shape', name: 'App · Hero Card', shapeId: 'sharp-rect', boxW: 400, boxH: 170, fillColor: '#111111', fillOpacity: 100, strokeColor: '#111111', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: 15, y: -28, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-hero', 15, -28) },
+      { id: 'shp-hf7-hero', type: 'shape', name: 'App · Hero Card', shapeId: 'sharp-rect', boxW: 390, boxH: 118, fillColor: '#111111', fillOpacity: 100, strokeColor: '#111111', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: 10, y: -28.1, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-hero', 10, -28.1) },
       makeTextOv({
         id: 'txt-hf7-hero-title', text: 'REVERSE ANY VIDEO',
         fontFamily: 'Geist', fontSize: 21, fontWeight: 700, color: '#FFFFFF', align: 'left',
-        lineHeight: 1.15, x: 11.35, y: -33, startTime: 0.5, duration: 3.1,
+        lineHeight: 1.15, x: 6.5, y: -31.5, startTime: 0.5, duration: 3.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf7InOut('hf7-hero-title', 11.35, -33),
+        animations: hf7InOut('hf7-hero-title', 6.5, -31.5),
       }),
       makeTextOv({
         id: 'txt-hf7-hero-sub', text: 'Remix any trending video',
-        fontFamily: 'Geist', fontSize: 11, fontWeight: 400, color: '#A1A1AA', align: 'left',
-        lineHeight: 1.15, x: 9.75, y: -29, startTime: 0.5, duration: 3.1,
+        fontFamily: 'Geist', fontSize: 10, fontWeight: 400, color: '#A1A1AA', align: 'left',
+        lineHeight: 1.15, x: 7.2, y: -27.2, startTime: 0.5, duration: 3.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf7InOut('hf7-hero-sub', 9.75, -29),
+        animations: hf7InOut('hf7-hero-sub', 7.2, -27.2),
       }),
-      { id: 'shp-hf7-cta', type: 'shape', name: 'App · CTA Button', shapeId: 'pill', boxW: 150, boxH: 40, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 20, rotation: 0, animStyle: 'none', x: 11, y: -22, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-cta', 11, -22) },
+      { id: 'shp-hf7-cta', type: 'shape', name: 'App · CTA Button', shapeId: 'pill', boxW: 195, boxH: 28, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 14, rotation: 0, animStyle: 'none', x: 6.5, y: -24.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-cta', 6.5, -24.3) },
       makeTextOv({
         id: 'txt-hf7-cta', text: 'Reverse a video →',
-        fontFamily: 'Geist', fontSize: 11, fontWeight: 600, color: '#09090B', align: 'center',
-        lineHeight: 1.15, x: 11, y: -22, startTime: 0.5, duration: 3.1,
+        fontFamily: 'Geist', fontSize: 8, fontWeight: 600, color: '#09090B', align: 'center',
+        lineHeight: 1.15, x: 6.5, y: -24.3, startTime: 0.5, duration: 3.1,
         animation: 'none', kineticPreset: 'none', autoContrast: false,
-        animations: hf7InOut('hf7-cta-t', 11, -22),
+        animations: hf7InOut('hf7-cta-t', 6.5, -24.3),
       }),
       makeTextOv({
         id: 'txt-hf7-fx', text: 'Motion Effects',
-        fontFamily: 'Geist', fontSize: 20, fontWeight: 700, color: '#FFFFFF', align: 'left',
-        lineHeight: 1.15, x: 9.85, y: -12, startTime: 0.5, duration: 3.1,
+        fontFamily: 'Geist', fontSize: 14, fontWeight: 700, color: '#FFFFFF', align: 'left',
+        lineHeight: 1.15, letterSpacing: -1.5, x: 5.1, y: -18.4, startTime: 0.5, duration: 3.1,
         animation: 'none', kineticPreset: 'none',
-        animations: hf7InOut('hf7-fx', 9.85, -12),
+        animations: hf7InOut('hf7-fx', 5.1, -18.4),
       }),
-      // ---- Thumbnails ×4 in the app's right panel (hf7InOut). ----
-      { id: 'shp-hf7-th1', type: 'shape', name: 'App · Thumb 1', shapeId: 'sharp-rect', boxW: 90, boxH: 130, fillColor: '#2E7D9E', fillOpacity: 100, strokeColor: '#2E7D9E', strokeWidth: 0, cornerRadius: 6, rotation: 0, animStyle: 'none', x: 6, y: 4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-th1', 6, 4) },
-      { id: 'shp-hf7-th2', type: 'shape', name: 'App · Thumb 2', shapeId: 'sharp-rect', boxW: 90, boxH: 130, fillColor: '#7A9B7A', fillOpacity: 100, strokeColor: '#7A9B7A', strokeWidth: 0, cornerRadius: 6, rotation: 0, animStyle: 'none', x: 12, y: 4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-th2', 12, 4) },
-      { id: 'shp-hf7-th3', type: 'shape', name: 'App · Thumb 3', shapeId: 'sharp-rect', boxW: 90, boxH: 130, fillColor: '#C9A227', fillOpacity: 100, strokeColor: '#C9A227', strokeWidth: 0, cornerRadius: 6, rotation: 0, animStyle: 'none', x: 18, y: 4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-th3', 18, 4) },
-      { id: 'shp-hf7-th4', type: 'shape', name: 'App · Thumb 4', shapeId: 'sharp-rect', boxW: 90, boxH: 130, fillColor: '#B85C5C', fillOpacity: 100, strokeColor: '#B85C5C', strokeWidth: 0, cornerRadius: 6, rotation: 0, animStyle: 'none', x: 24, y: 4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-th4', 24, 4) },
-      // ---- Photo card (3.2-7.1s): sky-blue "photo" + green border, with
-      // 5 person placeholders (head circles + shoulder pills). Grows in
-      // 3.2-3.7s; two blur pulses (5.3-5.8s, 6.2-6.4s). ----
-      { id: 'shp-hf7-photo', type: 'shape', name: 'Photo Card', shapeId: 'sharp-rect', boxW: 700, boxH: 440, fillColor: '#7EB6E8', fillOpacity: 100, strokeColor: '#10B981', strokeWidth: 8, cornerRadius: 4, rotation: 0, animStyle: 'none', x: -3.9, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-photo', -3.9, 0), ...hf7Blur('hf7-photo', -3.9, 0)] },
-      { id: 'shp-hf7-p1h', type: 'shape', name: 'Photo · Person 1 Head', shapeId: 'circle', boxW: 70, boxH: 70, fillColor: '#8D5524', fillOpacity: 100, strokeColor: '#8D5524', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -19.5, y: -5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p1h', -19.5, -5), ...hf7Blur('hf7-p1h', -19.5, -5)] },
-      { id: 'shp-hf7-p1s', type: 'shape', name: 'Photo · Person 1 Body', shapeId: 'pill', boxW: 110, boxH: 60, fillColor: '#E8E8E8', fillOpacity: 100, strokeColor: '#E8E8E8', strokeWidth: 0, cornerRadius: 30, rotation: 0, animStyle: 'none', x: -19.5, y: 12, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p1s', -19.5, 12), ...hf7Blur('hf7-p1s', -19.5, 12)] },
-      { id: 'shp-hf7-p2h', type: 'shape', name: 'Photo · Person 2 Head', shapeId: 'circle', boxW: 70, boxH: 70, fillColor: '#C68642', fillOpacity: 100, strokeColor: '#C68642', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -12.9, y: -8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p2h', -12.9, -8), ...hf7Blur('hf7-p2h', -12.9, -8)] },
-      { id: 'shp-hf7-p2s', type: 'shape', name: 'Photo · Person 2 Body', shapeId: 'pill', boxW: 110, boxH: 60, fillColor: '#5C8A6B', fillOpacity: 100, strokeColor: '#5C8A6B', strokeWidth: 0, cornerRadius: 30, rotation: 0, animStyle: 'none', x: -12.9, y: 12, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p2s', -12.9, 12), ...hf7Blur('hf7-p2s', -12.9, 12)] },
-      { id: 'shp-hf7-p3h', type: 'shape', name: 'Photo · Person 3 Head', shapeId: 'circle', boxW: 70, boxH: 70, fillColor: '#E0AC69', fillOpacity: 100, strokeColor: '#E0AC69', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -3.9, y: -5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p3h', -3.9, -5), ...hf7Blur('hf7-p3h', -3.9, -5)] },
-      { id: 'shp-hf7-p3s', type: 'shape', name: 'Photo · Person 3 Body', shapeId: 'pill', boxW: 110, boxH: 60, fillColor: '#D8A7B1', fillOpacity: 100, strokeColor: '#D8A7B1', strokeWidth: 0, cornerRadius: 30, rotation: 0, animStyle: 'none', x: -3.9, y: 12, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p3s', -3.9, 12), ...hf7Blur('hf7-p3s', -3.9, 12)] },
-      { id: 'shp-hf7-p4h', type: 'shape', name: 'Photo · Person 4 Head', shapeId: 'circle', boxW: 70, boxH: 70, fillColor: '#8D5524', fillOpacity: 100, strokeColor: '#8D5524', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 5.1, y: -8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p4h', 5.1, -8), ...hf7Blur('hf7-p4h', 5.1, -8)] },
-      { id: 'shp-hf7-p4s', type: 'shape', name: 'Photo · Person 4 Body', shapeId: 'pill', boxW: 110, boxH: 60, fillColor: '#3B4A5C', fillOpacity: 100, strokeColor: '#3B4A5C', strokeWidth: 0, cornerRadius: 30, rotation: 0, animStyle: 'none', x: 5.1, y: 12, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p4s', 5.1, 12), ...hf7Blur('hf7-p4s', 5.1, 12)] },
-      { id: 'shp-hf7-p5h', type: 'shape', name: 'Photo · Person 5 Head', shapeId: 'circle', boxW: 70, boxH: 70, fillColor: '#C68642', fillOpacity: 100, strokeColor: '#C68642', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 11.5, y: -5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p5h', 11.5, -5), ...hf7Blur('hf7-p5h', 11.5, -5)] },
-      { id: 'shp-hf7-p5s', type: 'shape', name: 'Photo · Person 5 Body', shapeId: 'pill', boxW: 110, boxH: 60, fillColor: '#F5F0E6', fillOpacity: 100, strokeColor: '#F5F0E6', strokeWidth: 0, cornerRadius: 30, rotation: 0, animStyle: 'none', x: 11.5, y: 12, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p5s', 11.5, 12), ...hf7Blur('hf7-p5s', 11.5, 12)] },
-      // ---- "Hyper Effects" (3.8-7.1s): slides in from the left, two blur
-      // pulses with the photo card. ----
+      // ---- Thumbnails ×4 in the app's right panel (hf7InOut), with labels. ----
+      { id: 'shp-hf7-th1', type: 'shape', name: 'App · Thumb 1', shapeId: 'sharp-rect', boxW: 125, boxH: 100, fillColor: '#2E7D9E', fillOpacity: 100, strokeColor: '#2E7D9E', strokeWidth: 0, cornerRadius: 6, rotation: 0, animStyle: 'none', x: 2.5, y: -5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-th1', 2.5, -5) },
+      { id: 'shp-hf7-th2', type: 'shape', name: 'App · Thumb 2', shapeId: 'sharp-rect', boxW: 125, boxH: 100, fillColor: '#7A9B7A', fillOpacity: 100, strokeColor: '#7A9B7A', strokeWidth: 0, cornerRadius: 6, rotation: 0, animStyle: 'none', x: 10.5, y: -5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-th2', 10.5, -5) },
+      { id: 'shp-hf7-th3', type: 'shape', name: 'App · Thumb 3', shapeId: 'sharp-rect', boxW: 125, boxH: 100, fillColor: '#C9A227', fillOpacity: 100, strokeColor: '#C9A227', strokeWidth: 0, cornerRadius: 6, rotation: 0, animStyle: 'none', x: 19.5, y: -5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-th3', 19.5, -5) },
+      { id: 'shp-hf7-th4', type: 'shape', name: 'App · Thumb 4', shapeId: 'sharp-rect', boxW: 125, boxH: 100, fillColor: '#B85C5C', fillOpacity: 100, strokeColor: '#B85C5C', strokeWidth: 0, cornerRadius: 6, rotation: 0, animStyle: 'none', x: 26.5, y: -5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-th4', 26.5, -5) },
       makeTextOv({
-        id: 'txt-hf7-hyper', text: 'Hyper Effects',
-        fontFamily: 'Geist', fontSize: 110, fontWeight: 700, color: '#FFFFFF', align: 'center',
-        lineHeight: 1.15, x: -2.2, y: 5.6, startTime: 3.8, duration: 3.3,
+        id: 'txt-hf7-th1l', text: 'Voice note',
+        fontFamily: 'Geist', fontSize: 8, fontWeight: 400, color: '#A1A1AA', align: 'left',
+        lineHeight: 1.15, x: 1.0, y: 2, startTime: 0.5, duration: 3.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf7InOut('hf7-th1l', 1.0, 2),
+      }),
+      makeTextOv({
+        id: 'txt-hf7-th2l', text: 'Camcorder zoom',
+        fontFamily: 'Geist', fontSize: 8, fontWeight: 400, color: '#A1A1AA', align: 'left',
+        lineHeight: 1.15, x: 9.8, y: 2, startTime: 0.5, duration: 3.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf7InOut('hf7-th2l', 9.8, 2),
+      }),
+      makeTextOv({
+        id: 'txt-hf7-th3l', text: 'Paper title',
+        fontFamily: 'Geist', fontSize: 8, fontWeight: 400, color: '#A1A1AA', align: 'left',
+        lineHeight: 1.15, x: 20.0, y: 2, startTime: 0.5, duration: 3.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf7InOut('hf7-th3l', 20.0, 2),
+      }),
+      makeTextOv({
+        id: 'txt-hf7-th4l', text: 'Scrapbook',
+        fontFamily: 'Geist', fontSize: 8, fontWeight: 400, color: '#A1A1AA', align: 'left',
+        lineHeight: 1.15, x: 28.5, y: 2, startTime: 0.5, duration: 3.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf7InOut('hf7-th4l', 28.5, 2),
+      }),
+      // ---- Top tabs of the right panel (hf7InOut). ----
+      makeTextOv({
+        id: 'txt-hf7-tab1', text: 'Hyper Effects',
+        fontFamily: 'Geist', fontSize: 8, fontWeight: 600, color: '#A1A1AA', align: 'center',
+        lineHeight: 1.15, letterSpacing: -4, x: 14, y: -38.6, startTime: 0.5, duration: 3.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf7InOut('hf7-tab1', 14, -38.6),
+      }),
+      makeTextOv({
+        id: 'txt-hf7-tab2', text: 'Motions Lab',
+        fontFamily: 'Geist', fontSize: 8, fontWeight: 600, color: '#A1A1AA', align: 'center',
+        lineHeight: 1.15, letterSpacing: -4, x: 21.5, y: -38.6, startTime: 0.5, duration: 3.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf7InOut('hf7-tab2', 21.5, -38.6),
+      }),
+      makeTextOv({
+        id: 'txt-hf7-tab3', text: 'Viral Clone',
+        fontFamily: 'Geist', fontSize: 8, fontWeight: 600, color: '#A1A1AA', align: 'center',
+        lineHeight: 1.15, letterSpacing: -4, x: 29, y: -38.6, startTime: 0.5, duration: 3.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf7InOut('hf7-tab3', 29, -38.6),
+      }),
+      // ---- NEW DISCORD card, top-right of the right panel (hf7InOut). ----
+      { id: 'shp-hf7-discord', type: 'shape', name: 'App · NEW DISCORD Card', shapeId: 'sharp-rect', boxW: 151, boxH: 118, fillColor: '#262626', fillOpacity: 100, strokeColor: '#262626', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: 26.95, y: -28.1, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-discord', 26.95, -28.1) },
+      makeTextOv({
+        id: 'txt-hf7-discord-t', text: 'NEW DISCORD',
+        fontFamily: 'Geist', fontSize: 13, fontWeight: 700, color: '#FFFFFF', align: 'left',
+        lineHeight: 1.15, x: 24.5, y: -31, startTime: 0.5, duration: 3.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf7InOut('hf7-discord-t', 24.5, -31),
+      }),
+      makeTextOv({
+        id: 'txt-hf7-discord-s', text: 'Post what you make',
+        fontFamily: 'Geist', fontSize: 8, fontWeight: 400, color: '#A1A1AA', align: 'left',
+        lineHeight: 1.15, x: 24.5, y: -28.5, startTime: 0.5, duration: 3.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf7InOut('hf7-discord-s', 24.5, -28.5),
+      }),
+      { id: 'shp-hf7-join', type: 'shape', name: 'App · Join Button', shapeId: 'pill', boxW: 60, boxH: 22, fillColor: '#3F3F46', fillOpacity: 100, strokeColor: '#3F3F46', strokeWidth: 0, cornerRadius: 11, rotation: 0, animStyle: 'none', x: 24.5, y: -25.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 3.1, speed: 1, animations: hf7InOut('hf7-join', 24.5, -25.5) },
+      makeTextOv({
+        id: 'txt-hf7-join', text: 'Join',
+        fontFamily: 'Geist', fontSize: 9, fontWeight: 600, color: '#E4E4E7', align: 'center',
+        lineHeight: 1.15, x: 24.5, y: -25.5, startTime: 0.5, duration: 3.1,
+        animation: 'none', kineticPreset: 'none',
+        animations: hf7InOut('hf7-join-t', 24.5, -25.5),
+      }),
+      // ---- Photo card (3.2-7.1s): sky-blue "photo" + green border, with
+      // 6 person placeholders (ref frame 0041: 6 people, front row big/low,
+      // back row small/high). Card re-measured: photo 52% x 54%, centre
+      // (50%, 50%); border ~2.7% thick. Grows in 3.2-3.7s; two blur pulses
+      // (5.3-5.8s, 6.2-6.4s). ----
+      { id: 'shp-hf7-photo', type: 'shape', name: 'Photo Card', shapeId: 'sharp-rect', boxW: 930, boxH: 545, fillColor: '#7EB6E8', fillOpacity: 100, strokeColor: '#10B981', strokeWidth: 44, cornerRadius: 4, rotation: 0, animStyle: 'none', x: 0.5, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-photo', 0.5, 0), ...hf7Blur('hf7-photo', 0.5, 0)] },
+      { id: 'shp-hf7-p2h', type: 'shape', name: 'Photo · Person 2 Head', shapeId: 'circle', boxW: 80, boxH: 80, fillColor: '#C68642', fillOpacity: 100, strokeColor: '#C68642', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -3, y: -11, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p2h', -3, -11), ...hf7Blur('hf7-p2h', -3, -11)] },
+      { id: 'shp-hf7-p2s', type: 'shape', name: 'Photo · Person 2 Body', shapeId: 'pill', boxW: 120, boxH: 65, fillColor: '#5C8A6B', fillOpacity: 100, strokeColor: '#5C8A6B', strokeWidth: 0, cornerRadius: 32, rotation: 0, animStyle: 'none', x: -3, y: 5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p2s', -3, 5), ...hf7Blur('hf7-p2s', -3, 5)] },
+      { id: 'shp-hf7-p5h', type: 'shape', name: 'Photo · Person 5 Head', shapeId: 'circle', boxW: 80, boxH: 80, fillColor: '#8D5524', fillOpacity: 100, strokeColor: '#8D5524', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 16, y: -8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p5h', 16, -8), ...hf7Blur('hf7-p5h', 16, -8)] },
+      { id: 'shp-hf7-p5s', type: 'shape', name: 'Photo · Person 5 Body', shapeId: 'pill', boxW: 120, boxH: 65, fillColor: '#F5F0E6', fillOpacity: 100, strokeColor: '#F5F0E6', strokeWidth: 0, cornerRadius: 32, rotation: 0, animStyle: 'none', x: 16, y: 6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p5s', 16, 6), ...hf7Blur('hf7-p5s', 16, 6)] },
+      { id: 'shp-hf7-p6h', type: 'shape', name: 'Photo · Person 6 Head', shapeId: 'circle', boxW: 80, boxH: 80, fillColor: '#E0AC69', fillOpacity: 100, strokeColor: '#E0AC69', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 23, y: -16, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p6h', 23, -16), ...hf7Blur('hf7-p6h', 23, -16)] },
+      { id: 'shp-hf7-p6s', type: 'shape', name: 'Photo · Person 6 Body', shapeId: 'pill', boxW: 120, boxH: 65, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 32, rotation: 0, animStyle: 'none', x: 23, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p6s', 23, 0), ...hf7Blur('hf7-p6s', 23, 0)] },
+      { id: 'shp-hf7-p1h', type: 'shape', name: 'Photo · Person 1 Head', shapeId: 'circle', boxW: 95, boxH: 95, fillColor: '#8D5524', fillOpacity: 100, strokeColor: '#8D5524', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -17, y: 5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p1h', -17, 5), ...hf7Blur('hf7-p1h', -17, 5)] },
+      { id: 'shp-hf7-p1s', type: 'shape', name: 'Photo · Person 1 Body', shapeId: 'pill', boxW: 140, boxH: 75, fillColor: '#E8E8E8', fillOpacity: 100, strokeColor: '#E8E8E8', strokeWidth: 0, cornerRadius: 37, rotation: 0, animStyle: 'none', x: -17, y: 22, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p1s', -17, 22), ...hf7Blur('hf7-p1s', -17, 22)] },
+      { id: 'shp-hf7-p3h', type: 'shape', name: 'Photo · Person 3 Head', shapeId: 'circle', boxW: 95, boxH: 95, fillColor: '#E0AC69', fillOpacity: 100, strokeColor: '#E0AC69', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 1, y: 11, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p3h', 1, 11), ...hf7Blur('hf7-p3h', 1, 11)] },
+      { id: 'shp-hf7-p3s', type: 'shape', name: 'Photo · Person 3 Body', shapeId: 'pill', boxW: 140, boxH: 75, fillColor: '#D8A7B1', fillOpacity: 100, strokeColor: '#D8A7B1', strokeWidth: 0, cornerRadius: 37, rotation: 0, animStyle: 'none', x: 1, y: 22, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p3s', 1, 22), ...hf7Blur('hf7-p3s', 1, 22)] },
+      { id: 'shp-hf7-p4h', type: 'shape', name: 'Photo · Person 4 Head', shapeId: 'circle', boxW: 95, boxH: 95, fillColor: '#C68642', fillOpacity: 100, strokeColor: '#C68642', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 11, y: 11, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p4h', 11, 11), ...hf7Blur('hf7-p4h', 11, 11)] },
+      { id: 'shp-hf7-p4s', type: 'shape', name: 'Photo · Person 4 Body', shapeId: 'pill', boxW: 140, boxH: 75, fillColor: '#3B4A5C', fillOpacity: 100, strokeColor: '#3B4A5C', strokeWidth: 0, cornerRadius: 37, rotation: 0, animStyle: 'none', x: 11, y: 22, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.2, duration: 3.9, speed: 1, animations: [...hf7Grow('hf7-p4s', 11, 22), ...hf7Blur('hf7-p4s', 11, 22)] },
+      // ---- "Hyper Effects" (3.8-7.1s): ref frame 0041 is a two-size lockup —
+      // big "Hyper" (x 17.7-53.9%, cap ~14.5%) and smaller "Effects"
+      // (x 54-82.7%, cap ~9%) on one baseline. Two overlays, same slide-in
+      // and blur pulses as the photo card. ----
+      makeTextOv({
+        id: 'txt-hf7-hyper1', text: 'Hyper',
+        fontFamily: 'Geist', fontSize: 200, fontWeight: 700, color: '#FFFFFF', align: 'center',
+        lineHeight: 1.15, letterSpacing: 0, x: -18.3, y: 6.7, startTime: 3.8, duration: 3.3,
         animation: 'none', kineticPreset: 'none',
         animations: [
-          { id: 'hf7-hyper-in', label: 'Slide In', startTime: 3.8, endTime: 4.1, easing: 'outCubic', from: { x: -60, y: 5.6, scale: 1, opacity: 0, blur: 0 }, to: { x: -2.2, y: 5.6, scale: 1, opacity: 1, blur: 0 } },
-          ...hf7Blur('hf7-hyper', -2.2, 5.6),
+          { id: 'hf7-hyper1-in', label: 'Slide In', startTime: 3.8, endTime: 4.1, easing: 'outCubic', from: { x: -78.3, y: 6.7, scale: 1, opacity: 0, blur: 0 }, to: { x: -18.3, y: 6.7, scale: 1, opacity: 1, blur: 0 } },
+          ...hf7Blur('hf7-hyper1', -18.3, 6.7),
+        ],
+      }),
+      makeTextOv({
+        id: 'txt-hf7-hyper2', text: 'Effects',
+        fontFamily: 'Geist', fontSize: 130, fontWeight: 700, color: '#FFFFFF', align: 'center',
+        lineHeight: 1.15, letterSpacing: 12, x: 17.5, y: 7.3, startTime: 3.8, duration: 3.3,
+        animation: 'none', kineticPreset: 'none',
+        animations: [
+          { id: 'hf7-hyper2-in', label: 'Slide In', startTime: 3.8, endTime: 4.1, easing: 'outCubic', from: { x: -42.5, y: 7.3, scale: 1, opacity: 0, blur: 0 }, to: { x: 17.5, y: 7.3, scale: 1, opacity: 1, blur: 0 } },
+          ...hf7Blur('hf7-hyper2', 17.5, 7.3),
         ],
       }),
       // ---- Fade to black (6.8-7.1s): full-frame black rect. ----
@@ -6397,13 +7881,7 @@ export const FULL_TEMPLATES = [
       animation: 'none', kineticPreset: 'none', autoContrast: false,
       animations: [...fomoIn('fomo-r1-week', -29.5, -37, 0.1, 0.4), ...fomoOutUp('fomo-r1-week', -29.5, -37, 1.6, 1.9)],
     }),
-    {
-      id: 'svg-fomo-r1-bars', type: 'svg', name: 'Rewards Phone 1 · Bar Chart', svgXml: fomoBarsSvg(),
-      boxW: 120, boxH: 60, strokeWidth: 0, color: '#6D6DF0', accentColor: '#6D6DF0', overrideColor: false, animStyle: 'none',
-      x: -16, y: -40, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
-      startTime: 0.1, duration: 1.8, speed: 1,
-      animations: [...fomoIn('fomo-r1-bars', -16, -40, 0.1, 0.4), ...fomoOutUp('fomo-r1-bars', -16, -40, 1.6, 1.9)],
-    },
+    ...fomoBarChartShapes('r1'),
     { id: 'shp-fomo-r1-link', type: 'shape', name: 'Rewards Phone 1 · Link Pill', shapeId: 'pill', boxW: 180, boxH: 28, fillColor: '#1C1C28', fillOpacity: 100, strokeColor: '#1C1C28', strokeWidth: 0, cornerRadius: 14, rotation: 0, animStyle: 'none', x: -25, y: -33.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.1, duration: 1.8, speed: 1, animations: [...fomoIn('fomo-r1-link', -25, -33.5, 0.1, 0.4), ...fomoOutUp('fomo-r1-link', -25, -33.5, 1.6, 1.9)] },
     makeTextOv({
       id: 'txt-fomo-r1-link', text: 'pulse.app/leo',
@@ -6437,10 +7915,16 @@ export const FULL_TEMPLATES = [
       animations: [...fomoIn('fomo-r1-claim-t', -21.5, -23.4, 0.1, 0.4), ...fomoOutUp('fomo-r1-claim-t', -21.5, -23.4, 1.6, 1.9)],
     }),
     // Coin logo floating left of rewards phone #1, drifting down-left.
-    { id: 'shp-fomo-coin-a', type: 'shape', name: 'Coin · Logo', shapeId: 'circle', boxW: 56, boxH: 56, fillColor: '#5B5BD6', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -38, y: -33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0.1, duration: 1.5, speed: 1, animations: [
+    {
+      id: 'img-fomo-coin-a', type: 'image', name: 'Coin · Logo', imageUrl: fomoPlaceholderImg('#5B5BD6'),
+      width: 56, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -38, y: -33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 0.1, duration: 1.5, speed: 1,
+      animations: [
       { id: 'fomo-coin-a-in', label: 'Rise In', startTime: 0.1, endTime: 0.4, easing: 'outCubic', from: { x: -38, y: 0, scale: 1.12, opacity: 0, blur: 4 }, to: { x: -38, y: -33, scale: 1, opacity: 1, blur: 0 } },
       { id: 'fomo-coin-a-drift', label: 'Drift', startTime: 0.4, endTime: 1.6, easing: 'outSine', from: { x: -38, y: -33, scale: 1, opacity: 1 }, to: { x: -40, y: -28, scale: 1, opacity: 1 } },
-    ] },
+    ],
+    },
     makeTextOv({
       id: 'txt-fomo-coin-a', text: 'p',
       fontFamily: 'Geist', fontSize: 28, fontWeight: 700, color: '#FFFFFF', align: 'center',
@@ -6460,7 +7944,13 @@ export const FULL_TEMPLATES = [
       lineHeight: 1.15, x: 19.2, y: -45.7, startTime: 0, duration: 2.65,
       animation: 'none', kineticPreset: 'none', animations: fomoOutUp('fomo-k-status', 19.2, -45.7, 2.35, 2.65),
     }),
-    { id: 'shp-fomo-k-av', type: 'shape', name: 'Kain Phone · Avatar', shapeId: 'circle', boxW: 40, boxH: 40, fillColor: '#7C3AED', fillOpacity: 100, strokeColor: '#7C3AED', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 18.4, y: -41.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.65, speed: 1, animations: fomoOutUp('fomo-k-av', 18.4, -41.2, 2.35, 2.65) },
+    {
+      id: 'img-fomo-k-av', type: 'image', name: 'Kain Phone · Avatar', imageUrl: fomoPlaceholderImg('#7C3AED'),
+      width: 40, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 0, strokeColor: '#7C3AED' },
+      x: 18.4, y: -41.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 0, duration: 2.65, speed: 1,
+      animations: fomoOutUp('fomo-k-av', 18.4, -41.2, 2.35, 2.65),
+    },
     makeTextOv({
       id: 'txt-fomo-k-av', text: 'K',
       fontFamily: 'Geist', fontSize: 20, fontWeight: 700, color: '#FFFFFF', align: 'center',
@@ -6580,13 +8070,55 @@ export const FULL_TEMPLATES = [
       animation: 'none', kineticPreset: 'none',
       animations: fomoOutUp('fomo-refer-a', -25, 0, 0.3, 0.5),
     }),
-    { id: 'shp-fomo-av-a1', type: 'shape', name: 'Refer Avatars · 1', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#F59E0B', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -40, y: -8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.5, speed: 1, animations: fomoOutUp('fomo-av-a1', -40, -8, 0.3, 0.5) },
-    { id: 'shp-fomo-av-a2', type: 'shape', name: 'Refer Avatars · 2', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#22C55E', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -30, y: -12, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.5, speed: 1, animations: fomoOutUp('fomo-av-a2', -30, -12, 0.3, 0.5) },
-    { id: 'shp-fomo-av-a3', type: 'shape', name: 'Refer Avatars · 3', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#EC4899', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -20, y: -12, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.5, speed: 1, animations: fomoOutUp('fomo-av-a3', -20, -12, 0.3, 0.5) },
-    { id: 'shp-fomo-av-a4', type: 'shape', name: 'Refer Avatars · 4', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#8B5CF6', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -10, y: -8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.5, speed: 1, animations: fomoOutUp('fomo-av-a4', -10, -8, 0.3, 0.5) },
-    { id: 'shp-fomo-av-a5', type: 'shape', name: 'Refer Avatars · 5', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#34D399', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -40, y: 8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.5, speed: 1, animations: fomoOutUp('fomo-av-a5', -40, 8, 0.3, 0.5) },
-    { id: 'shp-fomo-av-a6', type: 'shape', name: 'Refer Avatars · 6', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#F97316', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -10, y: 8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.5, speed: 1, animations: fomoOutUp('fomo-av-a6', -10, 8, 0.3, 0.5) },
-    { id: 'shp-fomo-av-a7', type: 'shape', name: 'Refer Avatars · 7', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#38BDF8', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -25, y: 12, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.5, speed: 1, animations: fomoOutUp('fomo-av-a7', -25, 12, 0.3, 0.5) },
+    {
+      id: 'img-fomo-av-a1', type: 'image', name: 'Refer Avatars · 1', imageUrl: fomoPlaceholderImg('#F59E0B'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -40, y: -8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 0, duration: 0.5, speed: 1,
+      animations: fomoOutUp('fomo-av-a1', -40, -8, 0.3, 0.5),
+    },
+    {
+      id: 'img-fomo-av-a2', type: 'image', name: 'Refer Avatars · 2', imageUrl: fomoPlaceholderImg('#22C55E'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -30, y: -12, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 0, duration: 0.5, speed: 1,
+      animations: fomoOutUp('fomo-av-a2', -30, -12, 0.3, 0.5),
+    },
+    {
+      id: 'img-fomo-av-a3', type: 'image', name: 'Refer Avatars · 3', imageUrl: fomoPlaceholderImg('#EC4899'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -20, y: -12, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 0, duration: 0.5, speed: 1,
+      animations: fomoOutUp('fomo-av-a3', -20, -12, 0.3, 0.5),
+    },
+    {
+      id: 'img-fomo-av-a4', type: 'image', name: 'Refer Avatars · 4', imageUrl: fomoPlaceholderImg('#8B5CF6'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -10, y: -8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 0, duration: 0.5, speed: 1,
+      animations: fomoOutUp('fomo-av-a4', -10, -8, 0.3, 0.5),
+    },
+    {
+      id: 'img-fomo-av-a5', type: 'image', name: 'Refer Avatars · 5', imageUrl: fomoPlaceholderImg('#34D399'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -40, y: 8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 0, duration: 0.5, speed: 1,
+      animations: fomoOutUp('fomo-av-a5', -40, 8, 0.3, 0.5),
+    },
+    {
+      id: 'img-fomo-av-a6', type: 'image', name: 'Refer Avatars · 6', imageUrl: fomoPlaceholderImg('#F97316'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -10, y: 8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 0, duration: 0.5, speed: 1,
+      animations: fomoOutUp('fomo-av-a6', -10, 8, 0.3, 0.5),
+    },
+    {
+      id: 'img-fomo-av-a7', type: 'image', name: 'Refer Avatars · 7', imageUrl: fomoPlaceholderImg('#38BDF8'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -25, y: 12, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 0, duration: 0.5, speed: 1,
+      animations: fomoOutUp('fomo-av-a7', -25, 12, 0.3, 0.5),
+    },
 
     // ============ E. "N referred" count, ML (0.4-2.6s, stepped) ============
     makeTextOv({
@@ -6618,18 +8150,36 @@ export const FULL_TEMPLATES = [
       animations: [...fomoFade('fomo-n4', -32, 0, 1.7, 1.8, false), ...fomoOutUp('fomo-n4', -32, 0, 2.4, 2.6)],
     }),
     // Count avatars sliding in from the right (staggered).
-    { id: 'shp-fomo-av-n1', type: 'shape', name: 'Count Avatars · 1', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#111827', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -20.1, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.3, duration: 1.3, speed: 1, animations: [
+    {
+      id: 'img-fomo-av-n1', type: 'image', name: 'Count Avatars · 1', imageUrl: fomoPlaceholderImg('#111827'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -20.1, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 1.3, duration: 1.3, speed: 1,
+      animations: [
       { id: 'fomo-av-n1-in', label: 'Slide In', startTime: 1.3, endTime: 1.6, easing: 'outCubic', from: { x: 15, y: 0, scale: 1, opacity: 0 }, to: { x: -20.1, y: 0, scale: 1, opacity: 1 } },
       ...fomoOutUp('fomo-av-n1', -20.1, 0, 2.4, 2.6),
-    ] },
-    { id: 'shp-fomo-av-n2', type: 'shape', name: 'Count Avatars · 2', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#F59E0B', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -19.5, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.5, duration: 1.1, speed: 1, animations: [
+    ],
+    },
+    {
+      id: 'img-fomo-av-n2', type: 'image', name: 'Count Avatars · 2', imageUrl: fomoPlaceholderImg('#F59E0B'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -19.5, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 1.5, duration: 1.1, speed: 1,
+      animations: [
       { id: 'fomo-av-n2-in', label: 'Slide In', startTime: 1.5, endTime: 1.8, easing: 'outCubic', from: { x: 15, y: 0, scale: 1, opacity: 0 }, to: { x: -19.5, y: 0, scale: 1, opacity: 1 } },
       ...fomoOutUp('fomo-av-n2', -19.5, 0, 2.4, 2.6),
-    ] },
-    { id: 'shp-fomo-av-n3', type: 'shape', name: 'Count Avatars · 3', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#38BDF8', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -19, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.6, duration: 1.0, speed: 1, animations: [
+    ],
+    },
+    {
+      id: 'img-fomo-av-n3', type: 'image', name: 'Count Avatars · 3', imageUrl: fomoPlaceholderImg('#38BDF8'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -19, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 1.6, duration: 1.0, speed: 1,
+      animations: [
       { id: 'fomo-av-n3-in', label: 'Slide In', startTime: 1.6, endTime: 1.9, easing: 'outCubic', from: { x: 15, y: 0, scale: 1, opacity: 0 }, to: { x: -19, y: 0, scale: 1, opacity: 1 } },
       ...fomoOutUp('fomo-av-n3', -19, 0, 2.4, 2.6),
-    ] },
+    ],
+    },
 
     // ============ F. Activity feed card, MR (0.0-3.2s) ============
     { id: 'shp-fomo-f1', type: 'shape', name: 'Feed · Card 1', shapeId: 'sharp-rect', boxW: 278, boxH: 110, fillColor: '#111118', fillOpacity: 100, strokeColor: '#2A2A33', strokeWidth: 1, cornerRadius: 16, rotation: 0, animStyle: 'none', x: 26.8, y: -8.35, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.7, speed: 1, animations: fomoFade('fomo-f1', 26.8, -8.35, 1.4, 1.7, true) },
@@ -6699,12 +8249,7 @@ export const FULL_TEMPLATES = [
       lineHeight: 1.15, x: -29.5, y: 29.7, startTime: 0, duration: 3.3,
       animation: 'none', kineticPreset: 'none', autoContrast: false, animations: fomoOutUp('fomo-r2-week', -29.5, 29.7, 3.0, 3.3),
     }),
-    {
-      id: 'svg-fomo-r2-bars', type: 'svg', name: 'Rewards Phone 2 · Bar Chart', svgXml: fomoBarsSvg(),
-      boxW: 120, boxH: 60, strokeWidth: 0, color: '#6D6DF0', accentColor: '#6D6DF0', overrideColor: false, animStyle: 'none',
-      x: -16, y: 26.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
-      startTime: 0, duration: 3.3, speed: 1, animations: fomoOutUp('fomo-r2-bars', -16, 26.7, 3.0, 3.3),
-    },
+    ...fomoBarChartShapes('r2'),
     { id: 'shp-fomo-r2-link', type: 'shape', name: 'Rewards Phone 2 · Link Pill', shapeId: 'pill', boxW: 180, boxH: 28, fillColor: '#1C1C28', fillOpacity: 100, strokeColor: '#1C1C28', strokeWidth: 0, cornerRadius: 14, rotation: 0, animStyle: 'none', x: -25, y: 33.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.3, speed: 1, animations: fomoOutUp('fomo-r2-link', -25, 33.2, 3.0, 3.3) },
     makeTextOv({
       id: 'txt-fomo-r2-link', text: 'pulse.app/leo',
@@ -6768,13 +8313,8 @@ export const FULL_TEMPLATES = [
       animation: 'none', kineticPreset: 'none', autoContrast: false,
       animations: [...fomoIn('fomo-h-chg', 20.5, 29.5, 0, 0.1), ...fomoOutUp('fomo-h-chg', 20.5, 29.5, 1.8, 1.9)],
     }),
-    {
-      id: 'svg-fomo-h-chart', type: 'svg', name: 'HYPE Phone · Candles', svgXml: fomoCandlesSvg(200, 150),
-      boxW: 200, boxH: 150, strokeWidth: 0, color: '#22C55E', accentColor: '#EF4444', overrideColor: false, animStyle: 'none',
-      x: 24.75, y: 38.75, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
-      startTime: 0, duration: 1.9, speed: 1,
-      animations: [...fomoIn('fomo-h-chart', 24.75, 38.75, 0, 0.1), ...fomoOutUp('fomo-h-chart', 24.75, 38.75, 1.8, 1.9)],
-    },
+    // HYPE candles split (Worker E): 20 wicks + 20 bodies + guide line.
+    ...fomoHypeCandleShapes(),
     makeTextOv({
       id: 'txt-fomo-h-axis', text: '18:00    30    06:00    12:00',
       fontFamily: 'Geist', fontSize: 11, fontWeight: 400, color: '#A1A1AA', align: 'center',
@@ -6797,7 +8337,13 @@ export const FULL_TEMPLATES = [
       { id: 'fomo-shine-sweep', label: 'Sweep', startTime: 2.6, endTime: 2.8, easing: 'inOutSine', from: { x: -32, y: -33.33, scale: 1, opacity: 0 }, to: { x: -25, y: -33.33, scale: 1, opacity: 1 } },
       { id: 'fomo-shine-fade', label: 'Fade Out', startTime: 2.8, endTime: 3.0, easing: 'inOutSine', from: { x: -25, y: -33.33, scale: 1, opacity: 1 }, to: { x: -18, y: -33.33, scale: 1, opacity: 0 } },
     ] },
-    { id: 'shp-fomo-coin-b', type: 'shape', name: 'Coin · Pill Coin', shapeId: 'circle', boxW: 56, boxH: 56, fillColor: '#5B5BD6', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -38, y: -26, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.6, duration: 1.9, speed: 1, animations: [...fomoIn('fomo-coin-b', -38, -26, 1.6, 1.9), ...fomoOutUp('fomo-coin-b', -38, -26, 3.2, 3.5)] },
+    {
+      id: 'img-fomo-coin-b', type: 'image', name: 'Coin · Pill Coin', imageUrl: fomoPlaceholderImg('#5B5BD6'),
+      width: 56, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -38, y: -26, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 1.6, duration: 1.9, speed: 1,
+      animations: [...fomoIn('fomo-coin-b', -38, -26, 1.6, 1.9), ...fomoOutUp('fomo-coin-b', -38, -26, 3.2, 3.5)],
+    },
     makeTextOv({
       id: 'txt-fomo-coin-b', text: 'p',
       fontFamily: 'Geist', fontSize: 28, fontWeight: 700, color: '#FFFFFF', align: 'center',
@@ -6808,7 +8354,13 @@ export const FULL_TEMPLATES = [
 
     // ============ J. Kain phone #2 + coins, MR (1.9-2.8s) ============
     { id: 'shp-fomo-k2-body', type: 'shape', name: 'Kain Phone 2 · Body', shapeId: 'sharp-rect', boxW: 242, boxH: 380, fillColor: '#0B0B12', fillOpacity: 100, strokeColor: '#3F3F46', strokeWidth: 2, cornerRadius: 40, rotation: 0, animStyle: 'none', x: 25.5, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 1.6, speed: 1, animations: [...fomoIn('fomo-k2-body', 25.5, 0, 1.1, 1.6), ...fomoOutUp('fomo-k2-body', 25.5, 0, 2.5, 2.7)] },
-    { id: 'shp-fomo-k2-av', type: 'shape', name: 'Kain Phone 2 · Avatar', shapeId: 'circle', boxW: 40, boxH: 40, fillColor: '#7C3AED', fillOpacity: 100, strokeColor: '#7C3AED', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 17.55, y: -13.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 1.6, speed: 1, animations: [...fomoIn('fomo-k2-av', 17.55, -13.4, 1.1, 1.6), ...fomoOutUp('fomo-k2-av', 17.55, -13.4, 2.5, 2.7)] },
+    {
+      id: 'img-fomo-k2-av', type: 'image', name: 'Kain Phone 2 · Avatar', imageUrl: fomoPlaceholderImg('#7C3AED'),
+      width: 40, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 0, strokeColor: '#7C3AED' },
+      x: 17.55, y: -13.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 1.1, duration: 1.6, speed: 1,
+      animations: [...fomoIn('fomo-k2-av', 17.55, -13.4, 1.1, 1.6), ...fomoOutUp('fomo-k2-av', 17.55, -13.4, 2.5, 2.7)],
+    },
     makeTextOv({
       id: 'txt-fomo-k2-av', text: 'K',
       fontFamily: 'Geist', fontSize: 20, fontWeight: 700, color: '#FFFFFF', align: 'center',
@@ -6867,40 +8419,50 @@ export const FULL_TEMPLATES = [
       animations: [...fomoIn('fomo-k2-thesis', 25.6, 13.2, 1.1, 1.6), ...fomoOutUp('fomo-k2-thesis', 25.6, 13.2, 2.5, 2.7)],
     }),
     // Floating coins around Kain phone #2 (drift outward 1.9-2.6s).
-    { id: 'shp-fomo-coin-c1', type: 'shape', name: 'Coin · SOL', shapeId: 'circle', boxW: 56, boxH: 56, fillColor: '#111827', fillOpacity: 100, strokeColor: '#14F195', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 8, y: -6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 1.6, speed: 1, animations: [
+    {
+      id: 'img-fomo-coin-c1', type: 'image', name: 'Coin · SOL', imageUrl: fomoPlaceholderImg('#111827'),
+      width: 56, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#14F195' },
+      x: 8, y: -6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 1.1, duration: 1.6, speed: 1,
+      animations: [
       { id: 'fomo-coin-c1-in', label: 'Rise In', startTime: 1.1, endTime: 1.6, easing: 'outCubic', from: { x: 20, y: 0, scale: 0.5, opacity: 0 }, to: { x: 8, y: -6, scale: 1, opacity: 1 } },
       { id: 'fomo-coin-c1-out', label: 'Scroll Out', startTime: 2.5, endTime: 2.7, easing: 'inCubic', from: { x: 8, y: -6, scale: 1, opacity: 1 }, to: { x: 8, y: -39.33, scale: 1, opacity: 0 } },
-    ] },
-    { id: 'shp-fomo-coin-c2', type: 'shape', name: 'Coin · BTC', shapeId: 'circle', boxW: 56, boxH: 56, fillColor: '#F7931A', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 42, y: 6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 1.6, speed: 1, animations: [
+    ],
+    },
+    {
+      id: 'img-fomo-coin-c2', type: 'image', name: 'Coin · BTC', imageUrl: fomoPlaceholderImg('#F7931A'),
+      width: 56, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: 42, y: 6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 1.1, duration: 1.6, speed: 1,
+      animations: [
       { id: 'fomo-coin-c2-in', label: 'Rise In', startTime: 1.1, endTime: 1.6, easing: 'outCubic', from: { x: 30, y: 0, scale: 0.5, opacity: 0 }, to: { x: 42, y: 6, scale: 1, opacity: 1 } },
       { id: 'fomo-coin-c2-out', label: 'Scroll Out', startTime: 2.5, endTime: 2.7, easing: 'inCubic', from: { x: 42, y: 6, scale: 1, opacity: 1 }, to: { x: 42, y: -27.33, scale: 1, opacity: 0 } },
-    ] },
-    { id: 'shp-fomo-coin-c3', type: 'shape', name: 'Coin · ETH', shapeId: 'circle', boxW: 56, boxH: 56, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#627EEA', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 44, y: -8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 1.6, speed: 1, animations: [
+    ],
+    },
+    {
+      id: 'img-fomo-coin-c3', type: 'image', name: 'Coin · ETH', imageUrl: fomoPlaceholderImg('#FFFFFF'),
+      width: 56, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#627EEA' },
+      x: 44, y: -8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 1.1, duration: 1.6, speed: 1,
+      animations: [
       { id: 'fomo-coin-c3-in', label: 'Rise In', startTime: 1.1, endTime: 1.6, easing: 'outCubic', from: { x: 30, y: 0, scale: 0.5, opacity: 0 }, to: { x: 44, y: -8, scale: 1, opacity: 1 } },
       { id: 'fomo-coin-c3-out', label: 'Scroll Out', startTime: 2.5, endTime: 2.7, easing: 'inCubic', from: { x: 44, y: -8, scale: 1, opacity: 1 }, to: { x: 44, y: -41.33, scale: 1, opacity: 0 } },
-    ] },
-    { id: 'shp-fomo-coin-c4', type: 'shape', name: 'Coin · Dice', shapeId: 'circle', boxW: 56, boxH: 56, fillColor: '#22C55E', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 6, y: 8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 1.6, speed: 1, animations: [
+    ],
+    },
+    {
+      id: 'img-fomo-coin-c4', type: 'image', name: 'Coin · Dice', imageUrl: fomoPlaceholderImg('#22C55E'),
+      width: 56, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: 6, y: 8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 1.1, duration: 1.6, speed: 1,
+      animations: [
       { id: 'fomo-coin-c4-in', label: 'Rise In', startTime: 1.1, endTime: 1.6, easing: 'outCubic', from: { x: 20, y: 0, scale: 0.5, opacity: 0 }, to: { x: 6, y: 8, scale: 1, opacity: 1 } },
       { id: 'fomo-coin-c4-out', label: 'Scroll Out', startTime: 2.5, endTime: 2.7, easing: 'inCubic', from: { x: 6, y: 8, scale: 1, opacity: 1 }, to: { x: 6, y: -25.33, scale: 1, opacity: 0 } },
-    ] },
+    ],
+    },
 
     // ============ K. Mark trade card + BTC candles, ML (2.6-4.0s) ============
-    {
-      id: 'svg-fomo-btc', type: 'svg', name: 'BTC Chart', svgXml: fomoCandlesTallSvg(180, 397),
-      boxW: 180, boxH: 397, strokeWidth: 0, color: '#22C55E', accentColor: '#EF4444', overrideColor: false, animStyle: 'none',
-      x: -42.45, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
-      startTime: 3.0, duration: 1.0, speed: 1,
-      animations: [
-        { id: 'fomo-btc-in', label: 'Slide In', startTime: 3.0, endTime: 3.5, easing: 'outCubic', from: { x: -56.7, y: 0, scale: 1, opacity: 0 }, to: { x: -42.45, y: 0, scale: 1, opacity: 1 } },
-      ],
-    },
-    {
-      id: 'svg-fomo-btc-line', type: 'svg', name: 'BTC · Dotted Line', svgXml: fomoDottedLineSvg(560),
-      boxW: 477, boxH: 8, color: '#22C55E', accentColor: '#22C55E', overrideColor: false, animStyle: 'none',
-      x: -29.9, y: 4.9, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
-      startTime: 3.0, duration: 1.0, speed: 1,
-      animations: fomoFade('fomo-btc-line', -29.9, 4.9, 3.0, 3.1, false),
-    },
+    ...fomoBtcCandleShapes(),
+    fomoBtcLineShape(),
     { id: 'shp-fomo-mark-glow', type: 'shape', name: 'Trade Card · Mark Glow', shapeId: 'circle', boxW: 150, boxH: 150, fillColor: '#3B82F6', fillOpacity: 30, strokeColor: '#3B82F6', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -30, y: -7.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.6, duration: 1.4, speed: 1, animations: [
       { id: 'fomo-mark-glow-in', label: 'Slide In', startTime: 2.6, endTime: 2.9, easing: 'outCubic', from: { x: -20, y: -7.6, scale: 1, opacity: 0, blur: 4 }, to: { x: -30, y: -7.6, scale: 1, opacity: 1, blur: 0 } },
     ] },
@@ -6956,8 +8518,20 @@ export const FULL_TEMPLATES = [
       animation: 'none', kineticPreset: 'none',
       animations: [...fomoOutUp('fomo-a-next-open', 21, 43.33, 0, 0.1), ...fomoIn('fomo-a-next', 21, 10, 2.5, 2.7)],
     }),
-    { id: 'shp-fomo-coin-d1', type: 'shape', name: 'Coin · Edge 1', shapeId: 'circle', boxW: 56, boxH: 56, fillColor: '#F7931A', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 44, y: 10, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.0, speed: 1, animations: [...fomoOutUp('fomo-coin-d1-open', 44, 43.33, 0, 0.1), ...fomoIn('fomo-coin-d1', 44, 10, 2.5, 2.7)] },
-    { id: 'shp-fomo-coin-d2', type: 'shape', name: 'Coin · Edge 2', shapeId: 'circle', boxW: 56, boxH: 56, fillColor: '#111827', fillOpacity: 100, strokeColor: '#14F195', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 3, y: -10, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.0, speed: 1, animations: [...fomoOutUp('fomo-coin-d2-open', 3, 23.33, 0, 0.1), ...fomoIn('fomo-coin-d2', 3, -10, 2.5, 2.7)] },
+    {
+      id: 'img-fomo-coin-d1', type: 'image', name: 'Coin · Edge 1', imageUrl: fomoPlaceholderImg('#F7931A'),
+      width: 56, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: 44, y: 10, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 0, duration: 4.0, speed: 1,
+      animations: [...fomoOutUp('fomo-coin-d1-open', 44, 43.33, 0, 0.1), ...fomoIn('fomo-coin-d1', 44, 10, 2.5, 2.7)],
+    },
+    {
+      id: 'img-fomo-coin-d2', type: 'image', name: 'Coin · Edge 2', imageUrl: fomoPlaceholderImg('#111827'),
+      width: 56, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#14F195' },
+      x: 3, y: -10, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 0, duration: 4.0, speed: 1,
+      animations: [...fomoOutUp('fomo-coin-d2-open', 3, 23.33, 0, 0.1), ...fomoIn('fomo-coin-d2', 3, -10, 2.5, 2.7)],
+    },
 
     // ============ M. Loop wrap: "refer users" TL + activity TR (3.3-4.0s) ============
     makeTextOv({
@@ -6967,13 +8541,55 @@ export const FULL_TEMPLATES = [
       animation: 'none', kineticPreset: 'none',
       animations: fomoIn('fomo-refer-b', -25, -33.33, 3.5, 3.8),
     }),
-    { id: 'shp-fomo-av-b1', type: 'shape', name: 'Refer Avatars B · 1', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#F59E0B', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -40, y: -41.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.5, duration: 0.5, speed: 1, animations: fomoIn('fomo-av-b1', -40, -41.33, 3.5, 3.8) },
-    { id: 'shp-fomo-av-b2', type: 'shape', name: 'Refer Avatars B · 2', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#22C55E', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -30, y: -45.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.5, duration: 0.5, speed: 1, animations: fomoIn('fomo-av-b2', -30, -45.33, 3.5, 3.8) },
-    { id: 'shp-fomo-av-b3', type: 'shape', name: 'Refer Avatars B · 3', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#EC4899', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -20, y: -45.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.5, duration: 0.5, speed: 1, animations: fomoIn('fomo-av-b3', -20, -45.33, 3.5, 3.8) },
-    { id: 'shp-fomo-av-b4', type: 'shape', name: 'Refer Avatars B · 4', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#8B5CF6', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -10, y: -41.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.5, duration: 0.5, speed: 1, animations: fomoIn('fomo-av-b4', -10, -41.33, 3.5, 3.8) },
-    { id: 'shp-fomo-av-b5', type: 'shape', name: 'Refer Avatars B · 5', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#34D399', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -40, y: -25.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.5, duration: 0.5, speed: 1, animations: fomoIn('fomo-av-b5', -40, -25.33, 3.5, 3.8) },
-    { id: 'shp-fomo-av-b6', type: 'shape', name: 'Refer Avatars B · 6', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#F97316', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -10, y: -25.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.5, duration: 0.5, speed: 1, animations: fomoIn('fomo-av-b6', -10, -25.33, 3.5, 3.8) },
-    { id: 'shp-fomo-av-b7', type: 'shape', name: 'Refer Avatars B · 7', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#38BDF8', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 3, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -25, y: -21.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 3.5, duration: 0.5, speed: 1, animations: fomoIn('fomo-av-b7', -25, -21.33, 3.5, 3.8) },
+    {
+      id: 'img-fomo-av-b1', type: 'image', name: 'Refer Avatars B · 1', imageUrl: fomoPlaceholderImg('#F59E0B'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -40, y: -41.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 3.5, duration: 0.5, speed: 1,
+      animations: fomoIn('fomo-av-b1', -40, -41.33, 3.5, 3.8),
+    },
+    {
+      id: 'img-fomo-av-b2', type: 'image', name: 'Refer Avatars B · 2', imageUrl: fomoPlaceholderImg('#22C55E'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -30, y: -45.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 3.5, duration: 0.5, speed: 1,
+      animations: fomoIn('fomo-av-b2', -30, -45.33, 3.5, 3.8),
+    },
+    {
+      id: 'img-fomo-av-b3', type: 'image', name: 'Refer Avatars B · 3', imageUrl: fomoPlaceholderImg('#EC4899'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -20, y: -45.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 3.5, duration: 0.5, speed: 1,
+      animations: fomoIn('fomo-av-b3', -20, -45.33, 3.5, 3.8),
+    },
+    {
+      id: 'img-fomo-av-b4', type: 'image', name: 'Refer Avatars B · 4', imageUrl: fomoPlaceholderImg('#8B5CF6'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -10, y: -41.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 3.5, duration: 0.5, speed: 1,
+      animations: fomoIn('fomo-av-b4', -10, -41.33, 3.5, 3.8),
+    },
+    {
+      id: 'img-fomo-av-b5', type: 'image', name: 'Refer Avatars B · 5', imageUrl: fomoPlaceholderImg('#34D399'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -40, y: -25.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 3.5, duration: 0.5, speed: 1,
+      animations: fomoIn('fomo-av-b5', -40, -25.33, 3.5, 3.8),
+    },
+    {
+      id: 'img-fomo-av-b6', type: 'image', name: 'Refer Avatars B · 6', imageUrl: fomoPlaceholderImg('#F97316'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -10, y: -25.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 3.5, duration: 0.5, speed: 1,
+      animations: fomoIn('fomo-av-b6', -10, -25.33, 3.5, 3.8),
+    },
+    {
+      id: 'img-fomo-av-b7', type: 'image', name: 'Refer Avatars B · 7', imageUrl: fomoPlaceholderImg('#38BDF8'),
+      width: 64, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 3, strokeColor: '#FFFFFF' },
+      x: -25, y: -21.33, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+      startTime: 3.5, duration: 0.5, speed: 1,
+      animations: fomoIn('fomo-av-b7', -25, -21.33, 3.5, 3.8),
+    },
     { id: 'shp-fomo-f3', type: 'shape', name: 'Feed · Card 3 (wrap)', shapeId: 'sharp-rect', boxW: 278, boxH: 110, fillColor: '#111118', fillOpacity: 100, strokeColor: '#2A2A33', strokeWidth: 1, cornerRadius: 16, rotation: 0, animStyle: 'none', x: 26.8, y: -42, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 2.8, duration: 1.2, speed: 1, animations: fomoIn('fomo-f3', 26.8, -42, 2.8, 3.1) },
     makeTextOv({
       id: 'txt-fomo-f3', text: 'kain  increased  4x Long  12m\nSPCX   $134.4K  at  $182.86',
@@ -7843,9 +9459,15 @@ export const FULL_TEMPLATES = [
       // Rise 0-0.5s (the ref is still rising at 0.4, settled by 0.7).
       // Fade-out moves with the BL beige wipe (1.4-1.5s, not 1.2-1.4:
       // the ref still shows the globe at t=1.4).
+      // REAL globe (W1 bug (b), 4 Dec 2026): NASA Blue Marble orthographic
+      // disc (public domain, rendered from the 4096x2048 equirectangular
+      // texture — see public/earth-disc.jpg) replaces the flat procedural
+      // csGlobeSvg. Image overlay, circle-clipped; width 768 keeps the
+      // verified 43.6-unit rendered diameter. Same position, scale and
+      // clips as the SVG it replaces.
       {
-        id: 'svg-cs3-globe', type: 'svg', name: 'Globe', svgXml: csGlobeSvg(),
-        boxW: 860, boxH: 860, strokeWidth: 0.27, color: '#0B1220', accentColor: '#D7E6F7', overrideColor: false, animStyle: 'none',
+        id: 'img-cs3-globe', type: 'image', name: 'Globe', imageUrl: '/earth-disc.jpg',
+        width: 768, clipMask: { shapeId: 'circle', animateMask: 'none', strokeWidth: 0 },
         x: -17.0, y: 37.0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
         startTime: 0, duration: 1.5, speed: 1,
         animations: [
@@ -7942,10 +9564,10 @@ export const FULL_TEMPLATES = [
       ] },
       {
         id: 'svg-cs3-coin', type: 'svg', name: 'Pill · Coin Dot Close', svgXml: csCoinSvg(),
-        boxW: 890, boxH: 500, strokeWidth: 0, color: '#1D7FD6', accentColor: '#1D7FD6', overrideColor: false, animStyle: 'none',
-        x: -25, y: 25, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
+        boxW: 34, boxH: 34, strokeWidth: 0, color: '#1D7FD6', accentColor: '#1D7FD6', overrideColor: false, animStyle: 'none',
+        x: -30.2, y: 24.9, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false,
         startTime: 1.4, duration: 0.6, speed: 1, animations: [
-        { id: 'cs3-coin-in', label: 'Fade In', startTime: 1.4, endTime: 1.6, easing: 'outCubic', from: { x: -25, y: 25, scale: 1, opacity: 0 }, to: { x: -25, y: 25, scale: 1, opacity: 1 } },
+        { id: 'cs3-coin-in', label: 'Fade In', startTime: 1.4, endTime: 1.6, easing: 'outCubic', from: { x: -30.2, y: 24.9, scale: 1, opacity: 0 }, to: { x: -30.2, y: 24.9, scale: 1, opacity: 1 } },
       ] },
       makeTextOv({
         id: 'txt-cs3-amt1', text: '+ $10.04',
@@ -8907,12 +10529,12 @@ export const FULL_TEMPLATES = [
         ],
       }),
       // ---- Generic mark + lockup (settle 0.0-0.9s, hold to 1.4s) ----
-      { id: 'shp-cs1-mark', type: 'shape', name: 'Lockup Mark', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -28, y: -1.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.4, speed: 1, animations: [
+      { id: 'shp-cs1-mark', type: 'shape', name: 'Lockup Mark', shapeId: 'circle', boxW: 70, boxH: 70, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -28, y: -1.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.4, speed: 1, animations: [
         { id: 'cs1-mark-in', label: 'Settle In', startTime: 0, endTime: 0.9, easing: 'outQuint', from: { x: -28, y: -1.5, scale: 1.4, opacity: 0, blur: 4 }, to: { x: -28, y: -1.5, scale: 1, opacity: 1, blur: 0 } },
       ] },
       makeTextOv({
         id: 'txt-cs1-lockup', text: 'Creator Studio',
-        fontFamily: 'Geist', fontSize: 118, fontWeight: 600, color: '#FFFFFF', align: 'center',
+        fontFamily: 'Geist', fontSize: 138, fontWeight: 600, color: '#FFFFFF', align: 'center',
         lineHeight: 1.15, x: 3, y: -1.5, startTime: 0, duration: 1.4,
         animation: 'none', kineticPreset: 'none', autoContrast: false,
         animations: [
@@ -8945,87 +10567,283 @@ export const FULL_TEMPLATES = [
     hideDevices: true,
     devices: [],
     overlays: [
-      { id: 'shp-cs2-t1', type: 'shape', name: 'Tile · Red Photo', shapeId: 'sharp-rect', boxW: 415, boxH: 195, fillColor: '#D43D2A', fillOpacity: 100, strokeColor: '#D43D2A', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -30.7, y: -36.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-t1', type: 'shape', name: 'Tile · Red Photo', shapeId: 'sharp-rect', boxW: 577, boxH: 271, fillColor: '#D43D2A', fillOpacity: 100, strokeColor: '#D43D2A', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -30.7, y: -36.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-t1-burst', label: 'Burst Out', startTime: 0.12, endTime: 0.37, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -30.7, y: -36.5, scale: 1, opacity: 1 } },
         { id: 'cs2-t1-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -30.7, y: -36.5, scale: 1, opacity: 1 }, to: { x: -38.7, y: -42.5, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-t2', type: 'shape', name: 'Tile · Pitch UI', shapeId: 'sharp-rect', boxW: 320, boxH: 165, fillColor: '#111827', fillOpacity: 100, strokeColor: '#111827', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -1.2, y: -38.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-ct1a', type: 'shape', name: 'Content · T1 Flower 1', shapeId: 'circle', boxW: 16, boxH: 16, fillColor: '#FDE68A', fillOpacity: 100, strokeColor: '#FDE68A', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -39.7, y: -41.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct1a-burst', label: 'Burst Out', startTime: 0.12, endTime: 0.37, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -39.7, y: -41.5, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct1a-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -39.7, y: -41.5, scale: 1, opacity: 1 }, to: { x: -47.7, y: -47.5, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct1b', type: 'shape', name: 'Content · T1 Flower 2', shapeId: 'circle', boxW: 16, boxH: 16, fillColor: '#FDE68A', fillOpacity: 100, strokeColor: '#FDE68A', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -32.7, y: -33.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct1b-burst', label: 'Burst Out', startTime: 0.12, endTime: 0.37, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -32.7, y: -33.5, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct1b-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -32.7, y: -33.5, scale: 1, opacity: 1 }, to: { x: -40.7, y: -39.5, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct1c', type: 'shape', name: 'Content · T1 Flower 3', shapeId: 'circle', boxW: 16, boxH: 16, fillColor: '#FDE68A', fillOpacity: 100, strokeColor: '#FDE68A', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -23.7, y: -42.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct1c-burst', label: 'Burst Out', startTime: 0.12, endTime: 0.37, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -23.7, y: -42.5, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct1c-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -23.7, y: -42.5, scale: 1, opacity: 1 }, to: { x: -31.7, y: -48.5, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct1d', type: 'shape', name: 'Content · T1 Dancer Head', shapeId: 'circle', boxW: 22, boxH: 22, fillColor: '#7F1D1D', fillOpacity: 100, strokeColor: '#7F1D1D', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -28.7, y: -40.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct1d-burst', label: 'Burst Out', startTime: 0.12, endTime: 0.37, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -28.7, y: -40.5, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct1d-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -28.7, y: -40.5, scale: 1, opacity: 1 }, to: { x: -36.7, y: -46.5, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct1e', type: 'shape', name: 'Content · T1 Dancer Body', shapeId: 'sharp-rect', boxW: 30, boxH: 60, fillColor: '#7F1D1D', fillOpacity: 100, strokeColor: '#7F1D1D', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -28.7, y: -32.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct1e-burst', label: 'Burst Out', startTime: 0.12, endTime: 0.37, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -28.7, y: -32.5, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct1e-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -28.7, y: -32.5, scale: 1, opacity: 1 }, to: { x: -36.7, y: -38.5, scale: 1.15, opacity: 0 } },
+      ] },
+
+      { id: 'shp-cs2-t2', type: 'shape', name: 'Tile · Pitch UI', shapeId: 'sharp-rect', boxW: 445, boxH: 229, fillColor: '#111827', fillOpacity: 100, strokeColor: '#111827', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -1.2, y: -38.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-t2-burst', label: 'Burst Out', startTime: 0.04, endTime: 0.29, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -1.2, y: -38.6, scale: 1, opacity: 1 } },
         { id: 'cs2-t2-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -1.2, y: -38.6, scale: 1, opacity: 1 }, to: { x: -9.2, y: -44.6, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-t3', type: 'shape', name: 'Tile · Charts UI', shapeId: 'sharp-rect', boxW: 340, boxH: 155, fillColor: '#E8E6DF', fillOpacity: 100, strokeColor: '#E8E6DF', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 31.6, y: -39.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-ct2a', type: 'shape', name: 'Content · T2 Text Line 1', shapeId: 'sharp-rect', boxW: 90, boxH: 8, fillColor: '#9CA3AF', fillOpacity: 100, strokeColor: '#9CA3AF', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: -7.2, y: -46.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct2a-burst', label: 'Burst Out', startTime: 0.04, endTime: 0.29, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -7.2, y: -46.6, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct2a-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -7.2, y: -46.6, scale: 1, opacity: 1 }, to: { x: -15.2, y: -52.6, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct2b', type: 'shape', name: 'Content · T2 Text Line 2', shapeId: 'sharp-rect', boxW: 90, boxH: 8, fillColor: '#9CA3AF', fillOpacity: 100, strokeColor: '#9CA3AF', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: -7.2, y: -41.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct2b-burst', label: 'Burst Out', startTime: 0.04, endTime: 0.29, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -7.2, y: -41.6, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct2b-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -7.2, y: -41.6, scale: 1, opacity: 1 }, to: { x: -15.2, y: -47.6, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct2c', type: 'shape', name: 'Content · T2 Text Line 3', shapeId: 'sharp-rect', boxW: 90, boxH: 8, fillColor: '#9CA3AF', fillOpacity: 100, strokeColor: '#9CA3AF', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: -7.2, y: -36.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct2c-burst', label: 'Burst Out', startTime: 0.04, endTime: 0.29, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -7.2, y: -36.6, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct2c-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -7.2, y: -36.6, scale: 1, opacity: 1 }, to: { x: -15.2, y: -42.6, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct2d', type: 'shape', name: 'Content · T2 Pitch Bar 1', shapeId: 'sharp-rect', boxW: 14, boxH: 50, fillColor: '#3B82F6', fillOpacity: 100, strokeColor: '#3B82F6', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: 6.8, y: -40.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct2d-burst', label: 'Burst Out', startTime: 0.04, endTime: 0.29, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 6.8, y: -40.6, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct2d-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 6.8, y: -40.6, scale: 1, opacity: 1 }, to: { x: -1.2, y: -46.6, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct2e', type: 'shape', name: 'Content · T2 Pitch Bar 2', shapeId: 'sharp-rect', boxW: 14, boxH: 70, fillColor: '#3B82F6', fillOpacity: 100, strokeColor: '#3B82F6', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: 9.8, y: -38.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct2e-burst', label: 'Burst Out', startTime: 0.04, endTime: 0.29, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 9.8, y: -38.6, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct2e-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 9.8, y: -38.6, scale: 1, opacity: 1 }, to: { x: 1.8, y: -44.6, scale: 1.15, opacity: 0 } },
+      ] },
+
+      { id: 'shp-cs2-t3', type: 'shape', name: 'Tile · Charts UI', shapeId: 'sharp-rect', boxW: 473, boxH: 216, fillColor: '#E8E6DF', fillOpacity: 100, strokeColor: '#E8E6DF', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 31.6, y: -39.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-t3-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 31.6, y: -39.3, scale: 1, opacity: 1 } },
         { id: 'cs2-t3-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 31.6, y: -39.3, scale: 1, opacity: 1 }, to: { x: 39.6, y: -45.3, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-t4', type: 'shape', name: 'Tile · Portrait', shapeId: 'sharp-rect', boxW: 210, boxH: 175, fillColor: '#7C2D12', fillOpacity: 100, strokeColor: '#7C2D12', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 17.2, y: -32.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-ct3a', type: 'shape', name: 'Content · T3 Chart Bar 1', shapeId: 'sharp-rect', boxW: 18, boxH: 40, fillColor: '#22C55E', fillOpacity: 100, strokeColor: '#22C55E', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: 23.6, y: -37.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct3a-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 23.6, y: -37.3, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct3a-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 23.6, y: -37.3, scale: 1, opacity: 1 }, to: { x: 31.6, y: -43.3, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct3b', type: 'shape', name: 'Content · T3 Chart Bar 2', shapeId: 'sharp-rect', boxW: 18, boxH: 60, fillColor: '#22C55E', fillOpacity: 100, strokeColor: '#22C55E', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: 28.6, y: -39.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct3b-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 28.6, y: -39.3, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct3b-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 28.6, y: -39.3, scale: 1, opacity: 1 }, to: { x: 36.6, y: -45.3, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct3c', type: 'shape', name: 'Content · T3 Chart Bar 3', shapeId: 'sharp-rect', boxW: 18, boxH: 80, fillColor: '#22C55E', fillOpacity: 100, strokeColor: '#22C55E', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: 33.6, y: -41.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct3c-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 33.6, y: -41.3, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct3c-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 33.6, y: -41.3, scale: 1, opacity: 1 }, to: { x: 41.6, y: -47.3, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct3d', type: 'shape', name: 'Content · T3 Axis', shapeId: 'sharp-rect', boxW: 120, boxH: 4, fillColor: '#9CA3AF', fillOpacity: 100, strokeColor: '#9CA3AF', strokeWidth: 0, cornerRadius: 2, rotation: 0, animStyle: 'none', x: 31.6, y: -33.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct3d-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 31.6, y: -33.3, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct3d-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 31.6, y: -33.3, scale: 1, opacity: 1 }, to: { x: 39.6, y: -39.3, scale: 1.15, opacity: 0 } },
+      ] },
+
+      { id: 'shp-cs2-t4', type: 'shape', name: 'Tile · Portrait', shapeId: 'sharp-rect', boxW: 292, boxH: 243, fillColor: '#7C2D12', fillOpacity: 100, strokeColor: '#7C2D12', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 17.2, y: -32.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-t4-burst', label: 'Burst Out', startTime: 0.06, endTime: 0.31, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 17.2, y: -32.4, scale: 1, opacity: 1 } },
         { id: 'cs2-t4-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 17.2, y: -32.4, scale: 1, opacity: 1 }, to: { x: 25.2, y: -38.4, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-t5', type: 'shape', name: 'Tile · Tablet', shapeId: 'sharp-rect', boxW: 145, boxH: 215, fillColor: '#F9A8D4', fillOpacity: 100, strokeColor: '#F9A8D4', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -44.4, y: -5.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-ct4a', type: 'shape', name: 'Content · T4 Portrait Head', shapeId: 'circle', boxW: 26, boxH: 26, fillColor: '#450A0A', fillOpacity: 100, strokeColor: '#450A0A', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 17.2, y: -37.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct4a-burst', label: 'Burst Out', startTime: 0.06, endTime: 0.31, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 17.2, y: -37.4, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct4a-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 17.2, y: -37.4, scale: 1, opacity: 1 }, to: { x: 25.2, y: -43.4, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct4b', type: 'shape', name: 'Content · T4 Portrait Shoulders', shapeId: 'sharp-rect', boxW: 60, boxH: 40, fillColor: '#450A0A', fillOpacity: 100, strokeColor: '#450A0A', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: 17.2, y: -27.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct4b-burst', label: 'Burst Out', startTime: 0.06, endTime: 0.31, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 17.2, y: -27.4, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct4b-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 17.2, y: -27.4, scale: 1, opacity: 1 }, to: { x: 25.2, y: -33.4, scale: 1.15, opacity: 0 } },
+      ] },
+
+      { id: 'shp-cs2-t5', type: 'shape', name: 'Tile · Tablet', shapeId: 'sharp-rect', boxW: 202, boxH: 299, fillColor: '#F9A8D4', fillOpacity: 100, strokeColor: '#F9A8D4', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -44.4, y: -5.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-t5-burst', label: 'Burst Out', startTime: 0.12, endTime: 0.37, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -44.4, y: -5.3, scale: 1, opacity: 1 } },
         { id: 'cs2-t5-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -44.4, y: -5.3, scale: 1, opacity: 1 }, to: { x: -52.4, y: -11.3, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-t6', type: 'shape', name: 'Tile · Filmstrip', shapeId: 'sharp-rect', boxW: 190, boxH: 150, fillColor: '#F59E0B', fillOpacity: 100, strokeColor: '#F59E0B', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -27.3, y: -0.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-ct5a', type: 'shape', name: 'Content · T5 Screen', shapeId: 'sharp-rect', boxW: 120, boxH: 160, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 6, rotation: 0, animStyle: 'none', x: -44.4, y: -5.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct5a-burst', label: 'Burst Out', startTime: 0.12, endTime: 0.37, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -44.4, y: -5.3, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct5a-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -44.4, y: -5.3, scale: 1, opacity: 1 }, to: { x: -52.4, y: -11.3, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct5b', type: 'shape', name: 'Content · T5 Dancer Red', shapeId: 'sharp-rect', boxW: 30, boxH: 50, fillColor: '#EF4444', fillOpacity: 100, strokeColor: '#EF4444', strokeWidth: 0, cornerRadius: 6, rotation: 0, animStyle: 'none', x: -47.4, y: -5.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct5b-burst', label: 'Burst Out', startTime: 0.12, endTime: 0.37, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -47.4, y: -5.3, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct5b-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -47.4, y: -5.3, scale: 1, opacity: 1 }, to: { x: -55.4, y: -11.3, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct5c', type: 'shape', name: 'Content · T5 Dancer Blue', shapeId: 'sharp-rect', boxW: 24, boxH: 40, fillColor: '#3B82F6', fillOpacity: 100, strokeColor: '#3B82F6', strokeWidth: 0, cornerRadius: 6, rotation: 0, animStyle: 'none', x: -40.4, y: -3.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct5c-burst', label: 'Burst Out', startTime: 0.12, endTime: 0.37, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -40.4, y: -3.3, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct5c-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -40.4, y: -3.3, scale: 1, opacity: 1 }, to: { x: -48.4, y: -9.3, scale: 1.15, opacity: 0 } },
+      ] },
+
+      { id: 'shp-cs2-t6', type: 'shape', name: 'Tile · Filmstrip', shapeId: 'sharp-rect', boxW: 264, boxH: 209, fillColor: '#F59E0B', fillOpacity: 100, strokeColor: '#F59E0B', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -27.3, y: -0.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-t6-burst', label: 'Burst Out', startTime: 0.02, endTime: 0.27, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -27.3, y: -0.7, scale: 1, opacity: 1 } },
         { id: 'cs2-t6-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -27.3, y: -0.7, scale: 1, opacity: 1 }, to: { x: -35.3, y: -6.7, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-t7', type: 'shape', name: 'Tile · Giraffe', shapeId: 'sharp-rect', boxW: 295, boxH: 245, fillColor: '#16A34A', fillOpacity: 100, strokeColor: '#16A34A', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -5.7, y: -11.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-ct6a', type: 'shape', name: 'Content · T6 Film Hole 1', shapeId: 'sharp-rect', boxW: 12, boxH: 12, fillColor: '#111827', fillOpacity: 100, strokeColor: '#111827', strokeWidth: 0, cornerRadius: 2, rotation: 0, animStyle: 'none', x: -33.3, y: -7.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct6a-burst', label: 'Burst Out', startTime: 0.02, endTime: 0.27, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -33.3, y: -7.7, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct6a-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -33.3, y: -7.7, scale: 1, opacity: 1 }, to: { x: -41.3, y: -13.7, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct6b', type: 'shape', name: 'Content · T6 Film Hole 2', shapeId: 'sharp-rect', boxW: 12, boxH: 12, fillColor: '#111827', fillOpacity: 100, strokeColor: '#111827', strokeWidth: 0, cornerRadius: 2, rotation: 0, animStyle: 'none', x: -27.3, y: -7.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct6b-burst', label: 'Burst Out', startTime: 0.02, endTime: 0.27, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -27.3, y: -7.7, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct6b-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -27.3, y: -7.7, scale: 1, opacity: 1 }, to: { x: -35.3, y: -13.7, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct6c', type: 'shape', name: 'Content · T6 Film Hole 3', shapeId: 'sharp-rect', boxW: 12, boxH: 12, fillColor: '#111827', fillOpacity: 100, strokeColor: '#111827', strokeWidth: 0, cornerRadius: 2, rotation: 0, animStyle: 'none', x: -21.3, y: -7.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct6c-burst', label: 'Burst Out', startTime: 0.02, endTime: 0.27, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -21.3, y: -7.7, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct6c-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -21.3, y: -7.7, scale: 1, opacity: 1 }, to: { x: -29.3, y: -13.7, scale: 1.15, opacity: 0 } },
+      ] },
+
+      { id: 'shp-cs2-t7', type: 'shape', name: 'Tile · Giraffe', shapeId: 'sharp-rect', boxW: 410, boxH: 341, fillColor: '#16A34A', fillOpacity: 100, strokeColor: '#16A34A', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -5.7, y: -11.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-t7-burst', label: 'Burst Out', startTime: 0.0, endTime: 0.25, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -5.7, y: -11.5, scale: 1, opacity: 1 } },
         { id: 'cs2-t7-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -5.7, y: -11.5, scale: 1, opacity: 1 }, to: { x: -13.7, y: -17.5, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-t8', type: 'shape', name: 'Tile · Man Sitting', shapeId: 'sharp-rect', boxW: 360, boxH: 270, fillColor: '#64748B', fillOpacity: 100, strokeColor: '#64748B', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 24.6, y: -4.9, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-ct7a', type: 'shape', name: 'Content · T7 Giraffe Body', shapeId: 'sharp-rect', boxW: 90, boxH: 55, fillColor: '#F59E0B', fillOpacity: 100, strokeColor: '#F59E0B', strokeWidth: 0, cornerRadius: 16, rotation: 0, animStyle: 'none', x: -5.7, y: -9.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct7a-burst', label: 'Burst Out', startTime: 0, endTime: 0.25, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -5.7, y: -9.5, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct7a-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -5.7, y: -9.5, scale: 1, opacity: 1 }, to: { x: -13.7, y: -15.5, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct7b', type: 'shape', name: 'Content · T7 Giraffe Neck', shapeId: 'sharp-rect', boxW: 18, boxH: 60, fillColor: '#F59E0B', fillOpacity: 100, strokeColor: '#F59E0B', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: -0.7, y: -17.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct7b-burst', label: 'Burst Out', startTime: 0, endTime: 0.25, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -0.7, y: -17.5, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct7b-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -0.7, y: -17.5, scale: 1, opacity: 1 }, to: { x: -8.7, y: -23.5, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct7c', type: 'shape', name: 'Content · T7 Spot 1', shapeId: 'circle', boxW: 10, boxH: 10, fillColor: '#92400E', fillOpacity: 100, strokeColor: '#92400E', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -8.7, y: -11.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct7c-burst', label: 'Burst Out', startTime: 0, endTime: 0.25, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -8.7, y: -11.5, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct7c-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -8.7, y: -11.5, scale: 1, opacity: 1 }, to: { x: -16.7, y: -17.5, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct7d', type: 'shape', name: 'Content · T7 Spot 2', shapeId: 'circle', boxW: 10, boxH: 10, fillColor: '#92400E', fillOpacity: 100, strokeColor: '#92400E', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -4.7, y: -7.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct7d-burst', label: 'Burst Out', startTime: 0, endTime: 0.25, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -4.7, y: -7.5, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct7d-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -4.7, y: -7.5, scale: 1, opacity: 1 }, to: { x: -12.7, y: -13.5, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct7e', type: 'shape', name: 'Content · T7 Spot 3', shapeId: 'circle', boxW: 10, boxH: 10, fillColor: '#92400E', fillOpacity: 100, strokeColor: '#92400E', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -11.7, y: -7.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct7e-burst', label: 'Burst Out', startTime: 0, endTime: 0.25, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -11.7, y: -7.5, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct7e-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -11.7, y: -7.5, scale: 1, opacity: 1 }, to: { x: -19.7, y: -13.5, scale: 1.15, opacity: 0 } },
+      ] },
+
+      { id: 'shp-cs2-t8', type: 'shape', name: 'Tile · Man Sitting', shapeId: 'sharp-rect', boxW: 501, boxH: 375, fillColor: '#64748B', fillOpacity: 100, strokeColor: '#64748B', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 24.6, y: -4.9, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-t8-burst', label: 'Burst Out', startTime: 0.14, endTime: 0.39, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 24.6, y: -4.9, scale: 1, opacity: 1 } },
         { id: 'cs2-t8-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 24.6, y: -4.9, scale: 1, opacity: 1 }, to: { x: 32.6, y: -10.9, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-t9', type: 'shape', name: 'Tile · Edge Strip', shapeId: 'sharp-rect', boxW: 65, boxH: 230, fillColor: '#D6CDB8', fillOpacity: 100, strokeColor: '#D6CDB8', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 47.4, y: -7.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-ct8a', type: 'shape', name: 'Content · T8 Head', shapeId: 'circle', boxW: 28, boxH: 28, fillColor: '#E5E7EB', fillOpacity: 100, strokeColor: '#E5E7EB', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 20.6, y: -11.9, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct8a-burst', label: 'Burst Out', startTime: 0.14, endTime: 0.39, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 20.6, y: -11.9, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct8a-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 20.6, y: -11.9, scale: 1, opacity: 1 }, to: { x: 28.6, y: -17.9, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct8b', type: 'shape', name: 'Content · T8 Jacket', shapeId: 'sharp-rect', boxW: 80, boxH: 90, fillColor: '#E5E7EB', fillOpacity: 100, strokeColor: '#E5E7EB', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', x: 22.6, y: -0.9, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct8b-burst', label: 'Burst Out', startTime: 0.14, endTime: 0.39, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 22.6, y: -0.9, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct8b-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 22.6, y: -0.9, scale: 1, opacity: 1 }, to: { x: 30.6, y: -6.9, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct8c', type: 'shape', name: 'Content · T8 Pants', shapeId: 'sharp-rect', boxW: 70, boxH: 40, fillColor: '#1F2937', fillOpacity: 100, strokeColor: '#1F2937', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', x: 24.6, y: 7.1, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct8c-burst', label: 'Burst Out', startTime: 0.14, endTime: 0.39, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 24.6, y: 7.1, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct8c-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 24.6, y: 7.1, scale: 1, opacity: 1 }, to: { x: 32.6, y: 1.1, scale: 1.15, opacity: 0 } },
+      ] },
+
+      { id: 'shp-cs2-t9', type: 'shape', name: 'Tile · Edge Strip', shapeId: 'sharp-rect', boxW: 90, boxH: 320, fillColor: '#D6CDB8', fillOpacity: 100, strokeColor: '#D6CDB8', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 47.4, y: -7.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-t9-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 47.4, y: -7.6, scale: 1, opacity: 1 } },
         { id: 'cs2-t9-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 47.4, y: -7.6, scale: 1, opacity: 1 }, to: { x: 55.4, y: -13.6, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-t10', type: 'shape', name: 'Tile · EQ UI', shapeId: 'sharp-rect', boxW: 440, boxH: 255, fillColor: '#1F2937', fillOpacity: 100, strokeColor: '#1F2937', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -32.8, y: 32.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-t10', type: 'shape', name: 'Tile · EQ UI', shapeId: 'sharp-rect', boxW: 612, boxH: 355, fillColor: '#1F2937', fillOpacity: 100, strokeColor: '#1F2937', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -32.8, y: 32.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-t10-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -32.8, y: 32.2, scale: 1, opacity: 1 } },
         { id: 'cs2-t10-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -32.8, y: 32.2, scale: 1, opacity: 1 }, to: { x: -40.8, y: 38.2, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-t11', type: 'shape', name: 'Tile · Pink Stage', shapeId: 'sharp-rect', boxW: 295, boxH: 170, fillColor: '#DB2777', fillOpacity: 100, strokeColor: '#DB2777', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -15.1, y: 34.0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-ct10a', type: 'shape', name: 'Content · T10 EQ Bar 1', shapeId: 'sharp-rect', boxW: 16, boxH: 40, fillColor: '#22C55E', fillOpacity: 100, strokeColor: '#22C55E', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: -42.8, y: 32.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct10a-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -42.8, y: 32.2, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct10a-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -42.8, y: 32.2, scale: 1, opacity: 1 }, to: { x: -50.8, y: 38.2, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct10b', type: 'shape', name: 'Content · T10 EQ Bar 2', shapeId: 'sharp-rect', boxW: 16, boxH: 70, fillColor: '#06B6D4', fillOpacity: 100, strokeColor: '#06B6D4', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: -37.8, y: 32.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct10b-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -37.8, y: 32.2, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct10b-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -37.8, y: 32.2, scale: 1, opacity: 1 }, to: { x: -45.8, y: 38.2, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct10c', type: 'shape', name: 'Content · T10 EQ Bar 3', shapeId: 'sharp-rect', boxW: 16, boxH: 55, fillColor: '#3B82F6', fillOpacity: 100, strokeColor: '#3B82F6', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: -32.8, y: 32.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct10c-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -32.8, y: 32.2, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct10c-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -32.8, y: 32.2, scale: 1, opacity: 1 }, to: { x: -40.8, y: 38.2, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct10d', type: 'shape', name: 'Content · T10 EQ Bar 4', shapeId: 'sharp-rect', boxW: 16, boxH: 85, fillColor: '#22C55E', fillOpacity: 100, strokeColor: '#22C55E', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: -27.8, y: 32.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct10d-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -27.8, y: 32.2, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct10d-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -27.8, y: 32.2, scale: 1, opacity: 1 }, to: { x: -35.8, y: 38.2, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct10e', type: 'shape', name: 'Content · T10 EQ Bar 5', shapeId: 'sharp-rect', boxW: 16, boxH: 45, fillColor: '#06B6D4', fillOpacity: 100, strokeColor: '#06B6D4', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: -22.8, y: 32.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct10e-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -22.8, y: 32.2, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct10e-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -22.8, y: 32.2, scale: 1, opacity: 1 }, to: { x: -30.8, y: 38.2, scale: 1.15, opacity: 0 } },
+      ] },
+
+      { id: 'shp-cs2-t11', type: 'shape', name: 'Tile · Pink Stage', shapeId: 'sharp-rect', boxW: 410, boxH: 236, fillColor: '#DB2777', fillOpacity: 100, strokeColor: '#DB2777', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -15.1, y: 34.0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-t11-burst', label: 'Burst Out', startTime: 0.1, endTime: 0.35, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -15.1, y: 34.0, scale: 1, opacity: 1 } },
         { id: 'cs2-t11-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -15.1, y: 34.0, scale: 1, opacity: 1 }, to: { x: -23.1, y: 40.0, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-t12', type: 'shape', name: 'Tile · DAW UI', shapeId: 'sharp-rect', boxW: 310, boxH: 205, fillColor: '#111827', fillOpacity: 100, strokeColor: '#111827', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 8.6, y: 24.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-ct11a', type: 'shape', name: 'Content · T11 Dancer Head', shapeId: 'circle', boxW: 20, boxH: 20, fillColor: '#1E1B4B', fillOpacity: 100, strokeColor: '#1E1B4B', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: -15.1, y: 28, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct11a-burst', label: 'Burst Out', startTime: 0.1, endTime: 0.35, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -15.1, y: 28, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct11a-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -15.1, y: 28, scale: 1, opacity: 1 }, to: { x: -23.1, y: 34, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct11b', type: 'shape', name: 'Content · T11 Dancer Body', shapeId: 'sharp-rect', boxW: 28, boxH: 70, fillColor: '#1E1B4B', fillOpacity: 100, strokeColor: '#1E1B4B', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -15.1, y: 37, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct11b-burst', label: 'Burst Out', startTime: 0.1, endTime: 0.35, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -15.1, y: 37, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct11b-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -15.1, y: 37, scale: 1, opacity: 1 }, to: { x: -23.1, y: 43, scale: 1.15, opacity: 0 } },
+      ] },
+
+      { id: 'shp-cs2-t12', type: 'shape', name: 'Tile · DAW UI', shapeId: 'sharp-rect', boxW: 431, boxH: 285, fillColor: '#111827', fillOpacity: 100, strokeColor: '#111827', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 8.6, y: 24.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-t12-burst', label: 'Burst Out', startTime: 0.08, endTime: 0.33, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 8.6, y: 24.6, scale: 1, opacity: 1 } },
         { id: 'cs2-t12-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 8.6, y: 24.6, scale: 1, opacity: 1 }, to: { x: 16.6, y: 30.6, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-t13', type: 'shape', name: 'Tile · Photo Grid', shapeId: 'sharp-rect', boxW: 315, boxH: 220, fillColor: '#3B82F6', fillOpacity: 100, strokeColor: '#3B82F6', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 37.7, y: 34.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-ct12a', type: 'shape', name: 'Content · T12 Fader 1', shapeId: 'sharp-rect', boxW: 4, boxH: 70, fillColor: '#6B7280', fillOpacity: 100, strokeColor: '#6B7280', strokeWidth: 0, cornerRadius: 2, rotation: 0, animStyle: 'none', x: 0.6, y: 24.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct12a-burst', label: 'Burst Out', startTime: 0.08, endTime: 0.33, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 0.6, y: 24.6, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct12a-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 0.6, y: 24.6, scale: 1, opacity: 1 }, to: { x: 8.6, y: 30.6, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct12b', type: 'shape', name: 'Content · T12 Fader 2', shapeId: 'sharp-rect', boxW: 4, boxH: 70, fillColor: '#6B7280', fillOpacity: 100, strokeColor: '#6B7280', strokeWidth: 0, cornerRadius: 2, rotation: 0, animStyle: 'none', x: 8.6, y: 24.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct12b-burst', label: 'Burst Out', startTime: 0.08, endTime: 0.33, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 8.6, y: 24.6, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct12b-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 8.6, y: 24.6, scale: 1, opacity: 1 }, to: { x: 16.6, y: 30.6, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct12c', type: 'shape', name: 'Content · T12 Fader 3', shapeId: 'sharp-rect', boxW: 4, boxH: 70, fillColor: '#6B7280', fillOpacity: 100, strokeColor: '#6B7280', strokeWidth: 0, cornerRadius: 2, rotation: 0, animStyle: 'none', x: 16.6, y: 24.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct12c-burst', label: 'Burst Out', startTime: 0.08, endTime: 0.33, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 16.6, y: 24.6, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct12c-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 16.6, y: 24.6, scale: 1, opacity: 1 }, to: { x: 24.6, y: 30.6, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct12d', type: 'shape', name: 'Content · T12 Knob 1', shapeId: 'circle', boxW: 12, boxH: 12, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 0.6, y: 21.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct12d-burst', label: 'Burst Out', startTime: 0.08, endTime: 0.33, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 0.6, y: 21.6, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct12d-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 0.6, y: 21.6, scale: 1, opacity: 1 }, to: { x: 8.6, y: 27.6, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct12e', type: 'shape', name: 'Content · T12 Knob 2', shapeId: 'circle', boxW: 12, boxH: 12, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 8.6, y: 26.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct12e-burst', label: 'Burst Out', startTime: 0.08, endTime: 0.33, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 8.6, y: 26.6, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct12e-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 8.6, y: 26.6, scale: 1, opacity: 1 }, to: { x: 16.6, y: 32.6, scale: 1.15, opacity: 0 } },
+      ] },
+
+      { id: 'shp-cs2-t13', type: 'shape', name: 'Tile · Photo Grid', shapeId: 'sharp-rect', boxW: 438, boxH: 306, fillColor: '#3B82F6', fillOpacity: 100, strokeColor: '#3B82F6', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 37.7, y: 34.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-t13-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 37.7, y: 34.7, scale: 1, opacity: 1 } },
         { id: 'cs2-t13-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 37.7, y: 34.7, scale: 1, opacity: 1 }, to: { x: 45.7, y: 40.7, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-m2', type: 'shape', name: 'Motif · Pitch Bars', shapeId: 'sharp-rect', boxW: 120, boxH: 24, fillColor: '#3B82F6', fillOpacity: 100, strokeColor: '#3B82F6', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -1.2, y: -38.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-ct13a', type: 'shape', name: 'Content · T13 Cell 1', shapeId: 'sharp-rect', boxW: 60, boxH: 60, fillColor: '#93C5FD', fillOpacity: 100, strokeColor: '#93C5FD', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: 31.7, y: 29.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct13a-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 31.7, y: 29.7, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct13a-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 31.7, y: 29.7, scale: 1, opacity: 1 }, to: { x: 39.7, y: 35.7, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct13b', type: 'shape', name: 'Content · T13 Cell 2', shapeId: 'sharp-rect', boxW: 60, boxH: 60, fillColor: '#BFDBFE', fillOpacity: 100, strokeColor: '#BFDBFE', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: 43.7, y: 29.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct13b-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 43.7, y: 29.7, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct13b-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 43.7, y: 29.7, scale: 1, opacity: 1 }, to: { x: 51.7, y: 35.7, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct13c', type: 'shape', name: 'Content · T13 Cell 3', shapeId: 'sharp-rect', boxW: 60, boxH: 60, fillColor: '#60A5FA', fillOpacity: 100, strokeColor: '#60A5FA', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: 31.7, y: 39.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct13c-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 31.7, y: 39.7, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct13c-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 31.7, y: 39.7, scale: 1, opacity: 1 }, to: { x: 39.7, y: 45.7, scale: 1.15, opacity: 0 } },
+      ] },
+      { id: 'shp-cs2-ct13d', type: 'shape', name: 'Content · T13 Cell 4', shapeId: 'sharp-rect', boxW: 60, boxH: 60, fillColor: '#DBEAFE', fillOpacity: 100, strokeColor: '#DBEAFE', strokeWidth: 0, cornerRadius: 4, rotation: 0, animStyle: 'none', x: 43.7, y: 39.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'cs2-ct13d-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 43.7, y: 39.7, scale: 1, opacity: 1 } },
+        { id: 'cs2-ct13d-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 43.7, y: 39.7, scale: 1, opacity: 1 }, to: { x: 51.7, y: 45.7, scale: 1.15, opacity: 0 } },
+      ] },
+
+      { id: 'shp-cs2-m2', type: 'shape', name: 'Motif · Pitch Bars', shapeId: 'sharp-rect', boxW: 167, boxH: 33, fillColor: '#3B82F6', fillOpacity: 100, strokeColor: '#3B82F6', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -1.2, y: -38.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-m2-burst', label: 'Burst Out', startTime: 0.04, endTime: 0.29, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -1.2, y: -38.6, scale: 1, opacity: 1 } },
         { id: 'cs2-m2-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -1.2, y: -38.6, scale: 1, opacity: 1 }, to: { x: -9.2, y: -44.6, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-m3', type: 'shape', name: 'Motif · Chart Bar', shapeId: 'sharp-rect', boxW: 110, boxH: 28, fillColor: '#22C55E', fillOpacity: 100, strokeColor: '#22C55E', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 31.6, y: -39.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-m3', type: 'shape', name: 'Motif · Chart Bar', shapeId: 'sharp-rect', boxW: 153, boxH: 39, fillColor: '#22C55E', fillOpacity: 100, strokeColor: '#22C55E', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: 31.6, y: -39.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-m3-burst', label: 'Burst Out', startTime: 0.15, endTime: 0.4, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 31.6, y: -39.3, scale: 1, opacity: 1 } },
         { id: 'cs2-m3-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 31.6, y: -39.3, scale: 1, opacity: 1 }, to: { x: 39.6, y: -45.3, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-m6', type: 'shape', name: 'Motif · Film Frame', shapeId: 'pill', boxW: 90, boxH: 20, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -27.3, y: -0.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-m6', type: 'shape', name: 'Motif · Film Frame', shapeId: 'pill', boxW: 125, boxH: 28, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 10, rotation: 0, animStyle: 'none', x: -27.3, y: -0.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-m6-burst', label: 'Burst Out', startTime: 0.02, endTime: 0.27, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: -27.3, y: -0.7, scale: 1, opacity: 1 } },
         { id: 'cs2-m6-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: -27.3, y: -0.7, scale: 1, opacity: 1 }, to: { x: -35.3, y: -6.7, scale: 1.15, opacity: 0 } },
       ] },
 
-      { id: 'shp-cs2-m12', type: 'shape', name: 'Motif · DAW Knob', shapeId: 'circle', boxW: 40, boxH: 40, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 8.6, y: 24.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+      { id: 'shp-cs2-m12', type: 'shape', name: 'Motif · DAW Knob', shapeId: 'circle', boxW: 56, boxH: 56, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', x: 8.6, y: 24.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
         { id: 'cs2-m12-burst', label: 'Burst Out', startTime: 0.08, endTime: 0.33, easing: 'outCubic', from: { x: 0, y: 0, scale: 0.15, opacity: 0 }, to: { x: 8.6, y: 24.6, scale: 1, opacity: 1 } },
         { id: 'cs2-m12-exit', label: 'Fly Off', startTime: 1.65, endTime: 1.8, easing: 'linear', from: { x: 8.6, y: 24.6, scale: 1, opacity: 1 }, to: { x: 16.6, y: 30.6, scale: 1.15, opacity: 0 } },
       ] },
@@ -9062,16 +10880,16 @@ export const FULL_TEMPLATES = [
         animation: 'none', kineticPreset: 'none', autoContrast: false,
         animations: [
           { id: 'cs3-one-in', label: 'Slide In', startTime: 0, endTime: 0.35, easing: 'outCubic', from: { x: -22, y: 0, scale: 1, opacity: 0 }, to: { x: -1, y: 0, scale: 1, opacity: 1 } },
-          { id: 'cs3-one-left', label: 'Slide Left', startTime: 0.6, endTime: 0.7, easing: 'linear', from: { x: -1, y: 0, scale: 1, opacity: 1 }, to: { x: -18.7, y: 0, scale: 1, opacity: 1 } },
+          { id: 'cs3-one-left', label: 'Slide Left', startTime: 0.5, endTime: 0.6, easing: 'linear', from: { x: -1, y: 0, scale: 1, opacity: 1 }, to: { x: -18.7, y: 0, scale: 1, opacity: 1 } },
         ],
       }),
       makeTextOv({
         id: 'txt-cs3-sub', text: 'subscription.',
         fontFamily: 'Geist', fontSize: 108, fontWeight: 600, color: '#FFFFFF', align: 'center',
-        lineHeight: 1.15, x: 9.3, y: 0, startTime: 0.7, duration: 0.4,
+        lineHeight: 1.15, x: 9.3, y: 0, startTime: 0.6, duration: 0.4,
         animation: 'none', kineticPreset: 'none', autoContrast: false,
         animations: [
-          { id: 'cs3-sub-in', label: 'Slide In', startTime: 0.7, endTime: 0.85, easing: 'outCubic', from: { x: 14, y: 0, scale: 1, opacity: 0 }, to: { x: 9.3, y: 0, scale: 1, opacity: 1 } },
+          { id: 'cs3-sub-in', label: 'Slide In', startTime: 0.6, endTime: 0.7, easing: 'outCubic', from: { x: 14, y: 0, scale: 1, opacity: 0 }, to: { x: 9.3, y: 0, scale: 1, opacity: 1 } },
         ],
       }),
       makeTextOv({
@@ -9087,10 +10905,10 @@ export const FULL_TEMPLATES = [
       makeTextOv({
         id: 'txt-cs3-creat', text: 'creativity.',
         fontFamily: 'Geist', fontSize: 108, fontWeight: 600, color: '#FFFFFF', align: 'center',
-        lineHeight: 1.15, x: 13.8, y: 0, startTime: 1.6, duration: 0.7,
+        lineHeight: 1.15, x: 13.8, y: 0, startTime: 1.5, duration: 0.7,
         animation: 'none', kineticPreset: 'none', autoContrast: false,
         animations: [
-          { id: 'cs3-creat-in', label: 'Slide In', startTime: 1.6, endTime: 1.75, easing: 'outCubic', from: { x: 18, y: 0, scale: 1, opacity: 0 }, to: { x: 13.8, y: 0, scale: 1, opacity: 1 } },
+          { id: 'cs3-creat-in', label: 'Slide In', startTime: 1.5, endTime: 1.6, easing: 'outCubic', from: { x: 18, y: 0, scale: 1, opacity: 0 }, to: { x: 13.8, y: 0, scale: 1, opacity: 1 } },
         ],
       }),
     ],
@@ -9148,7 +10966,7 @@ export const FULL_TEMPLATES = [
         { id: 'cs4-core-zoom', label: 'Zoom · Fill Frame', startTime: 1.3, endTime: 1.45, easing: 'outQuint', from: { x: -2, y: 0.7, scale: 2.2, opacity: 1 }, to: { x: 0, y: 0.7, scale: 13.6, opacity: 1 } },
         { id: 'cs4-core-fade', label: 'Fade Out', startTime: 1.45, endTime: 1.5, easing: 'outCubic', from: { x: 0, y: 0.7, scale: 13.6, opacity: 1 }, to: { x: 0, y: 0.7, scale: 13.6, opacity: 0 } },
       ] },
-      { id: 'shp-cs4-disc-dot', type: 'shape', name: 'Disc · Centre Dot', shapeId: 'circle', boxW: 10, boxH: 10, fillColor: '#0B1220', fillOpacity: 100, strokeColor: '#0B1220', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: -2.8, y: 0.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.5, speed: 1, animations: [
+      { id: 'svg-cs4-disc-dot', type: 'svg', name: 'Disc · Centre Dot', svgXml: CS4_DOT_SVG, boxW: 10, boxH: 10, color: '#0B1220', accentColor: '#0B1220', overrideColor: false, strokeWidth: 0, animStyle: 'none', animation: 'none', x: -2.8, y: 0.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.5, speed: 1, animations: [
         { id: 'cs4-dot-grow', label: 'Grow · Single Icon', startTime: 1.05, endTime: 1.25, easing: 'outCubic', from: { x: -2.8, y: 0.7, scale: 1, opacity: 1 }, to: { x: -2, y: 0.7, scale: 2.2, opacity: 1 } },
         { id: 'cs4-dot-zoom', label: 'Zoom · Fill Frame', startTime: 1.3, endTime: 1.45, easing: 'outQuint', from: { x: -2, y: 0.7, scale: 2.2, opacity: 1 }, to: { x: 0, y: 0.7, scale: 13.6, opacity: 1 } },
         { id: 'cs4-dot-fade', label: 'Fade Out', startTime: 1.45, endTime: 1.5, easing: 'outCubic', from: { x: 0, y: 0.7, scale: 13.6, opacity: 1 }, to: { x: 0, y: 0.7, scale: 13.6, opacity: 0 } },
@@ -9280,14 +11098,41 @@ export const FULL_TEMPLATES = [
       // ---- Filmstrip: glow border, panel, two photo clips, waveform ----
       { id: 'shp-cs6-strip-glow', type: 'shape', name: 'Filmstrip · Glow Border', shapeId: 'sharp-rect', boxW: 736, boxH: 257, fillColor: '#A855F7', fillOpacity: 100, strokeColor: '#A855F7', strokeWidth: 0, cornerRadius: 16, rotation: 0, animStyle: 'none', animation: 'none', x: 2.1, y: -0.7, scale: 1, opacity: 0.6, blur: 8, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 0.8, speed: 1, animations: cs6StripClips('cs6-glow', 2.1, -0.7, 0.6) },
       { id: 'shp-cs6-strip-panel', type: 'shape', name: 'Filmstrip · Panel', shapeId: 'sharp-rect', boxW: 701, boxH: 222, fillColor: '#1E2A4A', fillOpacity: 100, strokeColor: '#1E2A4A', strokeWidth: 0, cornerRadius: 11, rotation: 0, animStyle: 'none', animation: 'none', x: 2.1, y: -0.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 0.8, speed: 1, animations: cs6StripClips('cs6-panel', 2.1, -0.7) },
-      { id: 'svg-cs6-photo-bridge', type: 'svg', name: 'Filmstrip · Clip 1 · Bridge Drummer', svgXml: CS6_BRIDGE_SVG, boxW: 701, boxH: 125, color: '#B8B0A4', accentColor: '#B8B0A4', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 2.1, y: -1.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 0.8, speed: 1, animations: [
-        { id: 'cs6-photo-bridge-grow', label: 'Grow From Centre', startTime: 1.1, endTime: 1.3, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 0.05, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 1 } },
-        { id: 'cs6-photo-bridge-out', label: 'Clip Changes', startTime: 1.4, endTime: 1.6, easing: 'linear', from: { x: 2.1, y: -1.4, scale: 1, opacity: 1 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 0 } },
+      { id: 'svg-cs6-photo-bridge-bg', type: 'svg', name: 'Filmstrip · Clip 1 · Background', svgXml: CS6_BRIDGE_BG_SVG, boxW: 701, boxH: 125, color: '#B8B0A4', accentColor: '#B8B0A4', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 2.1, y: -1.4, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'cs6-photo-bridge-bg-grow', label: 'Grow From Centre', startTime: 1.1, endTime: 1.3, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 0.05, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'cs6-photo-bridge-bg-out', label: 'Clip Changes', startTime: 1.4, endTime: 1.42, easing: 'linear', from: { x: 2.1, y: -1.4, scale: 1, opacity: 1 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 0 } },
       ] },
-      { id: 'svg-cs6-photo-outdoor', type: 'svg', name: 'Filmstrip · Clip 2 · Outdoor', svgXml: CS6_OUTDOOR_SVG, boxW: 701, boxH: 125, color: '#C9B89A', accentColor: '#C9B89A', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 2.1, y: -1.4, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 0.8, speed: 1, animations: [
-        { id: 'cs6-photo-outdoor-grow', label: 'Grow From Centre', startTime: 1.1, endTime: 1.3, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 0.05, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 0 } },
-        { id: 'cs6-photo-outdoor-in', label: 'Clip Changes', startTime: 1.4, endTime: 1.6, easing: 'linear', from: { x: 2.1, y: -1.4, scale: 1, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 1 } },
-        { id: 'cs6-photo-outdoor-fade', label: 'Fade For Laptop', startTime: 1.8, endTime: 1.9, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 1, opacity: 1 }, to: { x: 2.1, y: -1.4, scale: 0.85, opacity: 0 } },
+      { id: 'svg-cs6-photo-bridge-f0', type: 'svg', name: 'Filmstrip · Clip 1 · Frame 1', svgXml: CS6_BRIDGE_F0_SVG, boxW: 701, boxH: 125, color: '#B8B0A4', accentColor: '#B8B0A4', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 2.1, y: -1.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 0.8, speed: 1, animations: [
+        { id: 'cs6-photo-bridge-f0-grow', label: 'Grow From Centre', startTime: 1.1, endTime: 1.3, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 0.05, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'cs6-photo-bridge-f0-out', label: 'Clip Changes', startTime: 1.4, endTime: 1.42, easing: 'linear', from: { x: 2.1, y: -1.4, scale: 1, opacity: 1 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'svg-cs6-photo-bridge-f1', type: 'svg', name: 'Filmstrip · Clip 1 · Frame 2', svgXml: CS6_BRIDGE_F1_SVG, boxW: 701, boxH: 125, color: '#B8B0A4', accentColor: '#B8B0A4', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 2.1, y: -1.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 0.8, speed: 1, animations: [
+        { id: 'cs6-photo-bridge-f1-grow', label: 'Grow From Centre', startTime: 1.1, endTime: 1.3, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 0.05, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'cs6-photo-bridge-f1-out', label: 'Clip Changes', startTime: 1.4, endTime: 1.42, easing: 'linear', from: { x: 2.1, y: -1.4, scale: 1, opacity: 1 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'svg-cs6-photo-bridge-f2', type: 'svg', name: 'Filmstrip · Clip 1 · Frame 3', svgXml: CS6_BRIDGE_F2_SVG, boxW: 701, boxH: 125, color: '#B8B0A4', accentColor: '#B8B0A4', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 2.1, y: -1.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 0.8, speed: 1, animations: [
+        { id: 'cs6-photo-bridge-f2-grow', label: 'Grow From Centre', startTime: 1.1, endTime: 1.3, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 0.05, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'cs6-photo-bridge-f2-out', label: 'Clip Changes', startTime: 1.4, endTime: 1.42, easing: 'linear', from: { x: 2.1, y: -1.4, scale: 1, opacity: 1 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'svg-cs6-photo-outdoor-bg', type: 'svg', name: 'Filmstrip · Clip 2 · Background', svgXml: CS6_OUTDOOR_BG_SVG, boxW: 701, boxH: 125, color: '#C9B89A', accentColor: '#C9B89A', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 2.1, y: -1.4, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.1, speed: 1, animations: [
+        { id: 'cs6-photo-outdoor-bg-grow', label: 'Grow From Centre', startTime: 1.1, endTime: 1.3, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 0.05, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 0 } },
+        { id: 'cs6-photo-outdoor-bg-in', label: 'Clip Changes', startTime: 1.4, endTime: 1.42, easing: 'linear', from: { x: 2.1, y: -1.4, scale: 1, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'cs6-photo-outdoor-bg-fade', label: 'Fade For Laptop', startTime: 1.8, endTime: 1.9, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 1, opacity: 1 }, to: { x: 2.1, y: -1.4, scale: 0.85, opacity: 0 } },
+      ] },
+      { id: 'svg-cs6-photo-outdoor-f0', type: 'svg', name: 'Filmstrip · Clip 2 · Frame 1', svgXml: CS6_OUTDOOR_F0_SVG, boxW: 701, boxH: 125, color: '#C9B89A', accentColor: '#C9B89A', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 2.1, y: -1.4, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 0.8, speed: 1, animations: [
+        { id: 'cs6-photo-outdoor-f0-grow', label: 'Grow From Centre', startTime: 1.1, endTime: 1.3, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 0.05, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 0 } },
+        { id: 'cs6-photo-outdoor-f0-in', label: 'Clip Changes', startTime: 1.4, endTime: 1.42, easing: 'linear', from: { x: 2.1, y: -1.4, scale: 1, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'cs6-photo-outdoor-f0-fade', label: 'Fade For Laptop', startTime: 1.8, endTime: 1.9, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 1, opacity: 1 }, to: { x: 2.1, y: -1.4, scale: 0.85, opacity: 0 } },
+      ] },
+      { id: 'svg-cs6-photo-outdoor-f1', type: 'svg', name: 'Filmstrip · Clip 2 · Frame 2', svgXml: CS6_OUTDOOR_F1_SVG, boxW: 701, boxH: 125, color: '#C9B89A', accentColor: '#C9B89A', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 2.1, y: -1.4, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 0.8, speed: 1, animations: [
+        { id: 'cs6-photo-outdoor-f1-grow', label: 'Grow From Centre', startTime: 1.1, endTime: 1.3, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 0.05, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 0 } },
+        { id: 'cs6-photo-outdoor-f1-in', label: 'Clip Changes', startTime: 1.4, endTime: 1.42, easing: 'linear', from: { x: 2.1, y: -1.4, scale: 1, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'cs6-photo-outdoor-f1-fade', label: 'Fade For Laptop', startTime: 1.8, endTime: 1.9, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 1, opacity: 1 }, to: { x: 2.1, y: -1.4, scale: 0.85, opacity: 0 } },
+      ] },
+      { id: 'svg-cs6-photo-outdoor-f2', type: 'svg', name: 'Filmstrip · Clip 2 · Frame 3', svgXml: CS6_OUTDOOR_F2_SVG, boxW: 701, boxH: 125, color: '#C9B89A', accentColor: '#C9B89A', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 2.1, y: -1.4, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 0.8, speed: 1, animations: [
+        { id: 'cs6-photo-outdoor-f2-grow', label: 'Grow From Centre', startTime: 1.1, endTime: 1.3, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 0.05, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 0 } },
+        { id: 'cs6-photo-outdoor-f2-in', label: 'Clip Changes', startTime: 1.4, endTime: 1.42, easing: 'linear', from: { x: 2.1, y: -1.4, scale: 1, opacity: 0 }, to: { x: 2.1, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'cs6-photo-outdoor-f2-fade', label: 'Fade For Laptop', startTime: 1.8, endTime: 1.9, easing: 'outCubic', from: { x: 2.1, y: -1.4, scale: 1, opacity: 1 }, to: { x: 2.1, y: -1.4, scale: 0.85, opacity: 0 } },
       ] },
       { id: 'svg-cs6-strip-wave', type: 'svg', name: 'Filmstrip · Waveform', svgXml: CS6_WAVE_SVG, boxW: 701, boxH: 49, color: '#3B4A6B', accentColor: '#3B4A6B', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 2.1, y: 7.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 1.1, duration: 0.8, speed: 1, animations: cs6StripClips('cs6-wave', 2.1, 7.2) },
       // ---- Laptop: lid, screen, base, front lip ----
@@ -9310,6 +11155,8 @@ export const FULL_TEMPLATES = [
     category: 'Full',
     movements: ['Type', 'Morph', 'Device'],
     duration: 4.3,
+    aspectRatio: 'youtube-16-9',
+    background: { type: 'color', color: '#000000', fade: false, surfaceId: 'obsidian-flat' },
     thumbnailColor: '#5A7A1E',
     badge: '4.3s · Editable',
     description: 'Typed headline with a weight pulse inside a laptop that morphs into a tablet — screen colour-shifts, a 4-line cascade, stylus, and a hand grabbing the device.',
@@ -9364,14 +11211,14 @@ export const FULL_TEMPLATES = [
         { id: 'cs7-take-thin-in', label: 'Weight Pulse', startTime: 0.2, endTime: 0.4, easing: 'outCubic', from: { x: 0.1, y: -2.8, scale: 1, opacity: 0 }, to: { x: 0.1, y: -2.8, scale: 1, opacity: 1 } },
         { id: 'cs7-take-thin-out', label: 'Shrinks To Normal', startTime: 0.7, endTime: 0.9, easing: 'outCubic', from: { x: 0.1, y: -2.8, scale: 1, opacity: 1 }, to: { x: 0.1, y: -2.8, scale: 1, opacity: 0 } },
       ] }),
-      makeTextOv({ id: 'txt-cs7-take', name: 'Take', text: 'Take', fontSize: 188, fontWeight: 800, color: '#FFFFFF', autoContrast: false, x: -10.5, y: -1.7, opacity: 0, startTime: 0, duration: 4.3, animations: [
-        { id: 'cs7-take-in', label: 'Shrinks To Normal', startTime: 0.7, endTime: 0.9, easing: 'outCubic', from: { x: -10.5, y: -1.7, scale: 1, opacity: 0 }, to: { x: -10.5, y: -1.7, scale: 1, opacity: 1 } },
-        { id: 'cs7-take-reflow', label: 'Reflows To Cascade', startTime: 1.7, endTime: 1.9, easing: 'inOutCubic', from: { x: -10.5, y: -1.7, scale: 1, opacity: 1 }, to: { x: -10.3, y: -17.4, scale: 1, opacity: 1 } },
+      makeTextOv({ id: 'txt-cs7-take', name: 'Take', text: 'Take', fontSize: 155, fontWeight: 800, color: '#FFFFFF', autoContrast: false, letterSpacing: -3, x: -13.5, y: -1.7, opacity: 0, startTime: 0, duration: 4.3, animations: [
+        { id: 'cs7-take-in', label: 'Shrinks To Normal', startTime: 0.7, endTime: 0.9, easing: 'outCubic', from: { x: -13.5, y: -1.7, scale: 1, opacity: 0 }, to: { x: -13.5, y: -1.7, scale: 1, opacity: 1 } },
+        { id: 'cs7-take-reflow', label: 'Reflows To Cascade', startTime: 1.7, endTime: 1.9, easing: 'inOutCubic', from: { x: -13.5, y: -1.7, scale: 1, opacity: 1 }, to: { x: -10.3, y: -17.4, scale: 1, opacity: 1 } },
         ...cs7Lift('cs7-take', -10.3, -17.4),
       ] }),
-      makeTextOv({ id: 'txt-cs7-your', name: 'your', text: 'your', fontSize: 188, fontWeight: 800, color: '#FFFFFF', autoContrast: false, x: 9.5, y: -1.7, opacity: 0, startTime: 0, duration: 4.3, animations: [
-        { id: 'cs7-your-in', label: 'Types In', startTime: 1, endTime: 1.2, easing: 'outCubic', from: { x: 9.5, y: -1.7, scale: 1, opacity: 0 }, to: { x: 9.5, y: -1.7, scale: 1, opacity: 1 } },
-        { id: 'cs7-your-reflow', label: 'Reflows To Cascade', startTime: 1.7, endTime: 1.9, easing: 'inOutCubic', from: { x: 9.5, y: -1.7, scale: 1, opacity: 1 }, to: { x: 10.2, y: -4.6, scale: 1, opacity: 1 } },
+      makeTextOv({ id: 'txt-cs7-your', name: 'your', text: 'your', fontSize: 155, fontWeight: 800, color: '#FFFFFF', autoContrast: false, letterSpacing: -3, x: 13.5, y: -1.7, opacity: 0, startTime: 0, duration: 4.3, animations: [
+        { id: 'cs7-your-in', label: 'Types In', startTime: 1, endTime: 1.2, easing: 'outCubic', from: { x: 13.5, y: -1.7, scale: 1, opacity: 0 }, to: { x: 13.5, y: -1.7, scale: 1, opacity: 1 } },
+        { id: 'cs7-your-reflow', label: 'Reflows To Cascade', startTime: 1.7, endTime: 1.9, easing: 'inOutCubic', from: { x: 13.5, y: -1.7, scale: 1, opacity: 1 }, to: { x: 10.2, y: -4.6, scale: 1, opacity: 1 } },
         ...cs7Lift('cs7-your', 10.2, -4.6),
       ] }),
       makeTextOv({ id: 'txt-cs7-design', name: 'design', text: 'design', fontSize: 163, fontWeight: 600, color: '#FFFFFF', autoContrast: false, x: -6.8, y: 6.9, opacity: 0, startTime: 0, duration: 4.3, animations: [
@@ -9398,7 +11245,7 @@ export const FULL_TEMPLATES = [
         ...cs7Lift('cs7-stylus', -2, -28.5),
       ] },
       // --- Hand (reaches in from the right at 3.5s, grips, lifts) ---
-      { id: 'svg-cs7-hand', type: 'svg', name: 'Hand', svgXml: CS7_HAND_SVG, boxW: 278, boxH: 542, color: '#C89A7A', accentColor: '#C89A7A', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 29.3, y: 22.9, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 3.5, duration: 0.8, speed: 1, animations: [
+      { id: 'svg-cs7-hand', type: 'svg', name: 'Hand', svgXml: CS7_HAND_SVG, boxW: 278, boxH: 542, color: '#C89A7A', accentColor: '#C89A7A', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 29.3, y: 22.9, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.3, speed: 1, animations: [
         { id: 'cs7-hand-in', label: 'Hand Reaches In', startTime: 3.5, endTime: 3.8, easing: 'outCubic', from: { x: 45, y: 22.9, scale: 1, opacity: 0 }, to: { x: 29.3, y: 22.9, scale: 1, opacity: 1 } },
         { id: 'cs7-hand-lift', label: 'Hand Lifts Tablet', startTime: 3.8, endTime: 4.2, easing: 'outCubic', from: { x: 29.3, y: 22.9, scale: 1, opacity: 1 }, to: { x: 29.3, y: 20.9, scale: 1.02, opacity: 1 } },
         { id: 'cs7-hand-hold', label: 'Hold', startTime: 4.2, endTime: 4.3, easing: 'linear', from: { x: 29.3, y: 20.9, scale: 1.02, opacity: 1 }, to: { x: 29.3, y: 20.9, scale: 1.02, opacity: 1 } },
@@ -9418,6 +11265,7 @@ export const FULL_TEMPLATES = [
     category: 'Full',
     movements: ['Type', 'Dissolve', 'Material'],
     duration: 1.7,
+    aspectRatio: 'youtube-16-9',
     thumbnailColor: '#5A9BD8',
     badge: '1.7s · Editable',
     description: 'A headline that dissolves through three materials — white type, daisies, water, stone — after the tablet falls away.',
@@ -9434,47 +11282,63 @@ export const FULL_TEMPLATES = [
       makeTextOv({ id: 'txt-cs8-design', name: 'design (Outro)', text: 'design', fontSize: 163, fontWeight: 600, color: '#FFFFFF', autoContrast: false, x: -6.8, y: 4.9, opacity: 1, startTime: 0, duration: 0.25, animations: cs8Fall('cs8-design', -6.8, 4.9) }),
       makeTextOv({ id: 'txt-cs8-anywhere', name: 'anywhere. (Outro)', text: 'anywhere.', fontSize: 163, fontWeight: 600, color: '#FFFFFF', autoContrast: false, x: 0, y: 18.3, opacity: 1, startTime: 0, duration: 0.25, animations: cs8Fall('cs8-anywhere', 0, 18.3) }),
       // --- "Prompt it." · White (fades in 0-0.3, dissolves 0.5-0.6) ---
-      makeTextOv({ id: 'txt-cs8-prompt-white', name: 'Prompt it. · White', text: 'Prompt it.', fontSize: 186, fontWeight: 600, color: '#FFFFFF', autoContrast: false, x: 0, y: 0, opacity: 1, startTime: 0, duration: 0.6, animations: [
+      makeTextOv({ id: 'txt-cs8-prompt-white', name: 'Prompt it. · White', text: 'Prompt it.', fontSize: 170, fontWeight: 600, color: '#FFFFFF', autoContrast: false, x: 0, y: 0, opacity: 1, startTime: 0, duration: 0.6, animations: [
         { id: 'cs8-white-in', label: 'Fades In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
         cs8Fade('cs8-white-out', 'Dissolves To Daisies', 0.5, 0.6, 0, 0, 1, 0),
       ] }),
-      // --- Daisies (forms 0.5-0.6, dissolves 0.8-0.9) ---
-      { id: 'svg-cs8-daisy', type: 'svg', name: 'Prompt it. · Daisies', svgXml: CS8_DAISY_SVG, boxW: 883, boxH: 239, color: '#FFFFFF', accentColor: '#F5C518', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0.1, y: 1.3, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.9, speed: 1, animations: [
-        cs8Fade('cs8-daisy-in', 'Dissolves To Daisies', 0.5, 0.6, 0.1, 1.3, 0, 1),
-        cs8Fade('cs8-daisy-out', 'Dissolves To Water', 0.8, 0.9, 0.1, 1.3, 1, 0),
-      ] },
+      // --- Daisies (forms 0.5-0.6, dissolves 0.8-0.9) — one overlay per
+      // flower (Phase 2 split of the fused daisy SVG); each carries the
+      // same two fade clips under a unique id, same box/position, so the
+      // field renders identically and each daisy is individually editable.
+      ...CS8_DAISY_SVGS.map((svgXml, i) => ({ id: `svg-cs8-daisy-${i}`, type: 'svg', name: `Prompt it. · Daisy ${i + 1}`, svgXml, boxW: 883, boxH: 239, color: '#FFFFFF', accentColor: '#F5C518', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0.1, y: 1.3, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.9, speed: 1, animations: [
+        cs8Fade(`cs8-daisy-${i}-in`, 'Dissolves To Daisies', 0.5, 0.6, 0.1, 1.3, 0, 1),
+        cs8Fade(`cs8-daisy-${i}-out`, 'Dissolves To Water', 0.8, 0.9, 0.1, 1.3, 1, 0),
+      ] })),
       // --- Dissolve burst 1 (white dots, 0.5-0.65s) ---
       { id: 'svg-cs8-burst-1', type: 'svg', name: 'Dissolve Burst · White', svgXml: CS8_BURST_WHITE, boxW: 883, boxH: 239, color: '#FFFFFF', accentColor: '#FFFFFF', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0.1, y: 1.3, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0.5, duration: 0.15, speed: 1, animations: [
         { id: 'cs8-burst-1-flare', label: 'Dissolve Flare', startTime: 0.5, endTime: 0.65, easing: 'outCubic', from: { x: 0.1, y: 1.3, scale: 0.7, opacity: 0.9 }, to: { x: 0.1, y: 1.3, scale: 1.2, opacity: 0 } },
       ] },
       // --- Water (forms 0.8-0.9, bubbles drift 0.9-1.3, dissolves 1.3-1.4) ---
-      makeTextOv({ id: 'txt-cs8-prompt-water-depth', name: 'Prompt it. · Water Depth', text: 'Prompt it.', fontSize: 186, fontWeight: 600, color: '#3A7AB8', autoContrast: false, x: 0, y: 1, opacity: 0, startTime: 0, duration: 1.4, animations: [
+      makeTextOv({ id: 'txt-cs8-prompt-water-depth', name: 'Prompt it. · Water Depth', text: 'Prompt it.', fontSize: 170, fontWeight: 600, color: '#3A7AB8', autoContrast: false, x: 0, y: 1, opacity: 0, startTime: 0, duration: 1.4, animations: [
         cs8Fade('cs8-water-depth-in', 'Dissolves To Water', 0.8, 0.9, 0, 1, 0, 1),
         cs8Fade('cs8-water-depth-out', 'Dissolves To Stone', 1.3, 1.4, 0, 1, 1, 0),
       ] }),
-      makeTextOv({ id: 'txt-cs8-prompt-water', name: 'Prompt it. · Water', text: 'Prompt it.', fontSize: 186, fontWeight: 600, color: '#5A9BD8', autoContrast: false, x: 0, y: 0, opacity: 0, startTime: 0, duration: 1.4, animations: [
+      makeTextOv({ id: 'txt-cs8-prompt-water', name: 'Prompt it. · Water', text: 'Prompt it.', fontSize: 170, fontWeight: 600, color: '#5A9BD8', autoContrast: false, x: 0, y: 0, opacity: 0, startTime: 0, duration: 1.4, animations: [
         cs8Fade('cs8-water-in', 'Dissolves To Water', 0.8, 0.9, 0, 0, 0, 1),
         cs8Fade('cs8-water-out', 'Dissolves To Stone', 1.3, 1.4, 0, 0, 1, 0),
       ] }),
-      { id: 'svg-cs8-bubbles', type: 'svg', name: 'Water Bubbles', svgXml: CS8_BUBBLE_SVG, boxW: 1778, boxH: 1000, color: '#7AB8E8', accentColor: '#7AB8E8', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.4, speed: 1, animations: [
-        cs8Fade('cs8-bubbles-in', 'Dissolves To Water', 0.8, 0.9, 0, 0, 0, 1),
-        { id: 'cs8-bubbles-drift', label: 'Droplets Scatter', startTime: 0.9, endTime: 1.3, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1.1, opacity: 1 } },
-        { id: 'cs8-bubbles-out', label: 'Dissolves To Stone', startTime: 1.3, endTime: 1.4, easing: 'linear', from: { x: 0, y: 0, scale: 1.1, opacity: 1 }, to: { x: 0, y: 0, scale: 1.1, opacity: 0 } },
-      ] },
+      // --- Water bubbles (form 0.8-0.9, drift 0.9-1.3, dissolve 1.3-1.4)
+      // — one overlay per bubble (Phase 2 split of the fused cluster);
+      // each carries the same three clips under a unique id, same
+      // full-stage box/position, so the droplets sit on the glyph
+      // strokes and scatter exactly as before.
+      ...CS8_BUBBLE_SVGS.map((svgXml, i) => ({ id: `svg-cs8-bubble-${i}`, type: 'svg', name: `Water Bubble ${i + 1}`, svgXml, boxW: 1778, boxH: 1000, color: '#7AB8E8', accentColor: '#7AB8E8', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.4, speed: 1, animations: [
+        cs8Fade(`cs8-bubble-${i}-in`, 'Dissolves To Water', 0.8, 0.9, 0, 0, 0, 1),
+        { id: `cs8-bubble-${i}-drift`, label: 'Droplets Scatter', startTime: 0.9, endTime: 1.3, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1.1, opacity: 1 } },
+        { id: `cs8-bubble-${i}-out`, label: 'Dissolves To Stone', startTime: 1.3, endTime: 1.4, easing: 'linear', from: { x: 0, y: 0, scale: 1.1, opacity: 1 }, to: { x: 0, y: 0, scale: 1.1, opacity: 0 } },
+      ] })),
       // --- Dissolve burst 2 (yellow dots, 0.8-0.95s) ---
       { id: 'svg-cs8-burst-2', type: 'svg', name: 'Dissolve Burst · Daisy', svgXml: CS8_BURST_DAISY, boxW: 883, boxH: 239, color: '#F5C518', accentColor: '#F5C518', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0.1, y: 1.3, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0.8, duration: 0.15, speed: 1, animations: [
         { id: 'cs8-burst-2-flare', label: 'Dissolve Flare', startTime: 0.8, endTime: 0.95, easing: 'outCubic', from: { x: 0.1, y: 1.3, scale: 0.7, opacity: 0.9 }, to: { x: 0.1, y: 1.3, scale: 1.2, opacity: 0 } },
       ] },
       // --- Stone (forms 1.3-1.4, holds to 1.7) ---
-      { id: 'svg-cs8-dust', type: 'svg', name: 'Stone Dust Haze', svgXml: CS8_DUST_SVG, boxW: 1778, boxH: 1000, color: '#6A4A32', accentColor: '#6A4A32', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.7, speed: 1, animations: [
-        { id: 'cs8-dust-in', label: 'Dissolves To Stone', startTime: 1.3, endTime: 1.4, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 0.5 } },
-      ] },
-      makeTextOv({ id: 'txt-cs8-prompt-stone', name: 'Prompt it. · Stone', text: 'Prompt it.', fontSize: 186, fontWeight: 600, color: '#8A6A52', autoContrast: false, x: 0, y: 0, opacity: 0, startTime: 0, duration: 1.7, animations: [
+      // --- Stone dust (forms 1.3-1.4, holds to 1.7) — one overlay per
+      // mote (Phase 2 split of the fused haze); each carries the same
+      // fade-in clip under a unique id, same full-stage box/position,
+      // so the haze still blooms behind the stone letters.
+      ...CS8_DUST_SVGS.map((svgXml, i) => ({ id: `svg-cs8-dust-${i}`, type: 'svg', name: `Stone Dust Mote ${i + 1}`, svgXml, boxW: 1778, boxH: 1000, color: '#6A4A32', accentColor: '#6A4A32', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.7, speed: 1, animations: [
+        { id: `cs8-dust-${i}-in`, label: 'Dissolves To Stone', startTime: 1.3, endTime: 1.4, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 0.5 } },
+      ] })),
+      makeTextOv({ id: 'txt-cs8-prompt-stone', name: 'Prompt it. · Stone', text: 'Prompt it.', fontSize: 170, fontWeight: 600, color: '#8A6A52', autoContrast: false, x: 0, y: 0, opacity: 0, startTime: 0, duration: 1.7, animations: [
         cs8Fade('cs8-stone-in', 'Dissolves To Stone', 1.3, 1.4, 0, 0, 0, 1),
       ] }),
-      { id: 'svg-cs8-cracks', type: 'svg', name: 'Stone Cracks', svgXml: CS8_CRACK_SVG, boxW: 883, boxH: 239, color: '#3A2A1E', accentColor: '#3A2A1E', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0.1, y: 1.3, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.7, speed: 1, animations: [
-        cs8Fade('cs8-cracks-in', 'Dissolves To Stone', 1.3, 1.4, 0.1, 1.3, 0, 1),
-      ] },
+      // --- Stone cracks (form 1.3-1.4, hold to 1.7) — one overlay per
+      // crack (Phase 2 split of the fused crack SVG); each carries the
+      // same fade-in clip under a unique id, same box/position, so the
+      // cracks still cross the letters at their measured centres.
+      ...CS8_CRACK_SVGS.map((svgXml, i) => ({ id: `svg-cs8-crack-${i}`, type: 'svg', name: `Stone Crack ${i + 1}`, svgXml, boxW: 883, boxH: 239, color: '#3A2A1E', accentColor: '#3A2A1E', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0.1, y: 1.3, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.7, speed: 1, animations: [
+        cs8Fade(`cs8-crack-${i}-in`, 'Dissolves To Stone', 1.3, 1.4, 0.1, 1.3, 0, 1),
+      ] })),
       // --- Dissolve burst 3 (blue dots, 1.3-1.45s) ---
       { id: 'svg-cs8-burst-3', type: 'svg', name: 'Dissolve Burst · Water', svgXml: CS8_BURST_WATER, boxW: 883, boxH: 239, color: '#7AB8E8', accentColor: '#7AB8E8', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0.1, y: 1.3, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 1.3, duration: 0.15, speed: 1, animations: [
         { id: 'cs8-burst-3-flare', label: 'Dissolve Flare', startTime: 1.3, endTime: 1.45, easing: 'outCubic', from: { x: 0.1, y: 1.3, scale: 0.7, opacity: 0.9 }, to: { x: 0.1, y: 1.3, scale: 1.2, opacity: 0 } },
@@ -9493,6 +11357,7 @@ export const FULL_TEMPLATES = [
     category: 'Full',
     movements: ['Type', 'Glow', 'Scatter'],
     duration: 1.7,
+    aspectRatio: 'youtube-16-9',
     thumbnailColor: '#A855F7',
     badge: '1.7s · Editable',
     description: 'Hands play a launchpad as glowing letters spell out the headline, then the line scatters and re-forms as a new title.',
@@ -9500,7 +11365,7 @@ export const FULL_TEMPLATES = [
       // --- Black background (covers the base slide) ---
       { id: 'shp-cs9-bg', type: 'shape', name: 'Background · Black', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#000000', fillOpacity: 100, strokeColor: '#000000', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.7, speed: 1, animations: [] },
       // --- Stone outro (Scene 8 end state, fades out 0-0.2s) ---
-      makeTextOv({ id: 'txt-cs9-stone', name: 'Prompt it. · Stone (Outro)', text: 'Prompt it.', fontSize: 186, fontWeight: 600, color: '#8A6A52', autoContrast: false, x: 0, y: 0, opacity: 1, startTime: 0, duration: 0.2, animations: [
+      makeTextOv({ id: 'txt-cs9-stone', name: 'Prompt it. · Stone (Outro)', text: 'Prompt it.', fontSize: 170, fontWeight: 600, color: '#8A6A52', autoContrast: false, x: 0, y: 0, opacity: 1, startTime: 0, duration: 0.2, animations: [
         { id: 'cs9-stone-out', label: 'Stone Fades Out', startTime: 0, endTime: 0.2, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
       ] }),
       { id: 'svg-cs9-cracks', type: 'svg', name: 'Stone Cracks (Outro)', svgXml: CS8_CRACK_SVG, boxW: 883, boxH: 239, color: '#3A2A1E', accentColor: '#3A2A1E', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0.1, y: 1.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.2, speed: 1, animations: [
@@ -9567,6 +11432,7 @@ export const FULL_TEMPLATES = [
     category: 'Full',
     movements: ['Type', 'Glow', 'Arc'],
     duration: 1.8,
+    aspectRatio: 'youtube-16-9',
     thumbnailColor: '#C0FF2F',
     badge: '1.8s · Editable',
     description: 'A headline lights up letter by letter, then a second line types in, bends into an arc and flies off, leaving a squiggle.',
@@ -9588,9 +11454,11 @@ export const FULL_TEMPLATES = [
       cs10SelectGrey('txt-cs10-t2g', 't', 15.2),
       cs10SelectGrey('txt-cs10-dotg', '.', 18.6),
       // --- Cursor circle (ring, appears 0-0.1, vanishes 0.1-0.3) ---
-      { id: 'svg-cs10-circle', type: 'svg', name: 'Cursor Circle', svgXml: CS10_CIRCLE_SVG, boxW: 83, boxH: 83, color: '#FFFFFF', accentColor: '#FFFFFF', overrideColor: false, strokeWidth: 5, animStyle: 'none', animation: 'none', rotation: 0, x: -17.3, y: -11, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.3, speed: 1, animations: [
+      { id: 'svg-cs10-circle', type: 'svg', name: 'Cursor Circle', svgXml: CS10_CIRCLE_SVG, boxW: 83, boxH: 83, color: '#FFFFFF', accentColor: '#FFFFFF', overrideColor: false, strokeWidth: 5, animStyle: 'none', animation: 'none', rotation: 0, x: -17.3, y: -11, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.55, speed: 1, animations: [
         { id: 'cs10-circle-in', label: 'Cursor Circle Appears', startTime: 0, endTime: 0.1, easing: 'outCubic', from: { x: -17.3, y: -11, scale: 1, opacity: 0 }, to: { x: -17.3, y: -11, scale: 1, opacity: 1 } },
-        { id: 'cs10-circle-out', label: 'Cursor Circle Vanishes', startTime: 0.1, endTime: 0.3, easing: 'linear', from: { x: -17.3, y: -11, scale: 1, opacity: 1 }, to: { x: -17.3, y: -11, scale: 1, opacity: 0 } },
+        { id: 'cs10-circle-track1', label: 'Cursor Drops To The Line', startTime: 0.1, endTime: 0.2, easing: 'inOutCubic', from: { x: -17.3, y: -11, scale: 1, opacity: 1 }, to: { x: -1, y: 0, scale: 1, opacity: 1 } },
+        { id: 'cs10-circle-track2', label: 'Cursor Tracks The Light-Up', startTime: 0.2, endTime: 0.4, easing: 'inOutCubic', from: { x: -1, y: 0, scale: 1, opacity: 1 }, to: { x: 20, y: 1, scale: 1, opacity: 1 } },
+        { id: 'cs10-circle-drop', label: 'Cursor Drops And Vanishes', startTime: 0.4, endTime: 0.55, easing: 'inCubic', from: { x: 20, y: 1, scale: 1, opacity: 1 }, to: { x: 16, y: 7, scale: 1, opacity: 0 } },
       ] },
       // --- "Select it." bright letters (light up lime L->R, cut at 0.6) ---
       cs10SelectLetter('txt-cs10-s', 'S', -16.3, 0.2),
@@ -9635,6 +11503,7 @@ export const FULL_TEMPLATES = [
     category: 'Full',
     movements: ['Type', 'Drop', 'Fill'],
     duration: 2.2,
+    aspectRatio: 'youtube-16-9',
     thumbnailColor: '#4A4A4E',
     badge: '2.2s · Editable',
     description: 'A headline and a trash bin fade in, a crumpled paper ball drops in, and the bin fills with colourful paper.',
@@ -9648,30 +11517,37 @@ export const FULL_TEMPLATES = [
       // --- "Scrap it." line (fades in 0-0.3s) ---
       makeTextOv({ id: 'txt-cs11-scrap', name: 'Scrap it.', text: 'Scrap it.', fontSize: 139, fontWeight: 600, color: '#FFFFFF', autoContrast: false, x: -0.1, y: 0.8, opacity: 0, startTime: 0, duration: 2.2, animations: [
         { id: 'cs11-scrap-in', label: 'Fades In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: -0.1, y: 0.8, scale: 1, opacity: 0 }, to: { x: -0.1, y: 0.8, scale: 1, opacity: 1 } },
+        { id: 'cs11-scrap-out', label: 'Fades Out', startTime: 0.7, endTime: 1, easing: 'linear', from: { x: -0.1, y: 0.8, scale: 1, opacity: 1 }, to: { x: -0.1, y: 0.8, scale: 1, opacity: 0 } },
       ] }),
       // --- Trash bin (fades/scales in 0-0.3s) ---
-      { id: 'svg-cs11-bin', type: 'svg', name: 'Trash Bin', svgXml: CS11_BIN_SVG, boxW: 292, boxH: 306, color: '#3A3A3E', accentColor: '#3A3A3E', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 25.8, scale: 0.9, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+      { id: 'svg-cs11-bin', type: 'svg', name: 'Trash Bin', svgXml: CS11_BIN_SVG, boxW: 292, boxH: 306, color: '#6F6E71', accentColor: '#6F6E71', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 25.8, scale: 0.9, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
         { id: 'cs11-bin-in', label: 'Bin Fades In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 0, y: 25.8, scale: 0.9, opacity: 0 }, to: { x: 0, y: 25.8, scale: 1, opacity: 1 } },
       ] },
+      // --- Bin rim (its own overlay, fades/scales in with the bin) ---
+      { id: 'svg-cs11-rim', type: 'svg', name: 'Trash Bin · Rim', svgXml: CS11_RIM_SVG, boxW: 292, boxH: 42, color: '#848484', accentColor: '#848484', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 12.55, scale: 0.9, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'cs11-rim-in', label: 'Rim Fades In', startTime: 0, endTime: 0.3, easing: 'outCubic', from: { x: 0, y: 12.55, scale: 0.9, opacity: 0 }, to: { x: 0, y: 12.55, scale: 1, opacity: 1 } },
+      ] },
       // --- Paper ball (appears 0.8, hops up 0.9-1.1, drops in 1.1-1.3, vanishes 1.3-1.4) ---
-      { id: 'svg-cs11-paper', type: 'svg', name: 'Crumpled Paper Ball', svgXml: CS11_PAPER_SVG, boxW: 183, boxH: 151, color: '#E8E8E8', accentColor: '#E8E8E8', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: -10, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0.8, duration: 0.6, speed: 1, animations: [
+      { id: 'svg-cs11-paper', type: 'svg', name: 'Crumpled Paper Ball', svgXml: CS11_PAPER_SVG, boxW: 183, boxH: 151, color: '#E8E8E8', accentColor: '#E8E8E8', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: -10, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.4, speed: 1, animations: [
         { id: 'cs11-paper-in', label: 'Paper Appears', startTime: 0.8, endTime: 0.9, easing: 'outCubic', from: { x: 0, y: -10, scale: 1, opacity: 0 }, to: { x: 0, y: -10, scale: 1, opacity: 1 } },
         { id: 'cs11-paper-hop', label: 'Paper Hops Up', startTime: 0.9, endTime: 1.1, easing: 'outCubic', from: { x: 0, y: -10, scale: 1, opacity: 1 }, to: { x: 0, y: -16, scale: 1, opacity: 1 } },
         { id: 'cs11-paper-drop', label: 'Paper Drops Into Bin', startTime: 1.1, endTime: 1.3, easing: 'inCubic', from: { x: 0, y: -16, scale: 1, opacity: 1 }, to: { x: 0, y: 18, scale: 1, opacity: 1 } },
         { id: 'cs11-paper-out', label: 'Paper Vanishes Into Bin', startTime: 1.3, endTime: 1.4, easing: 'linear', from: { x: 0, y: 18, scale: 1, opacity: 1 }, to: { x: 0, y: 18, scale: 1, opacity: 0 } },
       ] },
-      // --- Bin fill (4 coloured paper blobs, pop in staggered 1.2-1.7) ---
-      { id: 'svg-cs11-fill-pink', type: 'svg', name: 'Bin Paper · Pink', svgXml: cs11FillSvg('pink', '#EC4899'), boxW: 55, boxH: 55, color: '#EC4899', accentColor: '#EC4899', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: -6, y: 14, scale: 0.5, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 1.2, duration: 1, speed: 1, animations: [
-        { id: 'cs11-fill-pink-in', label: 'Pink Paper Pops In', startTime: 1.2, endTime: 1.4, easing: 'outCubic', from: { x: -6, y: 14, scale: 0.5, opacity: 0 }, to: { x: -6, y: 14, scale: 1, opacity: 1 } },
+      // --- Bin fill (4 coloured crumpled-paper pieces, pop in staggered 1.2-1.7) ---
+      // They fill the bin body (y +12 to +33) with the pink piece poking
+      // above the rim, like the ref frame 0226 (paper x 533-746, y 428-664).
+      { id: 'svg-cs11-fill-pink', type: 'svg', name: 'Bin Paper · Pink', svgXml: cs11FillSvg('pink', '#EC4899'), boxW: 90, boxH: 90, color: '#EC4899', accentColor: '#EC4899', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: -5, y: 12, scale: 0.5, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'cs11-fill-pink-in', label: 'Pink Paper Pops In', startTime: 1.2, endTime: 1.4, easing: 'outCubic', from: { x: -5, y: 12, scale: 0.5, opacity: 0 }, to: { x: -5, y: 12, scale: 1, opacity: 1 } },
       ] },
-      { id: 'svg-cs11-fill-yellow', type: 'svg', name: 'Bin Paper · Yellow', svgXml: cs11FillSvg('yellow', '#F59E0B'), boxW: 55, boxH: 55, color: '#F59E0B', accentColor: '#F59E0B', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: -2, y: 17, scale: 0.5, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 1.3, duration: 0.9, speed: 1, animations: [
-        { id: 'cs11-fill-yellow-in', label: 'Yellow Paper Pops In', startTime: 1.3, endTime: 1.5, easing: 'outCubic', from: { x: -2, y: 17, scale: 0.5, opacity: 0 }, to: { x: -2, y: 17, scale: 1, opacity: 1 } },
+      { id: 'svg-cs11-fill-yellow', type: 'svg', name: 'Bin Paper · Yellow', svgXml: cs11FillSvg('yellow', '#F59E0B'), boxW: 90, boxH: 90, color: '#F59E0B', accentColor: '#F59E0B', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 2, y: 20, scale: 0.5, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'cs11-fill-yellow-in', label: 'Yellow Paper Pops In', startTime: 1.3, endTime: 1.5, easing: 'outCubic', from: { x: 2, y: 20, scale: 0.5, opacity: 0 }, to: { x: 2, y: 20, scale: 1, opacity: 1 } },
       ] },
-      { id: 'svg-cs11-fill-blue', type: 'svg', name: 'Bin Paper · Blue', svgXml: cs11FillSvg('blue', '#60A5FA'), boxW: 55, boxH: 55, color: '#60A5FA', accentColor: '#60A5FA', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 2, y: 14, scale: 0.5, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 1.4, duration: 0.8, speed: 1, animations: [
-        { id: 'cs11-fill-blue-in', label: 'Blue Paper Pops In', startTime: 1.4, endTime: 1.6, easing: 'outCubic', from: { x: 2, y: 14, scale: 0.5, opacity: 0 }, to: { x: 2, y: 14, scale: 1, opacity: 1 } },
+      { id: 'svg-cs11-fill-blue', type: 'svg', name: 'Bin Paper · Blue', svgXml: cs11FillSvg('blue', '#60A5FA'), boxW: 90, boxH: 90, color: '#60A5FA', accentColor: '#60A5FA', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: -4, y: 27, scale: 0.5, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'cs11-fill-blue-in', label: 'Blue Paper Pops In', startTime: 1.4, endTime: 1.6, easing: 'outCubic', from: { x: -4, y: 27, scale: 0.5, opacity: 0 }, to: { x: -4, y: 27, scale: 1, opacity: 1 } },
       ] },
-      { id: 'svg-cs11-fill-green', type: 'svg', name: 'Bin Paper · Green', svgXml: cs11FillSvg('green', '#22C55E'), boxW: 55, boxH: 55, color: '#22C55E', accentColor: '#22C55E', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 6, y: 17, scale: 0.5, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 1.5, duration: 0.7, speed: 1, animations: [
-        { id: 'cs11-fill-green-in', label: 'Green Paper Pops In', startTime: 1.5, endTime: 1.7, easing: 'outCubic', from: { x: 6, y: 17, scale: 0.5, opacity: 0 }, to: { x: 6, y: 17, scale: 1, opacity: 1 } },
+      { id: 'svg-cs11-fill-green', type: 'svg', name: 'Bin Paper · Green', svgXml: cs11FillSvg('green', '#22C55E'), boxW: 90, boxH: 90, color: '#22C55E', accentColor: '#22C55E', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 4, y: 33, scale: 0.5, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'cs11-fill-green-in', label: 'Green Paper Pops In', startTime: 1.5, endTime: 1.7, easing: 'outCubic', from: { x: 4, y: 33, scale: 0.5, opacity: 0 }, to: { x: 4, y: 33, scale: 1, opacity: 1 } },
       ] },
     ],
   },
@@ -9688,19 +11564,23 @@ export const FULL_TEMPLATES = [
     category: 'Full',
     movements: ['Type', 'Wipe', 'Scatter'],
     duration: 2.5,
+    aspectRatio: 'youtube-16-9',
     thumbnailColor: '#60A5FA',
     badge: '2.5s · Editable',
     description: 'Three headlines in one: one tumbles in, one wipes in, one scatters in blue and dissolves into paint strokes.',
     overlays: [
       // --- Black background (covers the base slide) ---
       { id: 'shp-cs12-bg', type: 'shape', name: 'Background · Black', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#000000', fillOpacity: 100, strokeColor: '#000000', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.5, speed: 1, animations: [] },
-      // --- Bin + "Scrap it." outro (Scene 11 end state, fades out 0-0.2s) ---
-      { id: 'svg-cs12-bin', type: 'svg', name: 'Trash Bin (Outro)', svgXml: CS11_BIN_SVG, boxW: 292, boxH: 306, color: '#3A3A3E', accentColor: '#3A3A3E', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 25.8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.2, speed: 1, animations: [
+      // --- Bin outro (Scene 11 end state: bin + rim, fades out 0-0.2s) ---
+      // The "Scrap it." text is NOT carried over - it faded out at
+      // S11 t=1.0, so by S11's end only the bin remains (the bright
+      // px at S12 frames 0235/0236 are "Move it." tumbling in).
+      { id: 'svg-cs12-bin', type: 'svg', name: 'Trash Bin (Outro)', svgXml: CS11_BIN_SVG, boxW: 292, boxH: 306, color: '#6F6E71', accentColor: '#6F6E71', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 25.8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.2, speed: 1, animations: [
         { id: 'cs12-bin-out', label: 'Bin Fades Out', startTime: 0, endTime: 0.2, easing: 'linear', from: { x: 0, y: 25.8, scale: 1, opacity: 1 }, to: { x: 0, y: 25.8, scale: 1, opacity: 0 } },
       ] },
-      makeTextOv({ id: 'txt-cs12-scrap', name: 'Scrap it. (Outro)', text: 'Scrap it.', fontSize: 139, fontWeight: 600, color: '#FFFFFF', autoContrast: false, x: -0.1, y: 0.8, opacity: 1, startTime: 0, duration: 0.2, animations: [
-        { id: 'cs12-scrap-out', label: 'Scrap Fades Out', startTime: 0, endTime: 0.2, easing: 'linear', from: { x: -0.1, y: 0.8, scale: 1, opacity: 1 }, to: { x: -0.1, y: 0.8, scale: 1, opacity: 0 } },
-      ] }),
+      { id: 'svg-cs12-rim', type: 'svg', name: 'Trash Bin · Rim (Outro)', svgXml: CS11_RIM_SVG, boxW: 292, boxH: 42, color: '#848484', accentColor: '#848484', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 12.55, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.2, speed: 1, animations: [
+        { id: 'cs12-rim-out', label: 'Rim Fades Out', startTime: 0, endTime: 0.2, easing: 'linear', from: { x: 0, y: 12.55, scale: 1, opacity: 1 }, to: { x: 0, y: 12.55, scale: 1, opacity: 0 } },
+      ] },
       // --- "Move it." letters (tumble in 0-0.3, out 0.9-1.0) ---
       cs12MoveLetter('txt-cs12-m', 'M', -14, -10, -8),
       cs12MoveLetter('txt-cs12-o', 'o', -6.7, -6, 6),
@@ -9709,10 +11589,10 @@ export const FULL_TEMPLATES = [
       cs12MoveLetter('txt-cs12-i', 'i', 9.8, 3, -6),
       cs12MoveLetter('txt-cs12-t', 't', 12.5, 6, 6),
       cs12MoveLetter('txt-cs12-dot', '.', 16.1, 10, -8),
-      // --- Crosshair flash (0.55-0.7) ---
-      { id: 'svg-cs12-cross', type: 'svg', name: 'Crosshair Flash', svgXml: CS12_CROSS_SVG, boxW: 139, boxH: 139, color: '#888888', accentColor: '#888888', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0.55, duration: 0.15, speed: 1, animations: [
-        { id: 'cs12-cross-in', label: 'Crosshair Flashes', startTime: 0.55, endTime: 0.6, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 0.6 } },
-        { id: 'cs12-cross-out', label: 'Crosshair Fades', startTime: 0.6, endTime: 0.7, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0.6 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
+      // --- Crosshair flash (0.65-0.75) ---
+      { id: 'svg-cs12-cross', type: 'svg', name: 'Crosshair Flash', svgXml: CS12_CROSS_SVG, boxW: 1778, boxH: 1000, color: '#717623', accentColor: '#717623', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 0.75, speed: 1, animations: [
+        { id: 'cs12-cross-in', label: 'Crosshair Flashes', startTime: 0.65, endTime: 0.7, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 0.6 } },
+        { id: 'cs12-cross-out', label: 'Crosshair Fades', startTime: 0.7, endTime: 0.75, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0.6 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
       ] },
       // --- Wipe edge (sweeps L->R 0.9-1.4) ---
       { id: 'svg-cs12-edge', type: 'svg', name: 'Wipe Edge', svgXml: CS12_EDGE_SVG, boxW: 6, boxH: 507, color: '#AFEB28', accentColor: '#AFEB28', overrideColor: false, strokeWidth: 1.2, animStyle: 'none', animation: 'none', rotation: 0, x: -20, y: -1.1, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0.9, duration: 0.6, speed: 1, animations: [
@@ -9762,6 +11642,7 @@ export const FULL_TEMPLATES = [
     category: 'Full',
     movements: ['Type', 'Price', 'Rainbow'],
     duration: 1.4,
+    aspectRatio: 'youtube-16-9',
     thumbnailColor: '#F59E0B',
     badge: '1.4s · Editable',
     description: 'A headline appears, then the price types in rainbow colours and settles to white.',
@@ -9790,28 +11671,48 @@ export const FULL_TEMPLATES = [
       cs13Letter('txt-cs13-f', 'f', '#FFFFFF', -12.7, 0, null, 0),
       cs13Letter('txt-cs13-o1', 'o', '#FFFFFF', -9.6, 0, null, 0),
       cs13Letter('txt-cs13-r', 'r', '#FFFFFF', -6.3, 0, null, 0),
-      // --- Price, rainbow copies (type in 0.3-0.6, settle out 0.6-1.0) ---
-      cs13Letter('txt-cs13-dollar-r', '$', '#EF4444', -1.4, 0.3, 0.6, 2),
-      cs13Letter('txt-cs13-one-r', '1', '#F59E0B', 2.1, 0.33, 0.64, 2),
-      cs13Letter('txt-cs13-two-r', '2', '#EAB308', 5.9, 0.36, 0.68, 2),
-      cs13Letter('txt-cs13-dot1-r', '.', '#22C55E', 8.8, 0.39, 0.72, 2),
-      cs13Letter('txt-cs13-nine1-r', '9', '#3B82F6', 11.8, 0.42, 0.76, 2),
-      cs13Letter('txt-cs13-nine2-r', '9', '#A855F7', 16.3, 0.45, 0.8, 2),
-      cs13Letter('txt-cs13-slash-r', '/', '#EC4899', 19.4, 0.48, 0.84, 2),
-      cs13Letter('txt-cs13-m-r', 'm', '#EF4444', 23.4, 0.51, 0.88, 2),
-      cs13Letter('txt-cs13-o2-r', 'o', '#F59E0B', 28.4, 0.54, 0.92, 2),
-      cs13Letter('txt-cs13-dot2-r', '.', '#EAB308', 31, 0.57, 0.96, 2),
-      // --- Price, white copies (crossfade in 0.6-1.0 over the rainbow) ---
+      // --- Price, hue-sweep phase 1 RED (types in 0.3-0.6, sweeps out 0.5-0.6) ---
+      // The ref price is a HUE SWEEP (the whole price cycles hue
+      // together: red at 26.4, cyan/magenta at 26.5), NOT static
+      // per-glyph colours. Phase 1 is the red sweep (all glyphs
+      // warm/red together); it crossfades to the cyan phase at 0.5.
+      cs13Letter('txt-cs13-dollar-r1', '$', '#EF4444', -1.4, 0.3, 0.5, 2),
+      cs13Letter('txt-cs13-one-r1', '1', '#EF4444', 2.1, 0.33, 0.5, 2),
+      cs13Letter('txt-cs13-two-r1', '2', '#F97316', 5.9, 0.36, 0.5, 2),
+      cs13Letter('txt-cs13-dot1-r1', '.', '#EAB308', 8.8, 0.39, 0.5, 2),
+      cs13Letter('txt-cs13-nine1-r1', '9', '#EF4444', 11.8, 0.42, 0.5, 2),
+      cs13Letter('txt-cs13-nine2-r1', '9', '#EF4444', 16.3, 0.45, 0.5, 2),
+      // --- Price, hue-sweep phase 2 CYAN (fades in 0.5-0.6, sweeps out 0.6-0.8) ---
+      // Phase 2 is the cyan/blue/magenta sweep (the 26.5 colours:
+      // $ cyan, 1/2 blue, 9s magenta); it crossfades to white,
+      // staggered L->R, matching the white copies below.
+      cs13Letter('txt-cs13-dollar-r2', '$', '#22D3EE', -1.4, 0.5, 0.6, 2),
+      cs13Letter('txt-cs13-one-r2', '1', '#3B82F6', 2.1, 0.5, 0.64, 2),
+      cs13Letter('txt-cs13-two-r2', '2', '#3B82F6', 5.9, 0.5, 0.68, 2),
+      cs13Letter('txt-cs13-dot1-r2', '.', '#60A5FA', 8.8, 0.5, 0.72, 2),
+      cs13Letter('txt-cs13-nine1-r2', '9', '#A855F7', 11.8, 0.5, 0.76, 2),
+      cs13Letter('txt-cs13-nine2-r2', '9', '#A855F7', 16.3, 0.5, 0.8, 2),
+      // --- Price, white copies (crossfade in 0.6-1.0 over the sweep) ---
       cs13Letter('txt-cs13-dollar-w', '$', '#FFFFFF', -1.4, 0.6, null, 0),
       cs13Letter('txt-cs13-one-w', '1', '#FFFFFF', 2.1, 0.64, null, 0),
       cs13Letter('txt-cs13-two-w', '2', '#FFFFFF', 5.9, 0.68, null, 0),
       cs13Letter('txt-cs13-dot1-w', '.', '#FFFFFF', 8.8, 0.72, null, 0),
       cs13Letter('txt-cs13-nine1-w', '9', '#FFFFFF', 11.8, 0.76, null, 0),
       cs13Letter('txt-cs13-nine2-w', '9', '#FFFFFF', 16.3, 0.8, null, 0),
-      cs13Letter('txt-cs13-slash-w', '/', '#FFFFFF', 19.4, 0.84, null, 0),
-      cs13Letter('txt-cs13-m-w', 'm', '#FFFFFF', 23.4, 0.88, null, 0),
-      cs13Letter('txt-cs13-o2-w', 'o', '#FFFFFF', 28.4, 0.92, null, 0),
-      cs13Letter('txt-cs13-dot2-w', '.', '#FFFFFF', 31, 0.96, null, 0),
+      // --- "/mo." stays WHITE (the ref "/mo." is white at 26.5 while
+      // "$12.99" sweeps cyan/magenta) - it types in white with the
+      // price, with no rainbow copies at all. ---
+      cs13Letter('txt-cs13-slash-w', '/', '#FFFFFF', 19.4, 0.48, null, 0),
+      cs13Letter('txt-cs13-m-w', 'm', '#FFFFFF', 23.4, 0.51, null, 0),
+      cs13Letter('txt-cs13-o2-w', 'o', '#FFFFFF', 28.4, 0.54, null, 0),
+      cs13Letter('txt-cs13-dot2-w', '.', '#FFFFFF', 31, 0.57, null, 0),
+      // --- "Subscription required." caption (small grey, bottom centre) ---
+      // Present throughout the scene in the ref (frames 0260-0272,
+      // x 45.2-54.8%, y 93.5-95.1%, colour #ACACAC) - it is a
+      // persistent footnote, not a 0.3-1.1s flash.
+      makeTextOv({ id: 'txt-cs13-caption', name: 'Subscription required.', text: 'Subscription required.', fontSize: 15, fontWeight: 400, color: '#ACACAC', autoContrast: false, x: 0, y: 44.3, opacity: 0, startTime: 0, duration: 1.4, animations: [
+        { id: 'cs13-caption-in', label: 'Caption Fades In', startTime: 0, endTime: 0.2, easing: 'outCubic', from: { x: 0, y: 44.3, scale: 1, opacity: 0 }, to: { x: 0, y: 44.3, scale: 1, opacity: 1 } },
+      ] }),
     ],
   },
   // ---- Plan 2, video #5 Scene 14: "App Stack · Lockup" (27.3-29.9s, 2.6s) ----
@@ -9826,6 +11727,7 @@ export const FULL_TEMPLATES = [
     category: 'Full',
     movements: ['Slide', 'Stack', 'Lockup'],
     duration: 2.7,
+    aspectRatio: 'youtube-16-9',
     thumbnailColor: '#A855F7',
     badge: '2.7s · Editable',
     description: 'A stack of apps cascades in, then resolves into the product lockup.',
@@ -9836,11 +11738,43 @@ export const FULL_TEMPLATES = [
       makeTextOv({ id: 'txt-cs14-getit-out', name: 'Get It (Outro)', text: 'Get it for $12.99/mo.', fontSize: 132, fontWeight: 600, color: '#FFFFFF', autoContrast: false, x: 0.75, y: 0.3, opacity: 1, startTime: 0, duration: 0.2, animations: [
         { id: 'cs14-getit-out', label: 'Fades Out', startTime: 0, endTime: 0.2, easing: 'linear', from: { x: 0.75, y: 0.3, scale: 1, opacity: 1 }, to: { x: 0.75, y: 0.3, scale: 1, opacity: 0 } },
       ] }),
-      // --- App stack (slides in staggered 0-1.2s, fades out 1.5-1.7s) ---
-      ...cs14AppRow('svg-cs14-clip', 'play', 'Clip Studio', '#A855F7', 100, 111, -18, 0, 5),
-      ...cs14AppRow('svg-cs14-motion', 'wave', 'Motion', '#A855F7', 120, 111, -6, 0.3, -1),
-      ...cs14AppRow('svg-cs14-pixel', 'layers', 'Pixel Studio', '#FD003C', 150, 139, 6, 0.6, 16),
-      ...cs14AppRow('svg-cs14-page', 'pencil', 'Page Flow', '#F97316', 100, 111, 18, 0.9, 2),
+      // --- App carousel (10 rows scroll upward 0-1.4s, middle row largest) ---
+      // The ref is a vertical carousel (10 apps scrolling up, the
+      // middle row largest, rows entering at the bottom and exiting
+      // at the top), not a static stack. The names stay GENERICISED
+      // (DemoPage names, not Apple's - the product UI stays free of
+      // cloned-source references, as the spec decided and as S7's
+      // branding rule requires): Clip Studio / Motion / Pixel
+      // Studio / Page Flow (from the spec) + Compress / Sheets /
+      // Stage / Board / Slides / Tracks for the other six.
+      ...cs14CarouselRow('svg-cs14-clip', 'play', 'Clip Studio', '#A855F7', 5, 0),
+      ...cs14CarouselRow('svg-cs14-motion', 'wave', 'Motion', '#A855F7', -5, 0.12),
+      ...cs14CarouselRow('svg-cs14-pixel', 'layers', 'Pixel Studio', '#FD003C', 8, 0.24),
+      ...cs14CarouselRow('svg-cs14-page', 'pencil', 'Page Flow', '#F97316', 1, 0.36),
+      ...cs14CarouselRow('svg-cs14-compress', 'compress', 'Compress', '#3B82F6', -1, 0.48),
+      ...cs14CarouselRow('svg-cs14-sheets', 'grid', 'Sheets', '#22C55E', -5, 0.6),
+      ...cs14CarouselRow('svg-cs14-stage', 'spotlight', 'Stage', '#EAB308', -7, 0.72),
+      ...cs14CarouselRow('svg-cs14-board', 'pin', 'Board', '#EC4899', -7, 0.84),
+      ...cs14CarouselRow('svg-cs14-slides', 'slides', 'Slides', '#2DD4BF', -5, 0.96),
+      ...cs14CarouselRow('svg-cs14-tracks', 'note', 'Tracks', '#84CC16', -5, 1.08),
+      // --- Scramble glyphs (1.7-2.2s): colourful letters converging
+      // on the lockup as it resolves, like Scene 1's scramble
+      // (the ref scrambles with colourful glyphs 29.0-29.3). ---
+      makeTextOv({ id: 'txt-cs14-g1', text: 'C', fontSize: 60, fontWeight: 800, color: '#F59E0B', autoContrast: false, x: -14, y: -8, opacity: 0, startTime: 1.7, duration: 0.5, animations: [
+        { id: 'cs14-g1-out', label: 'Converge Out', startTime: 1.7, endTime: 2.2, easing: 'linear', from: { x: -14, y: -8, scale: 1.3, opacity: 1 }, to: { x: -4, y: -2, scale: 0.9, opacity: 0 } },
+      ] }),
+      makeTextOv({ id: 'txt-cs14-g2', text: 'r', fontSize: 60, fontWeight: 800, color: '#34D399', autoContrast: false, x: 10, y: 6, opacity: 0, startTime: 1.7, duration: 0.5, animations: [
+        { id: 'cs14-g2-out', label: 'Converge Out', startTime: 1.7, endTime: 2.2, easing: 'linear', from: { x: 10, y: 6, scale: 1.3, opacity: 1 }, to: { x: 3, y: 2, scale: 0.9, opacity: 0 } },
+      ] }),
+      makeTextOv({ id: 'txt-cs14-g3', text: 'e', fontSize: 60, fontWeight: 800, color: '#F472B6', autoContrast: false, x: -6, y: 8, opacity: 0, startTime: 1.7, duration: 0.5, animations: [
+        { id: 'cs14-g3-out', label: 'Converge Out', startTime: 1.7, endTime: 2.2, easing: 'linear', from: { x: -6, y: 8, scale: 1.3, opacity: 1 }, to: { x: -2, y: 2, scale: 0.9, opacity: 0 } },
+      ] }),
+      makeTextOv({ id: 'txt-cs14-g4', text: 'S', fontSize: 60, fontWeight: 800, color: '#60A5FA', autoContrast: false, x: 16, y: -7, opacity: 0, startTime: 1.7, duration: 0.5, animations: [
+        { id: 'cs14-g4-out', label: 'Converge Out', startTime: 1.7, endTime: 2.2, easing: 'linear', from: { x: 16, y: -7, scale: 1.3, opacity: 1 }, to: { x: 5, y: -2, scale: 0.9, opacity: 0 } },
+      ] }),
+      makeTextOv({ id: 'txt-cs14-g5', text: 'o', fontSize: 60, fontWeight: 800, color: '#A78BFA', autoContrast: false, x: 2, y: -10, opacity: 0, startTime: 1.7, duration: 0.5, animations: [
+        { id: 'cs14-g5-out', label: 'Converge Out', startTime: 1.7, endTime: 2.2, easing: 'linear', from: { x: 2, y: -10, scale: 1.3, opacity: 1 }, to: { x: 1, y: -3, scale: 0.9, opacity: 0 } },
+      ] }),
       // --- Final lockup (settles in 1.7-2.2s, holds to 2.7s) ---
       // The white circle mark + "Creator Studio", exactly Scene 1's lockup.
       { id: 'shp-cs14-mark', type: 'shape', name: 'Lockup Mark', shapeId: 'circle', boxW: 64, boxH: 64, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: -28, y: -1.5, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 1.7, duration: 1, speed: 1, animations: [
@@ -9862,6 +11796,7 @@ export const FULL_TEMPLATES = [
     category: 'Full',
     movements: ['Drift', 'LED', 'Product'],
     duration: 1.3,
+    aspectRatio: 'youtube-16-9',
     thumbnailColor: '#6B7280',
     badge: '1.3s · Editable',
     description: 'A metal earbuds case fills the frame, LED lit, drifting slowly right.',
@@ -9883,33 +11818,1098 @@ export const FULL_TEMPLATES = [
     ],
   },
   // ---- Plan 2, video #6 Scene 2: "Case Edge · LED Strip" (1.3-2.5s, 1.3s) ----
-  // Close-up of the case edge: two vertical brushed-metal panels
-  // with a dark seam; the camera is locked (measured: seam/edges
-  // constant) and the 3-dot LED strip fades out (measured: strip
-  // mean 169 -> 97). Spec: .reanimate/nothing-ear/scene2-spec.md.
+  // REBUILT 4 Dec 2026 (replaces the unverified WIP ea68d30): the
+  // shot PANS DOWN along the case edge — panels, sheen band and
+  // LED pill all ride down +227 ref px (linear, 0-1.2s); the dots
+  // stay bright white, dot 3 switches on at ~0.35s; the panels dim
+  // 1 -> 0.8. Added aspectRatio (the WIP rendered 4:3). Spec:
+  // .reanimate/nothing-ear/scene2-spec.md (corrected 4 Dec).
   {
     id: 'full-clone-case-edge-led-strip',
     name: 'Case Edge · LED Strip',
     category: 'Full',
-    movements: ['Fade', 'LED', 'Product'],
+    movements: ['Pan', 'LED', 'Product'],
     duration: 1.3,
+    aspectRatio: 'youtube-16-9',
     thumbnailColor: '#9CA3AF',
     badge: '1.3s · Editable',
-    description: 'Brushed-metal case edge, camera locked, as the LED strip fades out.',
+    description: 'Brushed-metal case edge panning down as the third LED dot switches on.',
     overlays: [
-      // --- Background gradient (black top -> grey floor) ---
+      // --- Background gradient (black top -> grey floor; measured static) ---
       { id: 'svg-ne2-bg', type: 'svg', name: 'Background · Gradient', svgXml: ne2BgSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.3, speed: 1, animations: [] },
-      // --- Panels (static; measured zero drift) ---
-      { id: 'svg-ne2-panels', type: 'svg', name: 'Case · Edge Panels', svgXml: ne2PanelsSvg(), boxW: 1778, boxH: 1000, color: '#4A4E54', accentColor: '#4A4E54', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.3, speed: 1, animations: [] },
-      // --- LED dots (separate overlays; fade out 0-1.2s, inCubic) ---
-      { id: 'shp-ne2-led-1', type: 'shape', name: 'LED Dot 1', shapeId: 'sharp-rect', boxW: 49, boxH: 56, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', animation: 'none', x: -14.7, y: -13.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.3, speed: 1, animations: [
-        { id: 'ne2-led-1-fade', label: 'Fades Out', startTime: 0, endTime: 1.2, easing: 'inCubic', from: { x: -14.7, y: -13.2, scale: 1, opacity: 1 }, to: { x: -14.7, y: -13.2, scale: 1, opacity: 0.5 } },
+      // --- Panels (tall SVG; pans down -14.3 -> +16.7, dims 1 -> 0.8) ---
+      { id: 'svg-ne2-panels', type: 'svg', name: 'Case · Edge Panels', svgXml: ne2PanelsSvg(), boxW: 1778, boxH: 1334, color: '#4A4E54', accentColor: '#4A4E54', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: -14.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.3, speed: 1, animations: [
+        { id: 'ne2-panels-pan', label: 'Pans Down', startTime: 0, endTime: 1.2, easing: 'linear', from: { x: 0, y: -14.3, scale: 1, opacity: 1 }, to: { x: 0, y: 16.7, scale: 1, opacity: 0.8 } },
       ] },
-      { id: 'shp-ne2-led-2', type: 'shape', name: 'LED Dot 2', shapeId: 'sharp-rect', boxW: 49, boxH: 56, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', animation: 'none', x: -11.2, y: -13.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.3, speed: 1, animations: [
-        { id: 'ne2-led-2-fade', label: 'Fades Out', startTime: 0, endTime: 1.2, easing: 'inCubic', from: { x: -11.2, y: -13.2, scale: 1, opacity: 1 }, to: { x: -11.2, y: -13.2, scale: 1, opacity: 0.5 } },
+      // --- Sheen band (separate overlay; rides down -53.8 -> -22.3, stays bright) ---
+      { id: 'svg-ne2-sheen', type: 'svg', name: 'Case · Sheen Band', svgXml: ne2SheenSvg(), boxW: 856, boxH: 56, color: '#D8DCE0', accentColor: '#D8DCE0', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: -1.7, y: -53.8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.3, speed: 1, animations: [
+        { id: 'ne2-sheen-pan', label: 'Rides Down', startTime: 0, endTime: 1.2, easing: 'linear', from: { x: -1.7, y: -53.8, scale: 1, opacity: 1 }, to: { x: -1.7, y: -22.3, scale: 1, opacity: 1 } },
       ] },
-      { id: 'shp-ne2-led-3', type: 'shape', name: 'LED Dot 3', shapeId: 'sharp-rect', boxW: 49, boxH: 56, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', animation: 'none', x: -8, y: -13.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.3, speed: 1, animations: [
-        { id: 'ne2-led-3-fade', label: 'Fades Out', startTime: 0, endTime: 1.2, easing: 'inCubic', from: { x: -8, y: -13.2, scale: 1, opacity: 1 }, to: { x: -8, y: -13.2, scale: 1, opacity: 0.5 } },
+      // --- LED slot (dark pill behind the dots; rides down with them) ---
+      { id: 'shp-ne2-slot', type: 'shape', name: 'LED · Slot', shapeId: 'pill', boxW: 156, boxH: 53, fillColor: '#8A8F96', fillOpacity: 100, strokeColor: '#8A8F96', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: -10.9, y: -33.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.3, speed: 1, animations: [
+        { id: 'ne2-slot-pan', label: 'Rides Down', startTime: 0, endTime: 1.2, easing: 'linear', from: { x: -10.9, y: -33.3, scale: 1, opacity: 1 }, to: { x: -10.9, y: -1.8, scale: 1, opacity: 1 } },
+      ] },
+      // --- LED dots 1-2 (lit from t=0; ride down -33.3 -> -1.8) ---
+      { id: 'shp-ne2-led-1', type: 'shape', name: 'LED Dot 1', shapeId: 'sharp-rect', boxW: 39, boxH: 42, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', animation: 'none', x: -13.5, y: -33.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.3, speed: 1, animations: [
+        { id: 'ne2-led-1-pan', label: 'Rides Down', startTime: 0, endTime: 1.2, easing: 'linear', from: { x: -13.5, y: -33.3, scale: 1, opacity: 1 }, to: { x: -13.5, y: -1.8, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-ne2-led-2', type: 'shape', name: 'LED Dot 2', shapeId: 'sharp-rect', boxW: 39, boxH: 42, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', animation: 'none', x: -11, y: -33.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.3, speed: 1, animations: [
+        { id: 'ne2-led-2-pan', label: 'Rides Down', startTime: 0, endTime: 1.2, easing: 'linear', from: { x: -11, y: -33.3, scale: 1, opacity: 1 }, to: { x: -11, y: -1.8, scale: 1, opacity: 1 } },
+      ] },
+      // --- LED dot 3: dark until ~0.35s, then lit (dark + lit copies share the pan) ---
+      { id: 'shp-ne2-led-3-dark', type: 'shape', name: 'LED Dot 3 · Unlit', shapeId: 'sharp-rect', boxW: 39, boxH: 42, fillColor: '#7E838A', fillOpacity: 100, strokeColor: '#7E838A', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', animation: 'none', x: -8.6, y: -33.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.3, speed: 1, animations: [
+        { id: 'ne2-led-3-dark-pan', label: 'Rides Down', startTime: 0, endTime: 1.2, easing: 'linear', from: { x: -8.6, y: -33.3, scale: 1, opacity: 1 }, to: { x: -8.6, y: -1.8, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-ne2-led-3-lit', type: 'shape', name: 'LED Dot 3 · Lit', shapeId: 'sharp-rect', boxW: 39, boxH: 42, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 8, rotation: 0, animStyle: 'none', animation: 'none', x: -8.6, y: -33.3, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.3, speed: 1, animations: [
+        { id: 'ne2-led-3-pan-a', label: 'Rides Down', startTime: 0, endTime: 0.35, easing: 'linear', from: { x: -8.6, y: -33.3, scale: 1, opacity: 0 }, to: { x: -8.6, y: -24.1, scale: 1, opacity: 0 } },
+        { id: 'ne2-led-3-on', label: 'Switches On', startTime: 0.35, endTime: 0.37, easing: 'linear', from: { x: -8.6, y: -24.1, scale: 1, opacity: 0 }, to: { x: -8.6, y: -23.6, scale: 1, opacity: 1 } },
+        { id: 'ne2-led-3-pan-b', label: 'Rides Down', startTime: 0.37, endTime: 1.2, easing: 'linear', from: { x: -8.6, y: -23.6, scale: 1, opacity: 1 }, to: { x: -8.6, y: -1.8, scale: 1, opacity: 1 } },
+      ] },
+    ],
+  },
+  // ---- Plan 2, video #6 Scene 3: "Talk Button · Red Dot" (2.6-4.4s, 1.9s) ----
+  // Diagonal close-up of the case top corner. The whole case
+  // slides down-left as it slowly turns (red dot (760,323) ->
+  // (495,459), linear); every case overlay shares the one
+  // translate clip (-20.7, +18.9) over 0-1.8s. The 3D turn is
+  // faked as a crossfade: the USB-C strip (edge-on) turns into
+  // the wide panel (face-on) 0.6-1.2s; the second bud well
+  // appearing top-right is not modelled — documented residual.
+  // Spec: .reanimate/nothing-ear/scene3-spec.md.
+  {
+    id: 'full-clone-talk-button-red-dot',
+    name: 'Talk Button · Red Dot',
+    category: 'Full',
+    movements: ['Slide', 'Turn', 'Product'],
+    duration: 1.9,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#6B7280',
+    badge: '1.9s · Editable',
+    description: 'Diagonal case corner with TALK button and red dot, sliding down-left as it turns.',
+    overlays: [
+      // --- Background (black top-left -> grey bottom-right) ---
+      { id: 'svg-ne3-bg', type: 'svg', name: 'Background · Gradient', svgXml: ne3BgSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [] },
+      // --- Case body (top/front/right faces, edge strip, seam, oval well) ---
+      { id: 'svg-ne3-body', type: 'svg', name: 'Case · Corner Body', svgXml: ne3BodySvg(), boxW: 1778, boxH: 1000, color: '#4A4E54', accentColor: '#4A4E54', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne3-body-slide', label: 'Slides Down-Left', startTime: 0, endTime: 1.8, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: -20.7, y: 18.9, scale: 1, opacity: 1 } },
+      ] },
+      // --- TALK pill (rotated rounded rect, ~40 deg) ---
+      { id: 'shp-ne3-talk', type: 'shape', name: 'TALK · Pill', shapeId: 'sharp-rect', boxW: 472, boxH: 292, fillColor: '#9297A0', fillOpacity: 100, strokeColor: '#9297A0', strokeWidth: 0, cornerRadius: 48, rotation: 40, animStyle: 'none', animation: 'none', x: -5.2, y: -23.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne3-talk-slide', label: 'Slides Down-Left', startTime: 0, endTime: 1.8, easing: 'linear', from: { x: -5.2, y: -23.6, scale: 1, opacity: 1 }, to: { x: -25.9, y: -4.7, scale: 1, opacity: 1 } },
+      ] },
+      // --- TALK text (same centre + rotation as the pill) ---
+      makeTextOv({ id: 'txt-ne3-talk', name: 'TALK · Label', text: 'TALK', fontSize: 76, fontWeight: 500, color: '#5A5F66', letterSpacing: 8, autoContrast: false, rotation: 40, x: -5.2, y: -23.6, opacity: 1, startTime: 0, duration: 1.9, animations: [
+        { id: 'ne3-talktext-slide', label: 'Slides Down-Left', startTime: 0, endTime: 1.8, easing: 'linear', from: { x: -5.2, y: -23.6, scale: 1, opacity: 1 }, to: { x: -25.9, y: -4.7, scale: 1, opacity: 1 } },
+      ] }),
+      // --- Red-dot pill (on the side face: long axis ~60 deg, not 40) ---
+      { id: 'shp-ne3-redpill', type: 'shape', name: 'Red Dot · Pill', shapeId: 'sharp-rect', boxW: 153, boxH: 236, fillColor: '#6E7380', fillOpacity: 100, strokeColor: '#6E7380', strokeWidth: 0, cornerRadius: 40, rotation: 60, animStyle: 'none', animation: 'none', x: 7, y: -3.5, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne3-redpill-slide', label: 'Slides Down-Left', startTime: 0, endTime: 1.8, easing: 'linear', from: { x: 7, y: -3.5, scale: 1, opacity: 1 }, to: { x: -13.7, y: 15.4, scale: 1, opacity: 1 } },
+      ] },
+      // --- Red dot (measured path (760,323) -> (495,459)) ---
+      { id: 'shp-ne3-reddot', type: 'shape', name: 'Red · Dot', shapeId: 'circle', boxW: 61, boxH: 61, fillColor: '#E5484D', fillOpacity: 100, strokeColor: '#E5484D', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 9.4, y: -5.1, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne3-reddot-slide', label: 'Slides Down-Left', startTime: 0, endTime: 1.8, easing: 'linear', from: { x: 9.4, y: -5.1, scale: 1, opacity: 1 }, to: { x: -11.3, y: 13.8, scale: 1, opacity: 1 } },
+      ] },
+      // --- Two small slots (same face as the red-dot pill: ~60 deg) ---
+      { id: 'shp-ne3-slot-1', type: 'shape', name: 'Slot 1', shapeId: 'sharp-rect', boxW: 49, boxH: 125, fillColor: '#30343A', fillOpacity: 100, strokeColor: '#30343A', strokeWidth: 0, cornerRadius: 20, rotation: 60, animStyle: 'none', animation: 'none', x: 17.6, y: -0.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne3-slot-1-slide', label: 'Slides Down-Left', startTime: 0, endTime: 1.8, easing: 'linear', from: { x: 17.6, y: -0.7, scale: 1, opacity: 1 }, to: { x: -3.1, y: 18.2, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-ne3-slot-2', type: 'shape', name: 'Slot 2', shapeId: 'sharp-rect', boxW: 49, boxH: 125, fillColor: '#30343A', fillOpacity: 100, strokeColor: '#30343A', strokeWidth: 0, cornerRadius: 20, rotation: 60, animStyle: 'none', animation: 'none', x: 12.1, y: 11.8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne3-slot-2-slide', label: 'Slides Down-Left', startTime: 0, endTime: 1.8, easing: 'linear', from: { x: 12.1, y: 11.8, scale: 1, opacity: 1 }, to: { x: -8.6, y: 30.7, scale: 1, opacity: 1 } },
+      ] },
+      // --- Oval bud well (own overlay; rides with the case, turns away 0.9-1.5s) ---
+      { id: 'svg-ne3-well', type: 'svg', name: 'Case · Bud Well', svgXml: ne3WellSvg(), boxW: 445, boxH: 222, color: '#14161A', accentColor: '#14161A', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: -10.9, y: 22.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne3-well-slide', label: 'Slides Down-Left', startTime: 0, endTime: 0.9, easing: 'linear', from: { x: -10.9, y: 22.2, scale: 1, opacity: 1 }, to: { x: -21.3, y: 31.7, scale: 1, opacity: 1 } },
+        { id: 'ne3-well-out', label: 'Turns Away', startTime: 0.9, endTime: 1.5, easing: 'linear', from: { x: -21.3, y: 31.7, scale: 1, scaleX: 1, opacity: 1 }, to: { x: -28.2, y: 37.9, scale: 1, scaleX: 0, opacity: 1 } },
+      ] },
+      // --- USB-C panel: narrow edge-on strip crossfades to the wide face-on panel (turn fake).
+      // Both barely move on screen (the panel's face turns toward the camera as the case
+      // slides, so its screen position stays ~put) — no slide clip, just the crossfade. ---
+      { id: 'svg-ne3-usb-narrow', type: 'svg', name: 'Case · USB-C Strip', svgXml: ne3UsbNarrowSvg(), boxW: 167, boxH: 306, color: '#9CA3AF', accentColor: '#9CA3AF', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: -12, x: 28.9, y: 24.3, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        // Hold clip 0-0.6s: an overlay with clips is hidden whenever no clip is
+        // active, so without this the strip (visible in the ref from 2.6s) vanished
+        // until its crossfade clip started at 0.6s.
+        { id: 'ne3-usb-narrow-hold', label: 'Holds Visible', startTime: 0, endTime: 0.6, easing: 'linear', from: { x: 28.9, y: 24.3, scale: 1, opacity: 1 }, to: { x: 28.9, y: 24.3, scale: 1, opacity: 1 } },
+        { id: 'ne3-usb-narrow-out', label: 'Turns Away', startTime: 0.6, endTime: 0.9, easing: 'linear', from: { x: 28.9, y: 24.3, scale: 1, scaleX: 1, opacity: 1 }, to: { x: 28.9, y: 24.3, scale: 1, scaleX: 0, opacity: 1 } },
+      ] },
+      { id: 'svg-ne3-usb', type: 'svg', name: 'Case · USB-C Panel', svgXml: ne3UsbSvg(), boxW: 528, boxH: 264, color: '#9CA3AF', accentColor: '#9CA3AF', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: -30, x: 28.1, y: 30.6, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        // Hold clip 0-0.6s (opacity 0): keeps clip coverage contiguous so the
+        // panel's visibility is clip-driven from t=0, not literal fallback.
+        { id: 'ne3-usb-hold', label: 'Holds Hidden', startTime: 0, endTime: 0.9, easing: 'linear', from: { x: 28.1, y: 30.6, scale: 1, opacity: 0 }, to: { x: 28.1, y: 30.6, scale: 1, opacity: 0 } },
+        { id: 'ne3-usb-in', label: 'Turns Into View', startTime: 0.9, endTime: 1.2, easing: 'linear', from: { x: 28.1, y: 30.6, scale: 1, scaleX: 0, opacity: 1 }, to: { x: 28.1, y: 30.6, scale: 1, scaleX: 1, opacity: 1 } },
+      ] },
+    ],
+  },
+  // ---- Plan 2, video #6 Scene 4: "Buds Float · Settle" (4.5-6.0s, 1.6s) ----
+  // Two buds seated in their wells, seen from above. The
+  // composition is static; the motion is a LIGHT RAMP (the case
+  // surface brightens 52 -> 160, opacity 0.30 -> 1.0 inOutQuad)
+  // and the buds brighten with it. Spec:
+  // .reanimate/nothing-ear/scene4-spec.md.
+  {
+    id: 'full-clone-buds-float-settle',
+    name: 'Buds Float · Settle',
+    category: 'Full',
+    movements: ['Light', 'Product'],
+    duration: 1.6,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#6B7280',
+    badge: '1.6s · Editable',
+    description: 'Two earbuds seated in their wells as the light rises over the case.',
+    overlays: [
+      // --- Black base ---
+      { id: 'shp-ne4-bg', type: 'shape', name: 'Background · Black', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#000000', fillOpacity: 100, strokeColor: '#000000', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.6, speed: 1, animations: [] },
+      // --- Light ramp (gradient + case top edge; opacity 0.30 -> 1.0) ---
+      { id: 'svg-ne4-light', type: 'svg', name: 'Light · Ramp', svgXml: ne4LightSvg(), boxW: 1778, boxH: 1000, color: '#565B62', accentColor: '#565B62', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0.3, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.6, speed: 1, animations: [
+        { id: 'ne4-light-ramp', label: 'Light Rises', startTime: 0, endTime: 1.5, easing: 'inOutQuad', from: { x: 0, y: 0, scale: 1, opacity: 0.3 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
+      ] },
+      // --- Wells (fade in with the light — the cavities catch it late; 0.15 -> 1.0) ---
+      { id: 'svg-ne4-well-l', type: 'svg', name: 'Well · Left', svgXml: ne4WellSvg(-20), boxW: 722, boxH: 695, color: '#0A0B0C', accentColor: '#0A0B0C', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: -26.6, y: 5.6, scale: 1, opacity: 0.15, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.6, speed: 1, animations: [
+        { id: 'ne4-well-l-in', label: 'Catches Light', startTime: 0, endTime: 1.5, easing: 'inOutQuad', from: { x: -26.6, y: 5.6, scale: 1, opacity: 0.15 }, to: { x: -26.6, y: 5.6, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'svg-ne4-well-r', type: 'svg', name: 'Well · Right', svgXml: ne4WellSvg(20), boxW: 722, boxH: 695, color: '#0A0B0C', accentColor: '#0A0B0C', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 26.6, y: 5.6, scale: 1, opacity: 0.15, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.6, speed: 1, animations: [
+        { id: 'ne4-well-r-in', label: 'Catches Light', startTime: 0, endTime: 1.5, easing: 'inOutQuad', from: { x: 26.6, y: 5.6, scale: 1, opacity: 0.15 }, to: { x: 26.6, y: 5.6, scale: 1, opacity: 1 } },
+      ] },
+      // --- Buds (brighten with the light, 0 -> 1.0) ---
+      { id: 'svg-ne4-bud-l', type: 'svg', name: 'Bud · Left', svgXml: ne4BudLSvg(), boxW: 722, boxH: 695, color: '#6E737A', accentColor: '#6E737A', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: -26.6, y: 5.6, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.6, speed: 1, animations: [
+        { id: 'ne4-bud-l-bright', label: 'Brightens', startTime: 0, endTime: 1.5, easing: 'inOutQuad', from: { x: -26.6, y: 5.6, scale: 1, opacity: 0 }, to: { x: -26.6, y: 5.6, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'svg-ne4-bud-r', type: 'svg', name: 'Bud · Right', svgXml: ne4BudRSvg(), boxW: 722, boxH: 695, color: '#6E737A', accentColor: '#6E737A', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 26.6, y: 5.6, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.6, speed: 1, animations: [
+        { id: 'ne4-bud-r-bright', label: 'Brightens', startTime: 0, endTime: 1.5, easing: 'inOutQuad', from: { x: 26.6, y: 5.6, scale: 1, opacity: 0 }, to: { x: 26.6, y: 5.6, scale: 1, opacity: 1 } },
+      ] },
+    ],
+  },
+  // ---- Plan 2, video #6 Scene 5: "Buds Dock · Case Recedes" (6.1-7.9s, 1.9s) ----
+  // Dramatic zoom-out from the wells close-up to the full open
+  // case. Sequential dip, NOT a symmetric crossfade (that showed
+  // both groups at once mid-transition): Group A (Scene 4
+  // close-up art) fades out 0.5-0.65s, Group B (wide case, drawn
+  // at the 7.9s pose) fades in 0.65-0.9s. The front details
+  // (TALK, red dot) are separate
+  // overlays, each scaled about the group centre (640,350).
+  // Spec: .reanimate/nothing-ear/scene5-spec.md.
+  {
+    id: 'full-clone-buds-dock-case-recedes',
+    name: 'Buds Dock · Case Recedes',
+    category: 'Full',
+    movements: ['Zoom', 'Product'],
+    duration: 1.9,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#6B7280',
+    badge: '1.9s · Editable',
+    description: 'The camera pulls back from the buds in their wells to the full open case.',
+    overlays: [
+      // --- Opaque black base (the crossfade must never reveal the slide dashboard) ---
+      { id: 'shp-ne5-bg', type: 'shape', name: 'Background · Black', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#000000', fillOpacity: 100, strokeColor: '#000000', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [] },
+      // --- GROUP A: close-up (Scene 4 art, fully lit) ---
+      { id: 'svg-ne5a-light', type: 'svg', name: 'Close-up · Lit Surface', svgXml: ne4LightSvg(), boxW: 1778, boxH: 1000, color: '#565B62', accentColor: '#565B62', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne5a-light-hold', label: 'Holds', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
+        { id: 'ne5a-light-out', label: 'Pulls Back', startTime: 0.5, endTime: 0.65, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'svg-ne5a-well-l', type: 'svg', name: 'Close-up · Well Left', svgXml: ne4WellSvg(-20), boxW: 722, boxH: 695, color: '#0A0B0C', accentColor: '#0A0B0C', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: -26.6, y: 5.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne5a-well-l-zoom', label: 'Zooms Out', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: -26.6, y: 5.6, scale: 1, opacity: 1 }, to: { x: -23.8, y: -1.4, scale: 0.87, opacity: 1 } },
+        { id: 'ne5a-well-l-out', label: 'Pulls Back', startTime: 0.5, endTime: 0.65, easing: 'linear', from: { x: -23.8, y: -1.4, scale: 0.87, opacity: 1 }, to: { x: -23.8, y: -1.4, scale: 0.87, opacity: 0 } },
+      ] },
+      { id: 'svg-ne5a-well-r', type: 'svg', name: 'Close-up · Well Right', svgXml: ne4WellSvg(20), boxW: 722, boxH: 695, color: '#0A0B0C', accentColor: '#0A0B0C', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 26.6, y: 5.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne5a-well-r-zoom', label: 'Zooms Out', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: 26.6, y: 5.6, scale: 1, opacity: 1 }, to: { x: 23.8, y: -1.4, scale: 0.87, opacity: 1 } },
+        { id: 'ne5a-well-r-out', label: 'Pulls Back', startTime: 0.5, endTime: 0.65, easing: 'linear', from: { x: 23.8, y: -1.4, scale: 0.87, opacity: 1 }, to: { x: 23.8, y: -1.4, scale: 0.87, opacity: 0 } },
+      ] },
+      { id: 'svg-ne5a-bud-l', type: 'svg', name: 'Close-up · Bud Left', svgXml: ne4BudLSvg(), boxW: 722, boxH: 695, color: '#6E737A', accentColor: '#6E737A', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: -26.6, y: 5.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne5a-bud-l-zoom', label: 'Zooms Out', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: -26.6, y: 5.6, scale: 1, opacity: 1 }, to: { x: -23.8, y: -1.4, scale: 0.87, opacity: 1 } },
+        { id: 'ne5a-bud-l-out', label: 'Pulls Back', startTime: 0.5, endTime: 0.65, easing: 'linear', from: { x: -23.8, y: -1.4, scale: 0.87, opacity: 1 }, to: { x: -23.8, y: -1.4, scale: 0.87, opacity: 0 } },
+      ] },
+      { id: 'svg-ne5a-bud-r', type: 'svg', name: 'Close-up · Bud Right', svgXml: ne4BudRSvg(), boxW: 722, boxH: 695, color: '#6E737A', accentColor: '#6E737A', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 26.6, y: 5.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne5a-bud-r-zoom', label: 'Zooms Out', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: 26.6, y: 5.6, scale: 1, opacity: 1 }, to: { x: 23.8, y: -1.4, scale: 0.87, opacity: 1 } },
+        { id: 'ne5a-bud-r-out', label: 'Pulls Back', startTime: 0.5, endTime: 0.65, easing: 'linear', from: { x: 23.8, y: -1.4, scale: 0.87, opacity: 1 }, to: { x: 23.8, y: -1.4, scale: 0.87, opacity: 0 } },
+      ] },
+      // --- GROUP B: wide case (drawn at the 7.9s pose) ---
+      { id: 'svg-ne5b-bg', type: 'svg', name: 'Wide · Background', svgXml: ne5BgSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne5b-bg-in', label: 'Reveals Wide Shot', startTime: 0.65, endTime: 0.9, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'svg-ne5b-case', type: 'svg', name: 'Wide · Case', svgXml: ne5CaseSvg(), boxW: 1778, boxH: 1000, color: '#1A1C1F', accentColor: '#1A1C1F', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: -1.4, scale: 1.25, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne5b-case-in', label: 'Zooms Out', startTime: 0.65, endTime: 0.9, easing: 'linear', from: { x: 0, y: -1.4, scale: 1.25, opacity: 0 }, to: { x: 0, y: -1.4, scale: 1.18, opacity: 1 } },
+        { id: 'ne5b-case-settle', label: 'Settles', startTime: 0.9, endTime: 1.8, easing: 'linear', from: { x: 0, y: -1.4, scale: 1.18, opacity: 1 }, to: { x: 0, y: -1.4, scale: 1, opacity: 1 } },
+      ] },
+      // --- Wide front details (scaled about the group centre (640,350); the front
+      // face turns into view later than the case body, so these fade in 0.6-1.0s) ---
+      { id: 'svg-ne5b-talk-pill', type: 'svg', name: 'Wide · TALK Pill', svgXml: ne5TalkPillSvg(), boxW: 97, boxH: 42, color: '#6E7380', accentColor: '#6E7380', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 9.3, y: 16, scale: 1.19, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne5b-talk-pill-in', label: 'Zooms Out', startTime: 0.8, endTime: 1.2, easing: 'linear', from: { x: 9.3, y: 16, scale: 1.19, opacity: 0 }, to: { x: 8.8, y: 15, scale: 1.12, opacity: 1 } },
+        { id: 'ne5b-talk-pill-settle', label: 'Settles', startTime: 1.2, endTime: 1.8, easing: 'linear', from: { x: 8.8, y: 15, scale: 1.12, opacity: 1 }, to: { x: 7.8, y: 13.2, scale: 1, opacity: 1 } },
+      ] },
+      makeTextOv({ id: 'txt-ne5b-talk', name: 'Wide · TALK Label', text: 'TALK', fontSize: 20, fontWeight: 500, color: '#5A5F66', letterSpacing: 2, autoContrast: false, rotation: 0, x: 9.4, y: 16.1, opacity: 0, startTime: 0, duration: 1.9, animations: [
+        { id: 'ne5b-talk-in', label: 'Zooms Out', startTime: 0.8, endTime: 1.2, easing: 'linear', from: { x: 9.3, y: 16, scale: 1.19, opacity: 0 }, to: { x: 8.8, y: 15, scale: 1.12, opacity: 1 } },
+        { id: 'ne5b-talk-settle', label: 'Settles', startTime: 1.2, endTime: 1.8, easing: 'linear', from: { x: 8.8, y: 15, scale: 1.12, opacity: 1 }, to: { x: 7.8, y: 13.2, scale: 1, opacity: 1 } },
+      ] }),
+      { id: 'svg-ne5b-red-pill', type: 'svg', name: 'Wide · Red-Dot Pill', svgXml: ne5RedPillSvg(), boxW: 35, boxH: 42, color: '#6E7380', accentColor: '#6E7380', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 14.8, y: 16, scale: 1.19, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne5b-red-pill-in', label: 'Zooms Out', startTime: 0.8, endTime: 1.2, easing: 'linear', from: { x: 14.8, y: 16, scale: 1.19, opacity: 0 }, to: { x: 14, y: 15, scale: 1.12, opacity: 1 } },
+        { id: 'ne5b-red-pill-settle', label: 'Settles', startTime: 1.2, endTime: 1.8, easing: 'linear', from: { x: 14, y: 15, scale: 1.12, opacity: 1 }, to: { x: 12.5, y: 13.2, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'svg-ne5b-red-dot', type: 'svg', name: 'Wide · Red Dot', svgXml: ne5RedDotSvg(), boxW: 17, boxH: 17, color: '#E5484D', accentColor: '#E5484D', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 14.8, y: 15.6, scale: 1.19, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.9, speed: 1, animations: [
+        { id: 'ne5b-red-dot-in', label: 'Zooms Out', startTime: 0.8, endTime: 1.2, easing: 'linear', from: { x: 14.8, y: 15.6, scale: 1.19, opacity: 0 }, to: { x: 14, y: 14.6, scale: 1.12, opacity: 1 } },
+        { id: 'ne5b-red-dot-settle', label: 'Settles', startTime: 1.2, endTime: 1.8, easing: 'linear', from: { x: 14, y: 14.6, scale: 1.12, opacity: 1 }, to: { x: 12.5, y: 12.8, scale: 1, opacity: 1 } },
+      ] },
+    ],
+  },
+  // ---- Plan 2, video #6 Scene 6: "Case Opens · Buds Rise" (8.0-9.7s, 1.8s) ----
+  // The lid swings open (closed slab -> vertical panel), the buds sit
+  // revealed in the tray, then they rise out and float, tilted, as the
+  // camera pushes in. Clips are contiguous on every overlay (the Scene 5
+  // gap rule: an overlay with clips is hidden when no clip is active).
+  // Spec: .reanimate/nothing-ear/scene6-spec.md.
+  {
+    id: 'full-clone-case-opens-buds-rise',
+    name: 'Case Opens · Buds Rise',
+    category: 'Full',
+    movements: ['Product', 'Zoom'],
+    duration: 1.8,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#6B7280',
+    badge: '1.8s · Editable',
+    description: 'The case lid swings open and the buds rise out, floating as the camera pushes in.',
+    overlays: [
+      { id: 'shp-ne6-bg', type: 'shape', name: 'Background · Black', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#000000', fillOpacity: 100, strokeColor: '#000000', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [] },
+      { id: 'svg-ne6-bg', type: 'svg', name: 'Background · Floor', svgXml: ne5BgSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [] },
+      { id: 'svg-ne6-body', type: 'svg', name: 'Case Body', svgXml: ne6BodySvg(), boxW: 1778, boxH: 1000, color: '#C8CCD2', accentColor: '#C8CCD2', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'ne6-body-hold', label: 'Holds', startTime: 0, endTime: 1.2, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
+        { id: 'ne6-body-push', label: 'Pushes In', startTime: 1.2, endTime: 1.8, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 36, scale: 1.35, opacity: 1 } },
+      ] },
+      { id: 'svg-ne6-lid-closed', type: 'svg', name: 'Lid · Closed', svgXml: ne6LidClosedSvg(), boxW: 1778, boxH: 1000, color: '#1A1C1F', accentColor: '#1A1C1F', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'ne6-lid-closed-out', label: 'Swings Open', startTime: 0, endTime: 0.4, easing: 'linear', from: { x: 0, y: 0, scale: 1, scaleX: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, scaleX: 0, opacity: 1 } },
+      ] },
+      { id: 'svg-ne6-lid-open', type: 'svg', name: 'Lid · Open', svgXml: ne6LidOpenSvg(), boxW: 1778, boxH: 1000, color: '#1A1C1F', accentColor: '#1A1C1F', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'ne6-lid-open-in', label: 'Swings Open', startTime: 0, endTime: 0.4, easing: 'linear', from: { x: 0, y: 0, scale: 1, scaleX: 0, opacity: 1 }, to: { x: 0, y: 0, scale: 1, scaleX: 1, opacity: 1 } },
+        { id: 'ne6-lid-open-grow', label: 'Grows', startTime: 0.4, endTime: 1.2, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 1.4, scale: 1.143, opacity: 1 } },
+        { id: 'ne6-lid-open-out', label: 'Turns to Glass', startTime: 1.2, endTime: 1.5, easing: 'linear', from: { x: 0, y: 1.4, scale: 1.143, scaleX: 1, opacity: 1 }, to: { x: 0, y: 1.4, scale: 1.143, scaleX: 0, opacity: 1 } },
+      ] },
+      { id: 'svg-ne6-lid-glass', type: 'svg', name: 'Lid · Glass', svgXml: ne6LidGlassSvg(), boxW: 1778, boxH: 1000, color: '#8A8F96', accentColor: '#8A8F96', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'ne6-lid-glass-in', label: 'Turns to Glass', startTime: 1.2, endTime: 1.5, easing: 'linear', from: { x: 0, y: 0, scale: 1, scaleX: 0, opacity: 0.55 }, to: { x: 0, y: 0, scale: 1, scaleX: 1, opacity: 0.55 } },
+      ] },
+      { id: 'svg-ne6-bud-l-seated', type: 'svg', name: 'Bud Left · Seated', svgXml: ne6BudSvg('l'), boxW: 250, boxH: 167, color: '#C8CCD2', accentColor: '#C8CCD2', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: -6.6, y: -1.4, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.5, speed: 1, animations: [
+        { id: 'ne6-bud-l-in', label: 'Revealed', startTime: 0.3, endTime: 0.5, easing: 'linear', from: { x: -6.6, y: -1.4, scale: 1, opacity: 0 }, to: { x: -6.6, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'ne6-bud-l-hold', label: 'Sits', startTime: 0.5, endTime: 1.2, easing: 'linear', from: { x: -6.6, y: -1.4, scale: 1, opacity: 1 }, to: { x: -6.6, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'ne6-bud-l-out', label: 'Lifts Off', startTime: 1.2, endTime: 1.5, easing: 'linear', from: { x: -6.6, y: -1.4, scale: 1, scaleX: 1, opacity: 1 }, to: { x: -7.4, y: 2.1, scale: 1.1, scaleX: 0, opacity: 1 } },
+      ] },
+      { id: 'svg-ne6-bud-r-seated', type: 'svg', name: 'Bud Right · Seated', svgXml: ne6BudSvg('r'), boxW: 250, boxH: 167, color: '#C8CCD2', accentColor: '#C8CCD2', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 6.6, y: -1.4, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.5, speed: 1, animations: [
+        { id: 'ne6-bud-r-in', label: 'Revealed', startTime: 0.3, endTime: 0.5, easing: 'linear', from: { x: 6.6, y: -1.4, scale: 1, opacity: 0 }, to: { x: 6.6, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'ne6-bud-r-hold', label: 'Sits', startTime: 0.5, endTime: 1.2, easing: 'linear', from: { x: 6.6, y: -1.4, scale: 1, opacity: 1 }, to: { x: 6.6, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'ne6-bud-r-out', label: 'Lifts Off', startTime: 1.2, endTime: 1.5, easing: 'linear', from: { x: 6.6, y: -1.4, scale: 1, scaleX: 1, opacity: 1 }, to: { x: 7.2, y: 5.6, scale: 1.1, scaleX: 0, opacity: 1 } },
+      ] },
+      { id: 'svg-ne6-bud-l-risen', type: 'svg', name: 'Bud Left · Floating', svgXml: ne6BudSvg('l'), boxW: 250, boxH: 167, color: '#C8CCD2', accentColor: '#C8CCD2', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 40, x: -6.6, y: -1.4, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'ne6-bud-l-rise', label: 'Rises', startTime: 1.2, endTime: 1.5, easing: 'linear', from: { x: -6.6, y: -1.4, scale: 1, scaleX: 0, opacity: 1 }, to: { x: -7.4, y: 2.1, scale: 1.1, scaleX: 1, opacity: 1 } },
+        { id: 'ne6-bud-l-settle', label: 'Floats', startTime: 1.5, endTime: 1.8, easing: 'linear', from: { x: -7.4, y: 2.1, scale: 1.1, opacity: 1 }, to: { x: -8.2, y: 5.6, scale: 1.2, opacity: 1 } },
+      ] },
+      { id: 'svg-ne6-bud-r-risen', type: 'svg', name: 'Bud Right · Floating', svgXml: ne6BudSvg('r'), boxW: 250, boxH: 167, color: '#C8CCD2', accentColor: '#C8CCD2', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 15, x: 6.6, y: -1.4, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'ne6-bud-r-rise', label: 'Rises', startTime: 1.2, endTime: 1.5, easing: 'linear', from: { x: 6.6, y: -1.4, scale: 1, scaleX: 0, opacity: 1 }, to: { x: 7.2, y: 5.6, scale: 1.1, scaleX: 1, opacity: 1 } },
+        { id: 'ne6-bud-r-settle', label: 'Floats', startTime: 1.5, endTime: 1.8, easing: 'linear', from: { x: 7.2, y: 5.6, scale: 1.1, opacity: 1 }, to: { x: 7.8, y: 12.5, scale: 1.2, opacity: 1 } },
+      ] },
+      { id: 'svg-ne6-talk-pill', type: 'svg', name: 'TALK Pill', svgXml: ne5TalkPillSvg(), boxW: 97, boxH: 42, color: '#6E7380', accentColor: '#6E7380', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 9.4, y: 14.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'ne6-talk-pill-hold', label: 'Holds', startTime: 0, endTime: 1.2, easing: 'linear', from: { x: 9.4, y: 14.6, scale: 1, opacity: 1 }, to: { x: 9.4, y: 14.6, scale: 1, opacity: 1 } },
+        { id: 'ne6-talk-pill-push', label: 'Pushes In', startTime: 1.2, endTime: 1.8, easing: 'linear', from: { x: 9.4, y: 14.6, scale: 1, opacity: 1 }, to: { x: 12.7, y: 55.7, scale: 1.35, opacity: 1 } },
+      ] },
+      makeTextOv({ id: 'txt-ne6-talk', name: 'TALK Label', text: 'TALK', fontSize: 20, fontWeight: 500, color: '#5A5F66', letterSpacing: 2, autoContrast: false, rotation: 0, x: 9.4, y: 14.6, opacity: 1, startTime: 0, duration: 1.8, animations: [
+        { id: 'ne6-talk-hold', label: 'Holds', startTime: 0, endTime: 1.2, easing: 'linear', from: { x: 9.4, y: 14.6, scale: 1, opacity: 1 }, to: { x: 9.4, y: 14.6, scale: 1, opacity: 1 } },
+        { id: 'ne6-talk-push', label: 'Pushes In', startTime: 1.2, endTime: 1.8, easing: 'linear', from: { x: 9.4, y: 14.6, scale: 1, opacity: 1 }, to: { x: 12.7, y: 55.7, scale: 1.35, opacity: 1 } },
+      ] }),
+      { id: 'svg-ne6-red-pill', type: 'svg', name: 'Red-Dot Pill', svgXml: ne5RedPillSvg(), boxW: 35, boxH: 42, color: '#6E7380', accentColor: '#6E7380', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 12.5, y: 14.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'ne6-red-pill-hold', label: 'Holds', startTime: 0, endTime: 1.2, easing: 'linear', from: { x: 12.5, y: 14.6, scale: 1, opacity: 1 }, to: { x: 12.5, y: 14.6, scale: 1, opacity: 1 } },
+        { id: 'ne6-red-pill-push', label: 'Pushes In', startTime: 1.2, endTime: 1.8, easing: 'linear', from: { x: 12.5, y: 14.6, scale: 1, opacity: 1 }, to: { x: 16.9, y: 55.7, scale: 1.35, opacity: 1 } },
+      ] },
+      { id: 'svg-ne6-red-dot', type: 'svg', name: 'Red Dot', svgXml: ne5RedDotSvg(), boxW: 17, boxH: 17, color: '#E5484D', accentColor: '#E5484D', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 12.5, y: 14.2, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 1.8, speed: 1, animations: [
+        { id: 'ne6-red-dot-hold', label: 'Holds', startTime: 0, endTime: 1.2, easing: 'linear', from: { x: 12.5, y: 14.2, scale: 1, opacity: 1 }, to: { x: 12.5, y: 14.2, scale: 1, opacity: 1 } },
+        { id: 'ne6-red-dot-push', label: 'Pushes In', startTime: 1.2, endTime: 1.8, easing: 'linear', from: { x: 12.5, y: 14.2, scale: 1, opacity: 1 }, to: { x: 16.9, y: 55.1, scale: 1.35, opacity: 1 } },
+      ] },
+    ],
+  },
+  // ---- Plan 2, video #6 Scene 7: "Earbud Hero · Slow Turn" (9.8-11.9s, 2.2s) ----
+  // One bud turns on its vertical axis: 3/4 view -> frontal (ear-tip
+  // ring, stem front) -> side view (ear-tip dome left, driver circle
+  // right). Three state SVGs over a slow shared push-in, joined by
+  // sequential dips (out fast, then in) so no two states show at once.
+  // Spec: .reanimate/nothing-ear/scene7-spec.md.
+  {
+    id: 'full-clone-earbud-hero-slow-turn',
+    name: 'Earbud Hero · Slow Turn',
+    category: 'Full',
+    movements: ['Product', 'Turn'],
+    duration: 2.2,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#6B7280',
+    badge: '2.2s · Editable',
+    description: 'A single earbud turns slowly on its axis, from three-quarter view to the driver side.',
+    overlays: [
+      { id: 'shp-ne7-bg', type: 'shape', name: 'Background · Black', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#000000', fillOpacity: 100, strokeColor: '#000000', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [] },
+      { id: 'svg-ne7-bg', type: 'svg', name: 'Background · Floor', svgXml: ne5BgSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [] },
+      { id: 'svg-ne7-bud-a', type: 'svg', name: 'Bud · Three-Quarter View', svgXml: ne7BudASvg(), boxW: 1778, boxH: 1000, color: '#C8CCD2', accentColor: '#C8CCD2', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'ne7-bud-a-hold', label: 'Holds', startTime: 0, endTime: 0.3, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: -0.3, scale: 1.011, opacity: 1 } },
+        { id: 'ne7-bud-a-out', label: 'Turns', startTime: 0.3, endTime: 0.5, easing: 'linear', from: { x: 0, y: -0.3, scale: 1.011, scaleX: 1, opacity: 1 }, to: { x: 0, y: -0.5, scale: 1.019, scaleX: 0, opacity: 1 } },
+      ] },
+      { id: 'svg-ne7-bud-b', type: 'svg', name: 'Bud · Frontal View', svgXml: ne7BudBSvg(), boxW: 1778, boxH: 1000, color: '#C8CCD2', accentColor: '#C8CCD2', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: -0.3, scale: 1.011, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'ne7-bud-b-in', label: 'Turns', startTime: 0.5, endTime: 0.8, easing: 'linear', from: { x: 0, y: -0.5, scale: 1.019, scaleX: 0, opacity: 1 }, to: { x: 0, y: -0.8, scale: 1.031, scaleX: 1, opacity: 1 } },
+        { id: 'ne7-bud-b-hold', label: 'Holds', startTime: 0.8, endTime: 1.6, easing: 'linear', from: { x: 0, y: -0.8, scale: 1.031, opacity: 1 }, to: { x: 0, y: -1.5, scale: 1.061, opacity: 1 } },
+        { id: 'ne7-bud-b-out', label: 'Turns', startTime: 1.6, endTime: 1.8, easing: 'linear', from: { x: 0, y: -1.5, scale: 1.061, scaleX: 1, opacity: 1 }, to: { x: 0, y: -1.7, scale: 1.069, scaleX: 0, opacity: 1 } },
+      ] },
+      makeTextOv({ id: 'txt-ne7-stem', name: 'Stem Label', text: 'NOTE (1)', fontSize: 16, fontWeight: 500, color: '#8A8F96', letterSpacing: 2, autoContrast: false, rotation: 90, x: 0, y: 27.8, opacity: 0, startTime: 0, duration: 2.2, animations: [
+        { id: 'ne7-stem-in', label: 'Turns', startTime: 0.5, endTime: 0.8, easing: 'linear', from: { x: 0, y: 27.84, scale: 1.019, scaleX: 0, opacity: 1 }, to: { x: 0, y: 27.9, scale: 1.031, scaleX: 1, opacity: 1 } },
+        { id: 'ne7-stem-hold', label: 'Holds', startTime: 0.8, endTime: 1.6, easing: 'linear', from: { x: 0, y: 27.9, scale: 1.031, opacity: 1 }, to: { x: 0, y: 28, scale: 1.061, opacity: 1 } },
+        { id: 'ne7-stem-out', label: 'Turns', startTime: 1.6, endTime: 1.8, easing: 'linear', from: { x: 0, y: 28, scale: 1.061, scaleX: 1, opacity: 1 }, to: { x: 0, y: 28, scale: 1.069, scaleX: 0, opacity: 1 } },
+      ] }),
+      { id: 'svg-ne7-bud-c', type: 'svg', name: 'Bud · Driver Side', svgXml: ne7BudCSvg(), boxW: 1778, boxH: 1000, color: '#C8CCD2', accentColor: '#C8CCD2', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: -1.5, scale: 1.061, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'ne7-bud-c-in', label: 'Turns', startTime: 1.8, endTime: 2.1, easing: 'linear', from: { x: 0, y: -1.7, scale: 1.069, scaleX: 0, opacity: 1 }, to: { x: 0, y: -2, scale: 1.08, scaleX: 1, opacity: 1 } },
+      ] },
+    ],
+  },
+  // ---- Plan 2, video #6 Scene 8: "Exploded View · Driver · Reassemble" (12.0-14.9s, 3.0s) ----
+  // The bud flies apart (tip left, driver centre, shell + stem right),
+  // the driver holds as the hero, then the parts fly back and the bud
+  // reassembles (a whole-bud overlay crossfades in 2.5-2.9s as the parts
+  // fade out). All overlays use the template duration (Scene 6 rule).
+  // Spec: .reanimate/nothing-ear/scene8-spec.md.
+  {
+    id: 'full-clone-exploded-view-driver-reassemble',
+    name: 'Exploded View · Driver · Reassemble',
+    category: 'Full',
+    movements: ['Product', 'Explode'],
+    duration: 3.0,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#6B7280',
+    badge: '3.0s · Editable',
+    description: 'The earbud flies apart to show the driver, then reassembles.',
+    overlays: [
+      { id: 'shp-ne8-bg', type: 'shape', name: 'Background · Black', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#000000', fillOpacity: 100, strokeColor: '#000000', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.0, speed: 1, animations: [] },
+      { id: 'svg-ne8-bg', type: 'svg', name: 'Background · Floor', svgXml: ne5BgSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.0, speed: 1, animations: [] },
+      { id: 'svg-ne8-driver', type: 'svg', name: 'Driver', svgXml: ne8DriverSvg(), boxW: 417, boxH: 417, color: '#0A0B0C', accentColor: '#0A0B0C', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 3.1, y: 2.8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.0, speed: 1, animations: [
+        { id: 'ne8-driver-centre', label: 'Centres', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: 3.1, y: 2.8, scale: 1, opacity: 1 }, to: { x: 0, y: 2.8, scale: 1, opacity: 1 } },
+        { id: 'ne8-driver-hold', label: 'Holds', startTime: 0.5, endTime: 1.5, easing: 'linear', from: { x: 0, y: 2.8, scale: 1, opacity: 1 }, to: { x: 0, y: 2.8, scale: 1, opacity: 1 } },
+        { id: 'ne8-driver-left', label: 'Moves Left', startTime: 1.5, endTime: 2, easing: 'linear', from: { x: 0, y: 2.8, scale: 1, opacity: 1 }, to: { x: -3.1, y: 2.8, scale: 1, opacity: 1 } },
+        { id: 'ne8-driver-out', label: 'Closes Over', startTime: 2, endTime: 2.5, easing: 'linear', from: { x: -3.1, y: 2.8, scale: 1, opacity: 1 }, to: { x: -3.1, y: 2.8, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'svg-ne8-tip', type: 'svg', name: 'Ear Tip', svgXml: ne8TipSvg(), boxW: 389, boxH: 444, color: '#E8ECEF', accentColor: '#E8ECEF', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: -38.3, y: -1.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.0, speed: 1, animations: [
+        { id: 'ne8-tip-out', label: 'Flies Off', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: -38.3, y: -1.4, scale: 1, opacity: 1 }, to: { x: -57.8, y: -1.4, scale: 1, opacity: 0 } },
+        { id: 'ne8-tip-hidden', label: 'Hidden', startTime: 0.5, endTime: 2, easing: 'linear', from: { x: -57.8, y: -1.4, scale: 1, opacity: 0 }, to: { x: -57.8, y: -1.4, scale: 1, opacity: 0 } },
+        { id: 'ne8-tip-in', label: 'Flies Back', startTime: 2, endTime: 2.5, easing: 'linear', from: { x: -57.8, y: -1.4, scale: 1, opacity: 0 }, to: { x: -14.8, y: 12.5, scale: 1, opacity: 1 } },
+        { id: 'ne8-tip-out2', label: 'Merges', startTime: 2.5, endTime: 2.9, easing: 'linear', from: { x: -14.8, y: 12.5, scale: 1, opacity: 1 }, to: { x: -14.8, y: 12.5, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'svg-ne8-shell', type: 'svg', name: 'Housing Shell', svgXml: ne8ShellSvg(), boxW: 417, boxH: 417, color: '#1A1C1F', accentColor: '#1A1C1F', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 20.3, y: -1.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.0, speed: 1, animations: [
+        { id: 'ne8-shell-out', label: 'Flies Off', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: 20.3, y: -1.4, scale: 1, opacity: 1 }, to: { x: 55.5, y: -1.4, scale: 1, opacity: 0 } },
+        { id: 'ne8-shell-hidden', label: 'Hidden', startTime: 0.5, endTime: 1.5, easing: 'linear', from: { x: 55.5, y: -1.4, scale: 1, opacity: 0 }, to: { x: 55.5, y: -1.4, scale: 1, opacity: 0 } },
+        { id: 'ne8-shell-in', label: 'Flies Back', startTime: 1.5, endTime: 2, easing: 'linear', from: { x: 55.5, y: -1.4, scale: 1, opacity: 0 }, to: { x: 8.6, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'ne8-shell-settle', label: 'Settles', startTime: 2, endTime: 2.5, easing: 'linear', from: { x: 8.6, y: -1.4, scale: 1, opacity: 1 }, to: { x: 4.7, y: -1.4, scale: 1, opacity: 1 } },
+        { id: 'ne8-shell-out2', label: 'Merges', startTime: 2.5, endTime: 2.9, easing: 'linear', from: { x: 4.7, y: -1.4, scale: 1, opacity: 1 }, to: { x: 4.7, y: -1.4, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'svg-ne8-stem', type: 'svg', name: 'Stem', svgXml: ne8StemSvg(), boxW: 167, boxH: 417, color: '#1A1C1F', accentColor: '#1A1C1F', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 24.2, y: 26.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.0, speed: 1, animations: [
+        { id: 'ne8-stem-out', label: 'Flies Off', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: 24.2, y: 26.4, scale: 1, opacity: 1 }, to: { x: 55.5, y: 26.4, scale: 1, opacity: 0 } },
+        { id: 'ne8-stem-hidden', label: 'Hidden', startTime: 0.5, endTime: 1.5, easing: 'linear', from: { x: 55.5, y: 26.4, scale: 1, opacity: 0 }, to: { x: 55.5, y: 26.4, scale: 1, opacity: 0 } },
+        { id: 'ne8-stem-in', label: 'Flies Back', startTime: 1.5, endTime: 2, easing: 'linear', from: { x: 55.5, y: 26.4, scale: 1, opacity: 0 }, to: { x: 20.3, y: 26.4, scale: 1, opacity: 1 } },
+        { id: 'ne8-stem-settle', label: 'Settles', startTime: 2, endTime: 2.5, easing: 'linear', from: { x: 20.3, y: 26.4, scale: 1, opacity: 1 }, to: { x: 16.4, y: 19.4, scale: 1, opacity: 1 } },
+        { id: 'ne8-stem-out2', label: 'Merges', startTime: 2.5, endTime: 2.9, easing: 'linear', from: { x: 16.4, y: 19.4, scale: 1, opacity: 1 }, to: { x: 16.4, y: 19.4, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'svg-ne8-whole', type: 'svg', name: 'Reassembled Bud', svgXml: ne8WholeSvg(), boxW: 1778, boxH: 1000, color: '#E8ECEF', accentColor: '#E8ECEF', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.0, speed: 1, animations: [
+        { id: 'ne8-whole-in', label: 'Reassembles', startTime: 2.5, endTime: 2.9, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
+      ] },
+    ],
+  },
+  // ---- Plan 2, video #6 Scene 9: "Case Corner · Ports · LEDs" (15.0-17.1s, 2.2s) ----
+  // Close-up of the case corner: TALK + red dot on the left face,
+  // USB-C port + mic holes on the right face, printed text on the dark
+  // bottom panel. The case turns a touch toward the camera (shared
+  // drift: x +1.5%, scale 1.0 -> 1.02) and the two corner LEDs switch
+  // on (top green, bottom red) between 0.5s and 1.0s. Spec:
+  // .reanimate/nothing-ear/scene9-spec.md.
+  {
+    id: 'full-clone-case-corner-ports-leds',
+    name: 'Case Corner · Ports · LEDs',
+    category: 'Full',
+    movements: ['Product', 'Light'],
+    duration: 2.2,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#6B7280',
+    badge: '2.2s · Editable',
+    description: 'The case corner turns toward the camera as its two LEDs switch on, green and red.',
+    overlays: [
+      { id: 'shp-ne9-bg', type: 'shape', name: 'Background · Black', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#000000', fillOpacity: 100, strokeColor: '#000000', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [] },
+      { id: 'svg-ne9-bg', type: 'svg', name: 'Background · Floor', svgXml: ne5BgSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [] },
+      { id: 'svg-ne9-case', type: 'svg', name: 'Case Corner', svgXml: ne9CaseSvg(), boxW: 1778, boxH: 1000, color: '#565B62', accentColor: '#565B62', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'ne9-case-turn', label: 'Turns', startTime: 0, endTime: 2.1, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 1.5, y: 0, scale: 1.02, opacity: 1 } },
+      ] },
+      { id: 'shp-ne9-talk-pill', type: 'shape', name: 'TALK Pill', shapeId: 'sharp-rect', boxW: 208, boxH: 153, fillColor: '#C8CCD2', fillOpacity: 100, strokeColor: '#6A6E73', strokeWidth: 1, cornerRadius: 20, rotation: -35, animStyle: 'none', animation: 'none', x: -16.4, y: 9.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'ne9-talk-pill-turn', label: 'Turns', startTime: 0, endTime: 2.1, easing: 'linear', from: { x: -16.4, y: 9.7, scale: 1, opacity: 1 }, to: { x: -15.2, y: 9.9, scale: 1.02, opacity: 1 } },
+      ] },
+      makeTextOv({ id: 'txt-ne9-talk', name: 'TALK Label', text: 'TALK', fontSize: 50, fontWeight: 500, color: '#5A5F66', letterSpacing: 4, autoContrast: false, rotation: -35, x: -16.4, y: 9.7, opacity: 1, startTime: 0, duration: 2.2, animations: [
+        { id: 'ne9-talk-turn', label: 'Turns', startTime: 0, endTime: 2.1, easing: 'linear', from: { x: -16.4, y: 9.7, scale: 1, opacity: 1 }, to: { x: -15.2, y: 9.9, scale: 1.02, opacity: 1 } },
+      ] }),
+      { id: 'shp-ne9-red-pill', type: 'shape', name: 'Red-Dot Pill', shapeId: 'sharp-rect', boxW: 83, boxH: 153, fillColor: '#C8CCD2', fillOpacity: 100, strokeColor: '#6A6E73', strokeWidth: 1, cornerRadius: 20, rotation: -35, animStyle: 'none', animation: 'none', x: -6.3, y: 1.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'ne9-red-pill-turn', label: 'Turns', startTime: 0, endTime: 2.1, easing: 'linear', from: { x: -6.3, y: 1.4, scale: 1, opacity: 1 }, to: { x: -4.9, y: 1.4, scale: 1.02, opacity: 1 } },
+      ] },
+      { id: 'shp-ne9-red-dot', type: 'shape', name: 'Red Dot', shapeId: 'sharp-circle', boxW: 35, boxH: 35, fillColor: '#E5484D', fillOpacity: 100, strokeColor: '#E5484D', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: -6.3, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'ne9-red-dot-turn', label: 'Turns', startTime: 0, endTime: 2.1, easing: 'linear', from: { x: -6.3, y: 0, scale: 1, opacity: 1 }, to: { x: -4.9, y: 0, scale: 1.02, opacity: 1 } },
+      ] },
+      { id: 'shp-ne9-led-top-off', type: 'shape', name: 'LED Top · Off', shapeId: 'sharp-rect', boxW: 25, boxH: 62, fillColor: '#6A6E73', fillOpacity: 100, strokeColor: '#6A6E73', strokeWidth: 0, cornerRadius: 8, rotation: -35, animStyle: 'none', animation: 'none', x: 1.2, y: -5.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'ne9-led-top-off-turn', label: 'Turns', startTime: 0, endTime: 2.1, easing: 'linear', from: { x: 1.2, y: -5.6, scale: 1, opacity: 1 }, to: { x: 2.7, y: -5.7, scale: 1.02, opacity: 1 } },
+      ] },
+      { id: 'shp-ne9-led-top-on', type: 'shape', name: 'LED Top · Green', shapeId: 'sharp-rect', boxW: 25, boxH: 62, fillColor: '#22C55E', fillOpacity: 100, strokeColor: '#22C55E', strokeWidth: 0, cornerRadius: 8, rotation: -35, animStyle: 'none', animation: 'none', x: 1.2, y: -5.6, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'ne9-led-top-hold', label: 'Holds', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: 1.2, y: -5.6, scale: 1, opacity: 0 }, to: { x: 1.6, y: -5.6, scale: 1.005, opacity: 0 } },
+        { id: 'ne9-led-top-on', label: 'Switches On', startTime: 0.5, endTime: 1, easing: 'linear', from: { x: 1.6, y: -5.6, scale: 1.005, opacity: 0 }, to: { x: 2, y: -5.7, scale: 1.01, opacity: 1 } },
+        { id: 'ne9-led-top-turn', label: 'Turns', startTime: 1, endTime: 2.1, easing: 'linear', from: { x: 2, y: -5.7, scale: 1.01, opacity: 1 }, to: { x: 2.7, y: -5.7, scale: 1.02, opacity: 1 } },
+      ] },
+      { id: 'shp-ne9-led-bottom-off', type: 'shape', name: 'LED Bottom · Off', shapeId: 'sharp-rect', boxW: 25, boxH: 62, fillColor: '#6A6E73', fillOpacity: 100, strokeColor: '#6A6E73', strokeWidth: 0, cornerRadius: 8, rotation: -35, animStyle: 'none', animation: 'none', x: 1.2, y: 2.8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'ne9-led-bottom-off-turn', label: 'Turns', startTime: 0, endTime: 2.1, easing: 'linear', from: { x: 1.2, y: 2.8, scale: 1, opacity: 1 }, to: { x: 2.7, y: 2.9, scale: 1.02, opacity: 1 } },
+      ] },
+      { id: 'shp-ne9-led-bottom-on', type: 'shape', name: 'LED Bottom · Red', shapeId: 'sharp-rect', boxW: 25, boxH: 62, fillColor: '#E5484D', fillOpacity: 100, strokeColor: '#E5484D', strokeWidth: 0, cornerRadius: 8, rotation: -35, animStyle: 'none', animation: 'none', x: 1.2, y: 2.8, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.2, speed: 1, animations: [
+        { id: 'ne9-led-bottom-hold', label: 'Holds', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: 1.2, y: 2.8, scale: 1, opacity: 0 }, to: { x: 1.6, y: 2.8, scale: 1.005, opacity: 0 } },
+        { id: 'ne9-led-bottom-on', label: 'Switches On', startTime: 0.5, endTime: 1, easing: 'linear', from: { x: 1.6, y: 2.8, scale: 1.005, opacity: 0 }, to: { x: 2, y: 2.9, scale: 1.01, opacity: 1 } },
+        { id: 'ne9-led-bottom-turn', label: 'Turns', startTime: 1, endTime: 2.1, easing: 'linear', from: { x: 2, y: 2.9, scale: 1.01, opacity: 1 }, to: { x: 2.7, y: 2.9, scale: 1.02, opacity: 1 } },
+      ] },
+    ],
+  },
+  // ---- Plan 2, video #6 Scene 10: "Case Edge · Recede · Flip" (17.2-20.0s, 2.9s) ----
+  // The case recedes (scales down) and flips forward toward the
+  // camera, revealing its white bottom panel with two bud wells.
+  // Sequential dip, NOT a symmetric crossfade (that showed both
+  // cases at once mid-transition): A = the big frontal case at
+  // 17.2s flips away 0.9-1.3s, C = the small flipped case at 20.0s
+  // flips in 1.3-1.9s. Spec:
+  // .reanimate/nothing-ear/scene10-spec.md.
+  {
+    id: 'full-clone-case-edge-recede-flip',
+    name: 'Case Edge · Recede · Flip',
+    category: 'Full',
+    movements: ['Product', 'Camera'],
+    duration: 2.9,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#6B7280',
+    badge: '2.9s · Editable',
+    description: 'The case recedes and flips forward, revealing its bottom panel with two bud wells.',
+    overlays: [
+      { id: 'shp-ne10-bg', type: 'shape', name: 'Background · Black', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#000000', fillOpacity: 100, strokeColor: '#000000', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.9, speed: 1, animations: [] },
+      { id: 'svg-ne10-bg', type: 'svg', name: 'Background · Floor', svgXml: ne5BgSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.9, speed: 1, animations: [] },
+      { id: 'svg-ne10-case-a', type: 'svg', name: 'Case · Frontal', svgXml: ne10CaseASvg(), boxW: 1778, boxH: 1000, color: '#565B62', accentColor: '#565B62', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.9, speed: 1, animations: [
+        { id: 'ne10-a-recede', label: 'Recedes', startTime: 0, endTime: 0.9, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 1, scale: 0.62, opacity: 1 } },
+        { id: 'ne10-a-flip', label: 'Flips Away', startTime: 0.9, endTime: 1.3, easing: 'linear', from: { x: 0, y: 1, scale: 0.62, scaleX: 1, opacity: 1 }, to: { x: 0, y: 1.4, scale: 0.48, scaleX: 0, opacity: 1 } },
+        { id: 'ne10-a-gone', label: 'Holds', startTime: 1.3, endTime: 2.9, easing: 'linear', from: { x: 0, y: 1.4, scale: 0.48, opacity: 0 }, to: { x: 0, y: 1.4, scale: 0.48, opacity: 0 } },
+      ] },
+      { id: 'svg-ne10-case-c', type: 'svg', name: 'Case · Flipped', svgXml: ne10CaseCSvg(), boxW: 1778, boxH: 1000, color: '#565B62', accentColor: '#565B62', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.9, speed: 1, animations: [
+        { id: 'ne10-c-hold', label: 'Holds', startTime: 0, endTime: 1.3, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
+        { id: 'ne10-c-in', label: 'Flips In', startTime: 1.3, endTime: 1.9, easing: 'linear', from: { x: 0, y: 0, scale: 1, scaleX: 0, opacity: 1 }, to: { x: 0, y: 0, scale: 1, scaleX: 1, opacity: 1 } },
+        { id: 'ne10-c-settle', label: 'Settles', startTime: 1.9, endTime: 2.9, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
+      ] },
+    ],
+  },
+  // ---- Plan 2, video #6 Scene 11: "Floating Case · Bud Rise · Settle" (20.1-25.1s, 5.1s) ----
+  // The open case floats with one bud risen, turns front-on with
+  // both buds seated, then closes and settles as the closed case
+  // with its two domes on top. Three states joined by sequential
+  // dips (out fast, then in — no double image): A (20.1s) -> B (21.0s)
+  // 0.5-0.8 / 0.8-1.2s, B -> C (23.0s) 1.5-1.8 / 1.8-2.2s, C settles
+  // with a slow push-in 2.2-5.0s. Spec:
+  // .reanimate/nothing-ear/scene11-spec.md.
+  {
+    id: 'full-clone-floating-case-bud-rise-settle',
+    name: 'Floating Case · Bud Rise · Settle',
+    category: 'Full',
+    movements: ['Product', 'Camera'],
+    duration: 5.1,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#6B7280',
+    badge: '5.1s · Editable',
+    description: 'The open case floats with a bud risen, turns front-on, then closes and settles.',
+    overlays: [
+      { id: 'shp-ne11-bg', type: 'shape', name: 'Background · Black', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#000000', fillOpacity: 100, strokeColor: '#000000', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.1, speed: 1, animations: [] },
+      { id: 'svg-ne11-floor', type: 'svg', name: 'Floor · Shadow', svgXml: ne11FloorSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.1, speed: 1, animations: [] },
+      { id: 'svg-ne11-case-a', type: 'svg', name: 'Case · Bud Risen', svgXml: ne11CaseASvg(), boxW: 1778, boxH: 1000, color: '#565B62', accentColor: '#565B62', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.1, speed: 1, animations: [
+        { id: 'ne11-a-hold', label: 'Holds', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
+        { id: 'ne11-a-out', label: 'Turns Away', startTime: 0.5, endTime: 0.8, easing: 'linear', from: { x: 0, y: 0, scale: 1, scaleX: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, scaleX: 0, opacity: 1 } },
+        { id: 'ne11-a-gone', label: 'Holds', startTime: 0.8, endTime: 5.1, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'svg-ne11-case-b', type: 'svg', name: 'Case · Front-On', svgXml: ne11CaseBSvg(), boxW: 1778, boxH: 1000, color: '#565B62', accentColor: '#565B62', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.1, speed: 1, animations: [
+        { id: 'ne11-b-hold', label: 'Holds', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
+        { id: 'ne11-b-in', label: 'Turns In', startTime: 0.8, endTime: 1.2, easing: 'linear', from: { x: 0, y: 0, scale: 1, scaleX: 0, opacity: 1 }, to: { x: 0, y: 0, scale: 1, scaleX: 1, opacity: 1 } },
+        { id: 'ne11-b-hold2', label: 'Holds', startTime: 1.2, endTime: 1.5, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
+        { id: 'ne11-b-out', label: 'Closes Away', startTime: 1.5, endTime: 1.8, easing: 'linear', from: { x: 0, y: 0, scale: 1, scaleX: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, scaleX: 0, opacity: 1 } },
+        { id: 'ne11-b-gone', label: 'Holds', startTime: 1.8, endTime: 5.1, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'svg-ne11-case-c', type: 'svg', name: 'Case · Closed', svgXml: ne11CaseCSvg(), boxW: 1778, boxH: 1000, color: '#565B62', accentColor: '#565B62', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.1, speed: 1, animations: [
+        { id: 'ne11-c-hold', label: 'Holds', startTime: 0, endTime: 1.8, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
+        { id: 'ne11-c-in', label: 'Closes In', startTime: 1.8, endTime: 2.2, easing: 'linear', from: { x: 0, y: 0, scale: 1, scaleX: 0, opacity: 1 }, to: { x: 0, y: 0, scale: 1, scaleX: 1, opacity: 1 } },
+        { id: 'ne11-c-settle', label: 'Settles', startTime: 2.2, endTime: 5.1, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: -1, scale: 1.05, opacity: 1 } },
+      ] },
+      makeTextOv({ id: 'txt-ne11-brand', name: 'Brand Mark · NOTE', text: 'NOTE', fontSize: 19, fontWeight: 500, color: '#3A3E44', letterSpacing: 3, autoContrast: false, rotation: 0, x: -7.8, y: 12.5, opacity: 0, startTime: 0, duration: 5.1, animations: [
+        { id: 'ne11-brand-hold', label: 'Holds', startTime: 0, endTime: 1.8, easing: 'linear', from: { x: -7.8, y: 12.5, scale: 1, opacity: 0 }, to: { x: -7.8, y: 12.5, scale: 1, opacity: 0 } },
+        { id: 'ne11-brand-in', label: 'Appears', startTime: 1.8, endTime: 2.2, easing: 'linear', from: { x: -7.8, y: 12.5, scale: 1, opacity: 0 }, to: { x: -7.8, y: 12.5, scale: 1, opacity: 1 } },
+        { id: 'ne11-brand-settle', label: 'Settles', startTime: 2.2, endTime: 5.1, easing: 'linear', from: { x: -7.8, y: 12.5, scale: 1, opacity: 1 }, to: { x: -8.2, y: 12.1, scale: 1.05, opacity: 1 } },
+      ] }),
+    ],
+  },
+  {
+    id: 'full-clone-alarm-phone-morning',
+    name: 'Alarm Phone · Morning Hand',
+    category: 'Full',
+    movements: ['Product', 'Camera'],
+    duration: 6.1,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#422446',
+    badge: '6.1s · Editable',
+    description: 'A hand holds a phone on a diagonal purple and white morning scene; the alarm gives way to a scrolling notification list.',
+    overlays: [
+      { id: 'shp-sl1-bg', type: 'shape', name: 'Background · Purple', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#422446', fillOpacity: 100, strokeColor: '#422446', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.1, speed: 1, animations: [] },
+      { id: 'svg-sl1-split', type: 'svg', name: 'Split · White Diagonal', svgXml: sl1SplitSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.1, speed: 1, animations: sl1PanClips('split', 0, 0, -12) },
+      { id: 'svg-sl1-sun', type: 'svg', name: 'Sun · Gold Circle', svgXml: sl1SunSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.1, speed: 1, animations: sl1PanClips('sun', 0, 0, -4) },
+      { id: 'svg-sl1-glass', type: 'svg', name: 'Glass · Water', svgXml: sl1GlassSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.1, speed: 1, animations: sl1PanClips('glass', 0, 0, -11.3) },
+      { id: 'svg-sl1-hand', type: 'svg', name: 'Hand · Gold', svgXml: sl1HandSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.1, speed: 1, animations: sl1PanClips('hand', 0, 0, -16.5) },
+      { id: 'svg-sl1-phone', type: 'svg', name: 'Phone · Teal Body', svgXml: sl1PhoneSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.1, speed: 1, animations: sl1PanClips('phone', 0, 0, -16.5) },
+      makeTextOv({ id: 'txt-sl1-time', name: 'Alarm Time · 6:00', text: '6:00', fontSize: 76, fontWeight: 500, color: '#D8F7F7', autoContrast: false, rotation: 0, x: -5.8, y: -29.2, opacity: 1, startTime: 0, duration: 6.1, animation: 'none', kineticPreset: 'none', animations: sl1AlarmClips('time', -5.8, -29.2) }),
+      makeTextOv({ id: 'txt-sl1-alarm', name: 'Alarm Label · Alarm!', text: 'Alarm!', fontSize: 39, fontWeight: 600, color: '#422446', autoContrast: false, rotation: 0, x: -6.6, y: -9.7, opacity: 1, startTime: 0, duration: 6.1, animation: 'none', kineticPreset: 'none', animations: sl1AlarmClips('alarm', -6.6, -9.7) }),
+      { id: 'svg-sl1-slider', type: 'svg', name: 'Alarm · Slider', svgXml: sl1SliderSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.1, speed: 1, animations: sl1AlarmClips('slider', 0, 0) },
+      { id: 'shp-sl1-dot', type: 'shape', name: 'Alarm · Green Dot', shapeId: 'circle', boxW: 78, boxH: 78, fillColor: '#3ECF8E', fillOpacity: 100, strokeColor: '#3ECF8E', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: -3.1, y: 20.1, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.1, speed: 1, animations: sl1AlarmClips('dot', -3.1, 20.1) },
+      ...sl1CardOverlays(),
+      { id: 'shp-sl1-fade', type: 'shape', name: 'Fade In · Purple', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#422446', fillOpacity: 100, strokeColor: '#422446', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.1, speed: 1, animations: [
+        { id: 'sl1-fade-hold', label: 'Holds', startTime: 0, endTime: 1.2, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
+        { id: 'sl1-fade-out', label: 'Fades Out', startTime: 1.2, endTime: 1.5, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
+        { id: 'sl1-fade-gone', label: 'Holds', startTime: 1.5, endTime: 6.1, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
+      ] },
+    ],
+  },
+  {
+    id: 'full-clone-street-walk-office-door',
+    name: 'Street Walk · Office Door',
+    category: 'Full',
+    movements: ['Product', 'Camera'],
+    duration: 4.5,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#FFFFFF',
+    badge: '4.5s · Editable',
+    description: 'The phone slides off, the sun sweeps across, three walkers stride past a glass of water to an office entrance with a magenta counter.',
+    overlays: [
+      { id: 'shp-sl2-bg', type: 'shape', name: 'Background · White', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.5, speed: 1, animations: [] },
+      { id: 'svg-sl2-sun', type: 'svg', name: 'Sun · Gold Circle', svgXml: sl2SunSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.5, speed: 1, animations: sl2SegClips('sl2-sun', [[0, 2.5, 38.7, 0], [2.5, 4.5, 0, -40.2]], 4.5) },
+      { id: 'svg-sl2-walker-green', type: 'svg', name: 'Walker · Green Suit', svgXml: sl2WalkerGreenSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.5, speed: 1, animations: slBobClips('sl2-walkerg', [[0, 2.5, 39.1, 0], [2.5, 4.5, 0, -39.1]], 4.5, 1.5, 0.5, 0) },
+      { id: 'svg-sl2-walker-woman', type: 'svg', name: 'Walker · White / Red', svgXml: sl2WalkerWomanSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.5, speed: 1, animations: slBobClips('sl2-walkerw', [[0, 2.5, 39.1, 0], [2.5, 4.5, 0, -39.1]], 4.5, 1.5, 0.5, 0.17) },
+      { id: 'svg-sl2-walker-gold', type: 'svg', name: 'Walker · Gold + Phone', svgXml: sl2WalkerGoldSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.5, speed: 1, animations: slBobClips('sl2-walkergd', [[0, 2.5, 39.1, 0], [2.5, 4.5, 0, -39.1]], 4.5, 1.5, 0.5, 0.33) },
+      { id: 'svg-sl2-glass', type: 'svg', name: 'Glass · Water', svgXml: sl2GlassSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.5, speed: 1, animations: sl2SegClips('sl2-glass', [[0, 2.5, 62.1, 0], [2.5, 4.5, 0, -27.3]], 4.5) },
+      { id: 'svg-sl2-door', type: 'svg', name: 'Office Door · Counter', svgXml: sl2DoorSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.5, speed: 1, animations: sl2SegClips('sl2-door', [[0, 2.5, 44.5, 0], [2.5, 4.5, 0, -44.5]], 4.5) },
+      { id: 'svg-sl2-dress', type: 'svg', name: 'Woman · Magenta Dress', svgXml: sl2DressWomanSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.5, speed: 1, animations: sl2SegClips('sl2-dress', [[0, 2.5, 54.7, 0], [2.5, 4.5, 0, -54.7]], 4.5) },
+      { id: 'shp-sl2-cal', type: 'shape', name: 'Card · Calendar 31', shapeId: 'sharp-rect', boxW: 76, boxH: 83, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#D1005E', strokeWidth: 3, cornerRadius: 2, rotation: 0, animStyle: 'none', animation: 'none', x: 20.1, y: -2.8, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.5, speed: 1, animations: sl2SegClips('sl2-cal', [[0, 2.5, 64.6, 20.1], [2.5, 4.5, 20.1, -24.4]], 4.5, -2.8) },
+      makeTextOv({ id: 'txt-sl2-cal', name: 'Card Text · 31', text: '31', fontSize: 30, fontWeight: 700, color: '#2A9D9F', autoContrast: false, rotation: 0, x: 20.1, y: -2.8, opacity: 1, startTime: 0, duration: 4.5, animation: 'none', kineticPreset: 'none', animations: sl2SegClips('sl2-caltxt', [[0, 2.5, 64.6, 20.1], [2.5, 4.5, 20.1, -24.4]], 4.5, -2.8) }),
+      { id: 'svg-sl2-phone', type: 'svg', name: 'Phone · Exits Left', svgXml: sl1PhoneSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.5, speed: 1, animations: sl2SegClips('sl2-phone', [[0, 0.5, -17.2, -23.4], [0.5, 1.5, -23.4, -58.6], [1.5, 1.6, -58.6, -58.6, 1, 0], [1.6, 4.5, -58.6, -58.6, 0, 0]], 4.5) },
+      { id: 'svg-sl2-hand', type: 'svg', name: 'Hand · Exits Left', svgXml: sl1HandSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.5, speed: 1, animations: sl2SegClips('sl2-hand', [[0, 0.5, -17.2, -23.4], [0.5, 1.5, -23.4, -58.6], [1.5, 1.6, -58.6, -58.6, 1, 0], [1.6, 4.5, -58.6, -58.6, 0, 0]], 4.5) },
+    ],
+  },
+  {
+    id: 'full-clone-notification-chaos-buried-workers',
+    name: 'Notification Chaos · Buried Workers',
+    category: 'Full',
+    movements: ['Product', 'Camera'],
+    duration: 6.0,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#FFFFFF',
+    badge: '6.0s · Editable',
+    description: 'Stairs and stacked notification cards give way to a runner with a briefcase, a worker buried in cards at a desk, and a magenta meeting table.',
+    overlays: [
+      { id: 'shp-sl3-bg', type: 'shape', name: 'Background · White', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: [] },
+      { id: 'svg-sl3-door', type: 'svg', name: 'Office Door · Exits Left', svgXml: sl2DoorSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl3-door', [[0, 1, -44.5, -90], [1, 1.2, -90, -90, 1, 0], [1.2, 6, -90, -90, 0, 0]], 6.0) },
+      { id: 'svg-sl3-dress', type: 'svg', name: 'Woman · Dress Exits Left', svgXml: sl2DressWomanSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl3-dress', [[0, 1, -54.7, -100], [1, 1.2, -100, -100, 1, 0], [1.2, 6, -100, -100, 0, 0]], 6.0) },
+      { id: 'svg-sl3-stairs', type: 'svg', name: 'Stairs · Card Pile', svgXml: sl3StairsSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl3-stairs', [[0, 2, 0, -45], [2, 2.5, -45, -45, 1, 0], [2.5, 6, -45, -45, 0, 0]], 6.0) },
+      { id: 'svg-sl3-runner', type: 'svg', name: 'Runner · Green Suit', svgXml: sl3RunnerSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: slBobClips('sl3-runner', [[0, 2, 55, 0], [2, 3.5, 0, -55], [3.5, 6, -55, -55]], 6.0, 2.0, 0.4, 0) },
+      { id: 'svg-sl3-buried', type: 'svg', name: 'Buried Worker · Desk Pile', svgXml: sl3BuriedSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl3-buried', [[0, 2, 55, 55], [2, 4, 55, 0], [4, 6, 0, -55]], 6.0) },
+      { id: 'svg-sl3-meeting', type: 'svg', name: 'Meeting Table · Magenta', svgXml: sl3MeetingSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl3-meeting', [[0, 4, 50, 50], [4, 6, 50, 0]], 6.0) },
+    ],
+  },
+  {
+    id: 'full-clone-email-pingpong-phone-messages',
+    name: 'Email Ping-Pong · Phone Messages',
+    category: 'Full',
+    movements: ['Product', 'Camera'],
+    duration: 5.0,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#422446',
+    badge: '5.0s · Editable',
+    description: 'Cards fly between desks as the meeting pans off, then a big hand brings a phone in from the right showing the email thread.',
+    overlays: [
+      { id: 'shp-sl4-bg', type: 'shape', name: 'Background · White', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: [] },
+      { id: 'svg-sl4-purple', type: 'svg', name: 'Purple Panel · Small Cards', svgXml: sl4PurpleSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl4-purple', [[0, 5, 10, 0]], 5.0) },
+      { id: 'svg-sl4-meeting', type: 'svg', name: 'Meeting Table · Exits Left', svgXml: sl3MeetingSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl4-meeting', [[0, 2, 0, -50], [2, 2.5, -50, -50, 1, 0], [2.5, 5, -50, -50, 0, 0]], 5.0) },
+      { id: 'svg-sl4-table', type: 'svg', name: 'Desk Table · Workers', svgXml: sl4TableSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl4-table', [[0, 2, 86, 43], [2, 4, 43, 0], [4, 5, 0, -20]], 5.0) },
+      { id: 'svg-sl4-door', type: 'svg', name: 'Door · White Panel', svgXml: sl4DoorSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl4-door', [[0, 2, 43, 43], [2, 4, 43, 0], [4, 5, 0, -42]], 5.0) },
+      { id: 'svg-sl4-phone', type: 'svg', name: 'Phone · Hand + Panels', svgXml: sl4PhoneSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl4-phone', [[0, 4, 52, 52], [4, 5, 52, 0]], 5.0) },
+      { id: 'svg-sl4-icons', type: 'svg', name: 'Card Icons · Chat Mail Phone', svgXml: sl4IconsSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl4-icons', [[0, 4, 52, 52, 0, 0], [4, 4.6, 52, 0, 0, 1], [4.6, 5, 0, 0, 1, 1]], 5.0) },
+      ...sl4CardOverlays(),
+    ],
+  },
+  {
+    id: 'full-clone-app-grid-mark-reveal',
+    name: 'App Grid · Mark Reveal',
+    category: 'Full',
+    movements: ['Product', 'Camera'],
+    duration: 5.0,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#FFFFFF',
+    badge: '5.0s · Editable',
+    description: 'The phone slides off left, a grid of workers at desks pans through on coloured panels, and a purple wall with a walking man enters.',
+    overlays: [
+      { id: 'shp-sl5-bg', type: 'shape', name: 'Background · White', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: [] },
+      { id: 'svg-sl5-phone', type: 'svg', name: 'Phone · Exits Left', svgXml: sl4PhoneSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl5-phone', [[0, 1.5, 0, -55], [1.5, 1.7, -55, -55, 1, 0], [1.7, 5, -55, -55, 0, 0]], 5.0) },
+      { id: 'svg-sl5-grid', type: 'svg', name: 'Desk Grid · Workers', svgXml: sl5GridSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl5-grid', [[0, 2, 25, 0], [2, 5, 0, -26]], 5.0) },
+      { id: 'svg-sl5-bottom', type: 'svg', name: 'Bottom Band · Panels', svgXml: sl5BottomSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl5-bottom', [[0, 2, 25, 0], [2, 5, 0, -56]], 5.0) },
+      { id: 'svg-sl5-wall', type: 'svg', name: 'Purple Wall · Panels', svgXml: sl5WallSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl5-wall', [[0, 3, 45, 45], [3, 5, 45, 0]], 5.0) },
+      { id: 'svg-sl5-walker', type: 'svg', name: 'Walker · Green Suit', svgXml: sl5WalkerSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: slBobClips('sl5-walker', [[0, 3, 30, 10], [3, 5, 10, 0]], 5.0, 1.5, 0.5, 0.1) },
+    ],
+  },
+  {
+    id: 'full-clone-channel-list-calm-desk',
+    name: 'Channel List · Calm Desk',
+    category: 'Full',
+    movements: ['Product', 'Camera'],
+    duration: 5.0,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#422446',
+    badge: '5.0s · Editable',
+    description: 'The purple wall pans through with teal panels at two depths, workers sit calmly at a table, and a phone with an app grid enters from the right.',
+    overlays: [
+      { id: 'shp-sl6-bg', type: 'shape', name: 'Background · White', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: [] },
+      { id: 'svg-sl6-wall', type: 'svg', name: 'Purple Wall · Base', svgXml: sl6WallSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl6-wall', [[0, 5, 0, -45]], 5.0) },
+      { id: 'svg-sl6-panela', type: 'svg', name: 'Panel A · Teal Diagonal', svgXml: sl6PanelSvg(760, 40, 160, 320), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl6-panela', [[0, 2, 0, -31], [2, 5, -31, -60]], 5.0) },
+      { id: 'svg-sl6-panelb', type: 'svg', name: 'Panel B · Teal Diagonal', svgXml: sl6PanelSvg(990, 40, 190, 320), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl6-panelb', [[0, 2, 0, -18], [2, 5, -18, -45]], 5.0) },
+      { id: 'svg-sl6-table', type: 'svg', name: 'Table · Calm Workers', svgXml: sl6TableSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl6-table', [[0, 2, 39, 0], [2, 5, 0, -40]], 5.0) },
+      { id: 'svg-sl6-phone', type: 'svg', name: 'Phone · App Grid', svgXml: sl6PhoneSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.0, speed: 1, animations: sl2SegClips('sl6-phone', [[0, 3, 45, 45], [3, 4, 45, 0], [4, 5, 0, 0]], 5.0) },
+    ],
+  },
+  {
+    id: 'full-clone-tablet-swipe-hillside',
+    name: 'Tablet Swipe · Hillside',
+    category: 'Full',
+    movements: ['Product', 'Camera'],
+    duration: 6.0,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#FFFFFF',
+    badge: '6.0s · Editable',
+    description: 'The phone shows the four-colour mark full-screen, then becomes the channel list as it pans left over golden hills, a big screen and workers.',
+    overlays: [
+      { id: 'shp-sl7-bg', type: 'shape', name: 'Background · White', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: [] },
+      { id: 'svg-sl7-hills', type: 'svg', name: 'Hillside · Screen + Walker', svgXml: sl7HillsSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl7-hills', [[0, 3, 70, 35], [3, 5, 35, 0], [5, 6, 0, -10]], 6.0) },
+      { id: 'svg-sl7-walker', type: 'svg', name: 'Walker · White Shirt', svgXml: sl7WalkerSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: slBobClips('sl7-walker', [[0, 3, 70, 35], [3, 5, 35, 0], [5, 6, 0, -10]], 6.0, 1.5, 0.5, 0.2) },
+      { id: 'svg-sl7-woman', type: 'svg', name: 'Woman · Desk', svgXml: sl7WomanSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl7-woman', [[0, 1, 44, 44], [1, 3, 44, 0], [3, 5, 0, -27], [5, 6, -27, -35]], 6.0) },
+      { id: 'svg-sl7-manback', type: 'svg', name: 'Man · From Behind', svgXml: sl7ManBackSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl7-manback', [[0, 2, 40, 25], [2, 3, 25, 0], [3, 5, 0, -31], [5, 6, -31, -40]], 6.0) },
+      { id: 'svg-sl7-phones', type: 'svg', name: 'Phone · Mark Full-Screen', svgXml: sl7PhoneSSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl7-phones', [[0, 1, 44, 0, 0, 1], [1, 2.5, 0, -25, 1, 1], [2.5, 3.5, -25, -55, 1, 0], [3.5, 6, -55, -85, 0, 0]], 6.0) },
+      { id: 'svg-sl7-listphone', type: 'svg', name: 'Phone · Channel List', svgXml: sl7ListPhoneSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl7-listphone', [[0, 2.5, 13.3, 13.3, 0, 0], [2.5, 3.5, 13.3, -16.7, 0, 1], [3.5, 6, -16.7, -46.7, 1, 1]], 6.0) },
+      makeTextOv({ id: 'txt-sl7-s', name: 'Mark Letter · S', text: 'S', fontSize: 150, fontWeight: 700, color: '#422446', autoContrast: false, rotation: 0, x: 2.7, y: -4.2, opacity: 1, startTime: 0, duration: 6.0, animation: 'none', kineticPreset: 'none', animations: sl2SegClips('sl7-s', [[0, 1, 46.7, 2.7, 0, 1], [1, 2.5, 2.7, -22.3, 1, 1], [2.5, 3.5, -22.3, -52.3, 1, 0], [3.5, 6, -52.3, -82.3, 0, 0]], 6.0, -4.2) }),
+    ],
+  },
+  {
+    id: 'full-clone-hillside-work-outdoor-desks',
+    name: 'Hillside Work · Outdoor Desks',
+    category: 'Full',
+    movements: ['Product', 'Camera'],
+    duration: 6.0,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#FFFFFF',
+    badge: '6.0s · Editable',
+    description: 'A tablet with the channel list slides in and is swiped left as a golden hill rises with a walking man and a woman working at an outdoor desk.',
+    overlays: [
+      { id: 'shp-sl8-bg', type: 'shape', name: 'Background · White', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: [] },
+      { id: 'svg-sl8-hills', type: 'svg', name: 'Blue Hill · Sun + Screen', svgXml: sl8HillsSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl8-hills', [[0, 6, 0, -60]], 6.0) },
+      { id: 'svg-sl8-goldhill', type: 'svg', name: 'Gold Hill · Outdoor Desks', svgXml: sl8GoldHillSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl8-goldhill', [[0, 5, 55, 0], [5, 6, 0, -15]], 6.0) },
+      { id: 'svg-sl8-walker', type: 'svg', name: 'Walker · White Shirt', svgXml: sl8WalkerSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: slBobClips('sl8-walker', [[0, 5, 55, 0], [5, 6, 0, -15]], 6.0, 1.5, 0.5, 0.25) },
+      { id: 'svg-sl8-tablet', type: 'svg', name: 'Tablet · Channel List', svgXml: sl8TabletSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl8-tablet', [[0, 1, 70, 43], [1, 3, 43, 0], [3, 5, 0, -45], [5, 6, -45, -60]], 6.0) },
+      { id: 'svg-sl8-hand', type: 'svg', name: 'Hand · Swipe', svgXml: sl8HandSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 6.0, speed: 1, animations: sl2SegClips('sl8-hand', [[0, 3, 45, 45], [3, 5, 45, 0], [5, 6, 0, -10]], 6.0) },
+    ],
+  },
+  {
+    id: 'full-clone-white-drift-clouds',
+    name: 'White Drift · Clouds',
+    category: 'Full',
+    movements: ['Product', 'Camera'],
+    duration: 4.0,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#FFFFFF',
+    badge: '4.0s · Editable',
+    description: 'The golden hill drifts left with three people working at an outdoor desk under floating notification cards, clouds and leaves.',
+    overlays: [
+      { id: 'shp-sl9-bg', type: 'shape', name: 'Background · White', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.0, speed: 1, animations: [] },
+      { id: 'svg-sl9-hill', type: 'svg', name: 'Gold Hill · Drift', svgXml: sl9HillSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.0, speed: 1, animations: sl2SegClips('sl9-hill', [[0, 1, 22, 11.7], [1, 3, 11.7, 0], [3, 4, 0, -25]], 4.0) },
+      { id: 'svg-sl9-desk', type: 'svg', name: 'Outdoor Desk · Three Workers', svgXml: sl9DeskSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.0, speed: 1, animations: sl2SegClips('sl9-desk', [[0, 1, 20, 8.8], [1, 3, 8.8, 5.2], [3, 4, 5.2, -35]], 4.0) },
+      { id: 'svg-sl9-magenta', type: 'svg', name: 'Woman · Magenta Dress', svgXml: sl9MagentaSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.0, speed: 1, animations: sl2SegClips('sl9-magenta', [[0, 1, 14.4, 12.2], [1, 3, 12.2, 7.8], [3, 4, 7.8, 5.6]], 4.0) },
+      { id: 'svg-sl9-cards', type: 'svg', name: 'Cards · Floating S Notes', svgXml: sl9CardsSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.0, speed: 1, animations: sl2SegClips('sl9-cards', [[0, 1, 16, 8], [1, 3, 8, 0], [3, 4, 0, -20]], 4.0) },
+      { id: 'svg-sl9-curve', type: 'svg', name: 'Curve · Frame + Cloud', svgXml: sl9CurveSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.0, speed: 1, animations: sl2SegClips('sl9-curve', [[0, 1, 15, 8], [1, 4, 8, -5]], 4.0) },
+      { id: 'svg-sl9-leaves', type: 'svg', name: 'Leaves · Foreground', svgXml: sl9LeavesSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 4.0, speed: 1, animations: sl2SegClips('sl9-leaves', [[0, 1, 18, 10], [1, 3, 10, 0], [3, 4, 0, -12]], 4.0) },
+    ],
+  },
+  {
+    id: 'full-clone-logo-lockup-dots-to-mark',
+    name: 'Logo Lockup · Dots to Mark',
+    category: 'Full',
+    movements: ['Logo', 'Camera'],
+    duration: 5.9,
+    aspectRatio: 'youtube-16-9',
+    thumbnailColor: '#FFFFFF',
+    badge: '5.9s · Editable',
+    description: 'Four coloured dots converge into a four-bar mark, the wordmark forms from coloured strokes, then settles dark on white.',
+    overlays: [
+      { id: 'shp-sl10-bg', type: 'shape', name: 'Background · White', shapeId: 'sharp-rect', boxW: 1778, boxH: 1000, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.9, speed: 1, animations: [] },
+      { id: 'svg-sl10-hill', type: 'svg', name: 'Hill · Gold Outro', svgXml: sl10HillSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.9, speed: 1, animations: [
+        { id: 'sl10-hill-out', label: 'Slides Away', startTime: 0, endTime: 1.0, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: -10, y: 15, scale: 1, opacity: 0 } },
+        { id: 'sl10-hill-gone', label: 'Holds', startTime: 1.0, endTime: 5.9, easing: 'linear', from: { x: -10, y: 15, scale: 1, opacity: 0 }, to: { x: -10, y: 15, scale: 1, opacity: 0 } },
+      ] },
+      { id: 'svg-sl10-cloud-line', type: 'svg', name: 'Cloud · Line', svgXml: sl10CloudLineSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.9, speed: 1, animations: [
+        { id: 'sl10-cline-drift', label: 'Drifts', startTime: 0, endTime: 5.9, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 3, y: 0, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'svg-sl10-cloud-fill', type: 'svg', name: 'Cloud · Filled', svgXml: sl10CloudFillSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.9, speed: 1, animations: [
+        { id: 'sl10-cfill-drift', label: 'Drifts', startTime: 0, endTime: 5.9, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: -3, y: 0, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-sl10-dot-magenta', type: 'shape', name: 'Dot · Magenta', shapeId: 'circle', boxW: 40, boxH: 40, fillColor: '#D1005E', fillOpacity: 100, strokeColor: '#D1005E', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: -6.2, y: -23.6, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.9, speed: 1, animations: [
+        { id: 'sl10-dotm-hold', label: 'Holds', startTime: 0, endTime: 0.3, easing: 'linear', from: { x: -6.2, y: -23.6, scale: 1, opacity: 1 }, to: { x: -6.2, y: -23.6, scale: 1, opacity: 1 } },
+        { id: 'sl10-dotm-fly', label: 'Flies In', startTime: 0.3, endTime: 0.9, easing: 'linear', from: { x: -6.2, y: -23.6, scale: 1, opacity: 1 }, to: { x: -11.7, y: -0.4, scale: 0.5, opacity: 0 } },
+        { id: 'sl10-dotm-gone', label: 'Holds', startTime: 0.9, endTime: 5.9, easing: 'linear', from: { x: -11.7, y: -0.4, scale: 0.5, opacity: 0 }, to: { x: -11.7, y: -0.4, scale: 0.5, opacity: 0 } },
+      ] },
+      { id: 'shp-sl10-dot-green', type: 'shape', name: 'Dot · Green', shapeId: 'circle', boxW: 40, boxH: 40, fillColor: '#2EB872', fillOpacity: 100, strokeColor: '#2EB872', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 1.2, y: -25.7, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.9, speed: 1, animations: [
+        { id: 'sl10-dotg-hold', label: 'Holds', startTime: 0, endTime: 0.3, easing: 'linear', from: { x: 1.2, y: -25.7, scale: 1, opacity: 1 }, to: { x: 1.2, y: -25.7, scale: 1, opacity: 1 } },
+        { id: 'sl10-dotg-fly', label: 'Flies In', startTime: 0.3, endTime: 0.9, easing: 'linear', from: { x: 1.2, y: -25.7, scale: 1, opacity: 1 }, to: { x: -11.7, y: -0.4, scale: 0.5, opacity: 0 } },
+        { id: 'sl10-dotg-gone', label: 'Holds', startTime: 0.9, endTime: 5.9, easing: 'linear', from: { x: -11.7, y: -0.4, scale: 0.5, opacity: 0 }, to: { x: -11.7, y: -0.4, scale: 0.5, opacity: 0 } },
+      ] },
+      { id: 'shp-sl10-dot-gold', type: 'shape', name: 'Dot · Gold', shapeId: 'circle', boxW: 40, boxH: 40, fillColor: '#E3AE06', fillOpacity: 100, strokeColor: '#E3AE06', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 2.7, y: -26.4, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.9, speed: 1, animations: [
+        { id: 'sl10-doto-hold', label: 'Holds', startTime: 0, endTime: 0.3, easing: 'linear', from: { x: 2.7, y: -26.4, scale: 1, opacity: 1 }, to: { x: 2.7, y: -26.4, scale: 1, opacity: 1 } },
+        { id: 'sl10-doto-fly', label: 'Flies In', startTime: 0.3, endTime: 0.9, easing: 'linear', from: { x: 2.7, y: -26.4, scale: 1, opacity: 1 }, to: { x: -11.7, y: -0.4, scale: 0.5, opacity: 0 } },
+        { id: 'sl10-doto-gone', label: 'Holds', startTime: 0.9, endTime: 5.9, easing: 'linear', from: { x: -11.7, y: -0.4, scale: 0.5, opacity: 0 }, to: { x: -11.7, y: -0.4, scale: 0.5, opacity: 0 } },
+      ] },
+      { id: 'shp-sl10-dot-teal', type: 'shape', name: 'Dot · Teal', shapeId: 'circle', boxW: 40, boxH: 40, fillColor: '#74D5DB', fillOpacity: 100, strokeColor: '#74D5DB', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 1.2, y: -20.1, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.9, speed: 1, animations: [
+        { id: 'sl10-dott-hold', label: 'Holds', startTime: 0, endTime: 0.3, easing: 'linear', from: { x: 1.2, y: -20.1, scale: 1, opacity: 1 }, to: { x: 1.2, y: -20.1, scale: 1, opacity: 1 } },
+        { id: 'sl10-dott-fly', label: 'Flies In', startTime: 0.3, endTime: 0.9, easing: 'linear', from: { x: 1.2, y: -20.1, scale: 1, opacity: 1 }, to: { x: -11.7, y: -0.4, scale: 0.5, opacity: 0 } },
+        { id: 'sl10-dott-gone', label: 'Holds', startTime: 0.9, endTime: 5.9, easing: 'linear', from: { x: -11.7, y: -0.4, scale: 0.5, opacity: 0 }, to: { x: -11.7, y: -0.4, scale: 0.5, opacity: 0 } },
+      ] },
+      { id: 'shp-sl10-bar-teal', type: 'shape', name: 'Mark Bar · Teal', shapeId: 'pill', boxW: 180, boxH: 39, fillColor: '#74D5DB', fillOpacity: 100, strokeColor: '#74D5DB', strokeWidth: 0, cornerRadius: 0, rotation: -15, animStyle: 'none', animation: 'none', x: -11.7, y: -5.6, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.9, speed: 1, animations: [
+        { id: 'sl10-bart-hold', label: 'Holds', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: -11.7, y: -5.6, scale: 0, opacity: 0 }, to: { x: -11.7, y: -5.6, scale: 0, opacity: 0 } },
+        { id: 'sl10-bart-in', label: 'Grows In', startTime: 0.5, endTime: 0.9, easing: 'outCubic', from: { x: -11.7, y: -5.6, scale: 0, opacity: 0 }, to: { x: -11.7, y: -5.6, scale: 1, opacity: 1 } },
+        { id: 'sl10-bart-settle', label: 'Holds', startTime: 0.9, endTime: 5.9, easing: 'linear', from: { x: -11.7, y: -5.6, scale: 1, opacity: 1 }, to: { x: -11.7, y: -5.6, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-sl10-bar-green', type: 'shape', name: 'Mark Bar · Green', shapeId: 'pill', boxW: 180, boxH: 39, fillColor: '#2EB872', fillOpacity: 100, strokeColor: '#2EB872', strokeWidth: 0, cornerRadius: 0, rotation: 75, animStyle: 'none', animation: 'none', x: -13.7, y: -0.4, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.9, speed: 1, animations: [
+        { id: 'sl10-barg-hold', label: 'Holds', startTime: 0, endTime: 0.6, easing: 'linear', from: { x: -13.7, y: -0.4, scale: 0, opacity: 0 }, to: { x: -13.7, y: -0.4, scale: 0, opacity: 0 } },
+        { id: 'sl10-barg-in', label: 'Grows In', startTime: 0.6, endTime: 1.0, easing: 'outCubic', from: { x: -13.7, y: -0.4, scale: 0, opacity: 0 }, to: { x: -13.7, y: -0.4, scale: 1, opacity: 1 } },
+        { id: 'sl10-barg-settle', label: 'Holds', startTime: 1.0, endTime: 5.9, easing: 'linear', from: { x: -13.7, y: -0.4, scale: 1, opacity: 1 }, to: { x: -13.7, y: -0.4, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-sl10-bar-gold', type: 'shape', name: 'Mark Bar · Gold', shapeId: 'pill', boxW: 180, boxH: 39, fillColor: '#E3AE06', fillOpacity: 100, strokeColor: '#E3AE06', strokeWidth: 0, cornerRadius: 0, rotation: 75, animStyle: 'none', animation: 'none', x: -9.8, y: -0.4, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.9, speed: 1, animations: [
+        { id: 'sl10-baro-hold', label: 'Holds', startTime: 0, endTime: 0.7, easing: 'linear', from: { x: -9.8, y: -0.4, scale: 0, opacity: 0 }, to: { x: -9.8, y: -0.4, scale: 0, opacity: 0 } },
+        { id: 'sl10-baro-in', label: 'Grows In', startTime: 0.7, endTime: 1.1, easing: 'outCubic', from: { x: -9.8, y: -0.4, scale: 0, opacity: 0 }, to: { x: -9.8, y: -0.4, scale: 1, opacity: 1 } },
+        { id: 'sl10-baro-settle', label: 'Holds', startTime: 1.1, endTime: 5.9, easing: 'linear', from: { x: -9.8, y: -0.4, scale: 1, opacity: 1 }, to: { x: -9.8, y: -0.4, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-sl10-bar-magenta', type: 'shape', name: 'Mark Bar · Magenta', shapeId: 'pill', boxW: 180, boxH: 39, fillColor: '#D1005E', fillOpacity: 100, strokeColor: '#D1005E', strokeWidth: 0, cornerRadius: 0, rotation: -15, animStyle: 'none', animation: 'none', x: -11.7, y: 4.9, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.9, speed: 1, animations: [
+        { id: 'sl10-barm-hold', label: 'Holds', startTime: 0, endTime: 0.8, easing: 'linear', from: { x: -11.7, y: 4.9, scale: 0, opacity: 0 }, to: { x: -11.7, y: 4.9, scale: 0, opacity: 0 } },
+        { id: 'sl10-barm-in', label: 'Grows In', startTime: 0.8, endTime: 1.2, easing: 'outCubic', from: { x: -11.7, y: 4.9, scale: 0, opacity: 0 }, to: { x: -11.7, y: 4.9, scale: 1, opacity: 1 } },
+        { id: 'sl10-barm-settle', label: 'Holds', startTime: 1.2, endTime: 5.9, easing: 'linear', from: { x: -11.7, y: 4.9, scale: 1, opacity: 1 }, to: { x: -11.7, y: 4.9, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'svg-sl10-segments', type: 'svg', name: 'Wordmark · Colour Segments', svgXml: sl10SegmentsSvg(), boxW: 1778, boxH: 1000, color: '#000000', accentColor: '#000000', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 5.9, speed: 1, animations: [
+        { id: 'sl10-seg-hold', label: 'Holds', startTime: 0, endTime: 1.0, easing: 'linear', from: { x: 0, y: 0, scale: 0.9, opacity: 0 }, to: { x: 0, y: 0, scale: 0.9, opacity: 0 } },
+        { id: 'sl10-seg-in', label: 'Forms', startTime: 1.0, endTime: 1.8, easing: 'linear', from: { x: 0, y: 0, scale: 0.9, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
+        { id: 'sl10-seg-hold2', label: 'Holds', startTime: 1.8, endTime: 2.0, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
+        { id: 'sl10-seg-out', label: 'Settles Away', startTime: 2.0, endTime: 2.8, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
+        { id: 'sl10-seg-gone', label: 'Holds', startTime: 2.8, endTime: 5.9, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
+      ] },
+      makeTextOv({ id: 'txt-sl10-word', name: 'Wordmark · chat', text: 'chat', fontSize: 185, fontWeight: 700, color: '#3A3E44', autoContrast: false, rotation: 0, x: 5.6, y: -0.4, opacity: 0, startTime: 0, duration: 5.9, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'sl10-word-hold', label: 'Holds', startTime: 0, endTime: 2.0, easing: 'linear', from: { x: 5.6, y: -0.4, scale: 1.02, opacity: 0 }, to: { x: 5.6, y: -0.4, scale: 1.02, opacity: 0 } },
+        { id: 'sl10-word-in', label: 'Settles In', startTime: 2.0, endTime: 2.8, easing: 'linear', from: { x: 5.6, y: -0.4, scale: 1.02, opacity: 0 }, to: { x: 5.6, y: -0.4, scale: 1, opacity: 1 } },
+        { id: 'sl10-word-settle', label: 'Holds', startTime: 2.8, endTime: 5.9, easing: 'linear', from: { x: 5.6, y: -0.4, scale: 1, opacity: 1 }, to: { x: 5.6, y: -0.4, scale: 1, opacity: 1 } },
+      ] }),
+    ],
+  },
+  {
+    // Plan 2 video #8 Scene 1 "Plan Your Day · Kinetic Type" (0–3.0s).
+    // Green topo-contour field; "Plan your day in seconds" pops in word by
+    // word (measured pop-ins: Plan 0–0.15, your 0.25–0.375, day 0.625–0.75,
+    // in 0.875–1.0, seconds 1.125–1.375); subtitle fades in 1.1–1.5s; the
+    // whole line slowly zooms (scale 1→1.04 about the line centre, per-word
+    // x drift = 0.04 × offset). Word centres measured from ref frame at
+    // 2.5s (connected components); fontSize 70 targets the measured
+    // 425 ref-px line width. Spec: .reanimate/topo-kinetic/spec.md.
+    id: 'full-clone-plan-your-day-kinetic',
+    name: 'Plan Your Day · Kinetic Type',
+    category: 'Full',
+    movements: ['Kinetic Type', 'Camera'],
+    duration: 3.1,
+    aspectRatio: 'square-1-1',
+    thumbnailColor: '#002919',
+    badge: '3.1s · Editable',
+    description: 'Kinetic type over a living topo-contour field: words pop in one by one, the subtitle fades in below, the background slowly drifts.',
+    overlays: [
+      { id: 'shp-tk1-bg', type: 'shape', name: 'Background · Deep Green', shapeId: 'sharp-rect', boxW: 1000, boxH: 1000, fillColor: '#002919', fillOpacity: 100, strokeColor: '#002919', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.1, speed: 1, animations: [] },
+      { id: 'svg-tk1-topo', type: 'svg', name: 'Topo Field · Contours', svgXml: topoContourSvg(11, 1000, 1000), boxW: 1000, boxH: 1000, color: '#3BC7A2', accentColor: '#6BFFDE', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.1, speed: 1, animations: [
+        { id: 'tk1-topo-drift', label: 'Drifts', startTime: 0, endTime: 1.55, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: -0.5, y: 0, scale: 1.025, opacity: 1 } },
+        { id: 'tk1-topo-morph-out', label: 'Morphs Out', startTime: 1.55, endTime: 3.1, easing: 'linear', from: { x: -0.5, y: 0, scale: 1.025, opacity: 1 }, to: { x: -1, y: 0, scale: 1.05, opacity: 0 } },
+      ] },
+      { id: 'svg-tk1-topo-b', type: 'svg', name: 'Topo Field · Contours B', svgXml: topoContourSvg(47, 1000, 1000), boxW: 1000, boxH: 1000, color: '#3BC7A2', accentColor: '#6BFFDE', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.1, speed: 1, animations: [
+        { id: 'tk1-topo-morph-hold', label: 'Holds Hidden', startTime: 0, endTime: 1.55, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: -0.5, y: 0, scale: 1.025, opacity: 0 } },
+        { id: 'tk1-topo-morph-in', label: 'Morphs In', startTime: 1.55, endTime: 3.1, easing: 'linear', from: { x: -0.5, y: 0, scale: 1.025, opacity: 0 }, to: { x: -1, y: 0, scale: 1.05, opacity: 1 } },
+      ] },
+      makeTextOv({ id: 'txt-tk1-plan', name: 'Word · Plan', text: 'Plan', fontSize: 68, fontWeight: 800, color: '#FFFFFF', autoContrast: false, rotation: 0, x: -37.0, y: -5.8, opacity: 0, startTime: 0, duration: 3.1, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk1-plan-in', label: 'Pops In', startTime: 0, endTime: 0.15, easing: 'outCubic', from: { x: -37.0, y: -3.3, scale: 0.96, opacity: 0 }, to: { x: -37.0, y: -5.8, scale: 1, opacity: 1 } },
+        { id: 'tk1-plan-drift', label: 'Drifts', startTime: 0.15, endTime: 3.1, easing: 'linear', from: { x: -37.0, y: -5.8, scale: 1, opacity: 1 }, to: { x: -38.5, y: -5.8, scale: 1.04, opacity: 1 } },
+      ] }),
+      makeTextOv({ id: 'txt-tk1-your', name: 'Word · your', text: 'your', fontSize: 68, fontWeight: 800, color: '#FFFFFF', autoContrast: false, rotation: 0, x: -19.3, y: -5.8, opacity: 0, startTime: 0, duration: 3.1, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk1-your-hide', label: 'Holds', startTime: 0, endTime: 0.25, easing: 'linear', from: { x: -19.3, y: -3.3, scale: 0.96, opacity: 0 }, to: { x: -19.3, y: -3.3, scale: 0.96, opacity: 0 } },
+        { id: 'tk1-your-in', label: 'Pops In', startTime: 0.25, endTime: 0.375, easing: 'outCubic', from: { x: -19.3, y: -3.3, scale: 0.96, opacity: 0 }, to: { x: -19.3, y: -5.8, scale: 1, opacity: 1 } },
+        { id: 'tk1-your-drift', label: 'Drifts', startTime: 0.375, endTime: 3.1, easing: 'linear', from: { x: -19.3, y: -5.8, scale: 1, opacity: 1 }, to: { x: -20.1, y: -5.8, scale: 1.04, opacity: 1 } },
+      ] }),
+      makeTextOv({ id: 'txt-tk1-day', name: 'Word · day', text: 'day', fontSize: 68, fontWeight: 800, color: '#FFFFFF', autoContrast: false, rotation: 0, x: -2.6, y: -5.8, opacity: 0, startTime: 0, duration: 3.1, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk1-day-hide', label: 'Holds', startTime: 0, endTime: 0.625, easing: 'linear', from: { x: -2.6, y: -3.3, scale: 0.96, opacity: 0 }, to: { x: -2.6, y: -3.3, scale: 0.96, opacity: 0 } },
+        { id: 'tk1-day-in', label: 'Pops In', startTime: 0.625, endTime: 0.75, easing: 'outCubic', from: { x: -2.6, y: -3.3, scale: 0.96, opacity: 0 }, to: { x: -2.6, y: -5.8, scale: 1, opacity: 1 } },
+        { id: 'tk1-day-drift', label: 'Drifts', startTime: 0.75, endTime: 3.1, easing: 'linear', from: { x: -2.6, y: -5.8, scale: 1, opacity: 1 }, to: { x: -2.7, y: -5.8, scale: 1.04, opacity: 1 } },
+      ] }),
+      makeTextOv({ id: 'txt-tk1-in', name: 'Word · in', text: 'in', fontSize: 68, fontWeight: 800, color: '#FFFFFF', autoContrast: false, rotation: 0, x: 9.3, y: -5.8, opacity: 0, startTime: 0, duration: 3.1, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk1-in-hide', label: 'Holds', startTime: 0, endTime: 0.875, easing: 'linear', from: { x: 9.3, y: -3.3, scale: 0.96, opacity: 0 }, to: { x: 9.3, y: -3.3, scale: 0.96, opacity: 0 } },
+        { id: 'tk1-in-in', label: 'Pops In', startTime: 0.875, endTime: 1.0, easing: 'outCubic', from: { x: 9.3, y: -3.3, scale: 0.96, opacity: 0 }, to: { x: 9.3, y: -5.8, scale: 1, opacity: 1 } },
+        { id: 'tk1-in-drift', label: 'Drifts', startTime: 1.0, endTime: 3.1, easing: 'linear', from: { x: 9.3, y: -5.8, scale: 1, opacity: 1 }, to: { x: 9.7, y: -5.8, scale: 1.04, opacity: 1 } },
+      ] }),
+      makeTextOv({ id: 'txt-tk1-seconds', name: 'Word · seconds', text: 'seconds', fontSize: 68, fontWeight: 800, color: '#FFFFFF', autoContrast: false, rotation: 0, x: 29.7, y: -5.8, opacity: 0, startTime: 0, duration: 3.1, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk1-sec-hide', label: 'Holds', startTime: 0, endTime: 1.125, easing: 'linear', from: { x: 29.7, y: -3.3, scale: 0.96, opacity: 0 }, to: { x: 29.7, y: -3.3, scale: 0.96, opacity: 0 } },
+        { id: 'tk1-sec-in', label: 'Pops In', startTime: 1.125, endTime: 1.375, easing: 'outCubic', from: { x: 29.7, y: -3.3, scale: 0.96, opacity: 0 }, to: { x: 29.7, y: -5.8, scale: 1, opacity: 1 } },
+        { id: 'tk1-sec-drift', label: 'Drifts', startTime: 1.375, endTime: 3.1, easing: 'linear', from: { x: 29.7, y: -5.8, scale: 1, opacity: 1 }, to: { x: 30.9, y: -5.8, scale: 1.04, opacity: 1 } },
+      ] }),
+      makeTextOv({ id: 'txt-tk1-sub', name: 'Subtitle · Your day, beautifully organized', text: 'Your day, beautifully organized', fontSize: 48, fontWeight: 400, color: '#FFFFFF', autoContrast: false, rotation: 0, x: 0, y: 12.7, opacity: 0, startTime: 0, duration: 3.1, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk1-sub-hide', label: 'Holds', startTime: 0, endTime: 1.1, easing: 'linear', from: { x: 0, y: 12.7, scale: 1, opacity: 0 }, to: { x: 0, y: 12.7, scale: 1, opacity: 0 } },
+        { id: 'tk1-sub-in', label: 'Fades In', startTime: 1.1, endTime: 1.5, easing: 'linear', from: { x: 0, y: 12.7, scale: 1, opacity: 0 }, to: { x: 0, y: 12.7, scale: 1, opacity: 0.9 } },
+        { id: 'tk1-sub-hold', label: 'Holds', startTime: 1.5, endTime: 3.1, easing: 'linear', from: { x: 0, y: 12.7, scale: 1, opacity: 0.9 }, to: { x: 0, y: 12.7, scale: 1, opacity: 0.9 } },
+      ] }),
+    ],
+  },
+  {
+    // Plan 2 video #8 Scene 2 "Faster Sharper · Stay on Track" (3.0–6.25s).
+    // Light topo-contour field (seeded procedural contours, #A9AED6 on a
+    // #DBDEEF→#C6C9DE gradient); stacked type "DAYLY / FASTER. / SHARPER."
+    // fades in line by line with a small rise; the white "Stay on track,
+    // every" card scales in, then its icon, title, subtitle and "v2.0
+    // Live" pill fade in. All timings measured at 24fps from the
+    // reference (see .reanimate/topo-kinetic/spec.md): type 0.45–0.95s,
+    // card 0.55–0.7s, card text 0.65–1.05s. Brand is generic by rule —
+    // the reference's app name is replaced with DAYLY. The 3.0–3.5s
+    // green→light crossfade is a transition between scenes, not part of
+    // this template: it opens on the settled light field.
+    // Measured (ref 480×480, stage = (ref−240)×0.20833): DAYLY x 172–309
+    // y 72–99, FASTER. y 120–147, SHARPER. #7A7AF6 y ~165–195, cap 27px
+    // → fontSize 76; card x 38–439 y 254–416; title "Stay on track,
+    // every" #4C4D5E x 58–241 y 321–337; subtitle #9A9BA1 y 347–356;
+    // pill x ~58–120 y ~385–400; icon tile x 58–88 y 272–302.
+    id: 'full-clone-faster-sharper-stay-on-track',
+    name: 'Faster Sharper · Stay on Track',
+    category: 'Full',
+    movements: ['Kinetic Type', 'Camera'],
+    duration: 3.35,
+    aspectRatio: 'square-1-1',
+    thumbnailColor: '#D0D3E5',
+    badge: '3.35s · Editable',
+    description: 'Stacked kinetic type over a light topo-contour field, then a white card scales in with its title, subtitle and live pill.',
+    overlays: [
+      { id: 'shp-tk2-bg', type: 'shape', name: 'Background · Light Lavender', shapeId: 'sharp-rect', boxW: 1000, boxH: 1000, fillColor: '#C9CCDD', fillOpacity: 100, strokeColor: '#C9CCDD', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.35, speed: 1, animations: [] },
+      { id: 'svg-tk2-topo', type: 'svg', name: 'Topo Field · Light Contours', svgXml: topoContourSvgLight(23, 1000, 1000), boxW: 1000, boxH: 1000, color: '#A9AED6', accentColor: '#C6C9E8', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.35, speed: 1, animations: [
+        { id: 'tk2-topo-drift', label: 'Drifts', startTime: 0, endTime: 1.675, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0.5, y: 0, scale: 1.015, opacity: 1 } },
+        { id: 'tk2-topo-morph-out', label: 'Morphs Out', startTime: 1.675, endTime: 3.35, easing: 'linear', from: { x: 0.5, y: 0, scale: 1.015, opacity: 1 }, to: { x: 1, y: 0, scale: 1.03, opacity: 0 } },
+      ] },
+      { id: 'svg-tk2-topo-b', type: 'svg', name: 'Topo Field · Light Contours B', svgXml: topoContourSvgLight(47, 1000, 1000), boxW: 1000, boxH: 1000, color: '#A9AED6', accentColor: '#C6C9E8', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.35, speed: 1, animations: [
+        { id: 'tk2-topo-morph-hold', label: 'Holds Hidden', startTime: 0, endTime: 1.675, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0.5, y: 0, scale: 1.015, opacity: 0 } },
+        { id: 'tk2-topo-morph-in', label: 'Morphs In', startTime: 1.675, endTime: 3.35, easing: 'linear', from: { x: 0.5, y: 0, scale: 1.015, opacity: 0 }, to: { x: 1, y: 0, scale: 1.03, opacity: 1 } },
+      ] },
+      makeTextOv({ id: 'txt-tk2-brand', name: 'Line 1 · PLANLY', text: 'PLANLY', fontSize: 76, fontWeight: 800, color: '#1D2239', autoContrast: false, rotation: 0, x: 0, y: -31.5, opacity: 0, startTime: 0, duration: 3.35, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk2-brand-hide', label: 'Holds', startTime: 0, endTime: 0.45, easing: 'linear', from: { x: 0, y: -31.0, scale: 1, opacity: 0 }, to: { x: 0, y: -31.0, scale: 1, opacity: 0 } },
+        { id: 'tk2-brand-in', label: 'Fades In', startTime: 0.45, endTime: 0.95, easing: 'outCubic', from: { x: 0, y: -31.7, scale: 1, opacity: 0 }, to: { x: 0, y: -31.5, scale: 1, opacity: 1 } },
+        { id: 'tk2-brand-hold', label: 'Holds', startTime: 0.95, endTime: 3.35, easing: 'linear', from: { x: 0, y: -32.2, scale: 1, opacity: 1 }, to: { x: 0, y: -31.5, scale: 1, opacity: 1 } },
+      ] }),
+      makeTextOv({ id: 'txt-tk2-faster', name: 'Line 2 · FASTER.', text: 'FASTER.', fontSize: 76, fontWeight: 800, color: '#1D2239', autoContrast: false, rotation: 0, x: 0, y: -21.6, opacity: 0, startTime: 0, duration: 3.35, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk2-faster-hide', label: 'Holds', startTime: 0, endTime: 0.5, easing: 'linear', from: { x: 0, y: -21.1, scale: 1, opacity: 0 }, to: { x: 0, y: -21.1, scale: 1, opacity: 0 } },
+        { id: 'tk2-faster-in', label: 'Fades In', startTime: 0.5, endTime: 0.95, easing: 'outCubic', from: { x: 0, y: -21.7, scale: 1, opacity: 0 }, to: { x: 0, y: -21.6, scale: 1, opacity: 1 } },
+        { id: 'tk2-faster-hold', label: 'Holds', startTime: 0.95, endTime: 3.35, easing: 'linear', from: { x: 0, y: -22.2, scale: 1, opacity: 1 }, to: { x: 0, y: -21.6, scale: 1, opacity: 1 } },
+      ] }),
+      makeTextOv({ id: 'txt-tk2-sharper', name: 'Line 3 · SHARPER.', text: 'SHARPER.', fontSize: 76, fontWeight: 800, color: '#7A7AF6', autoContrast: false, rotation: 0, x: 0, y: -11.9, opacity: 0, startTime: 0, duration: 3.35, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk2-sharper-hide', label: 'Holds', startTime: 0, endTime: 0.55, easing: 'linear', from: { x: 0, y: -11.4, scale: 1, opacity: 0 }, to: { x: 0, y: -11.4, scale: 1, opacity: 0 } },
+        { id: 'tk2-sharper-in', label: 'Fades In', startTime: 0.55, endTime: 0.9, easing: 'outCubic', from: { x: 0, y: -12.0, scale: 1, opacity: 0 }, to: { x: 0, y: -11.9, scale: 1, opacity: 1 } },
+        { id: 'tk2-sharper-hold', label: 'Holds', startTime: 0.9, endTime: 3.35, easing: 'linear', from: { x: 0, y: -12.5, scale: 1, opacity: 1 }, to: { x: 0, y: -11.9, scale: 1, opacity: 1 } },
+      ] }),
+      { id: 'shp-tk2-card', type: 'shape', name: 'Card · Stay on Track', shapeId: 'sharp-rect', boxW: 835, boxH: 338, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 35, rotation: 0, animStyle: 'none', animation: 'none', x: -0.3, y: 19.8, scale: 1, opacity: 0, behind: false, hidden: false, shadow: true, startTime: 0, duration: 3.35, speed: 1, animations: [
+        { id: 'tk2-card-hide', label: 'Holds', startTime: 0, endTime: 0.55, easing: 'linear', from: { x: -0.3, y: 19.8, scale: 0.92, opacity: 0 }, to: { x: -0.3, y: 19.8, scale: 0.92, opacity: 0 } },
+        { id: 'tk2-card-in', label: 'Scales In', startTime: 0.55, endTime: 0.7, easing: 'outCubic', from: { x: -0.3, y: 19.8, scale: 0.92, opacity: 0 }, to: { x: -0.3, y: 19.8, scale: 1, opacity: 1 } },
+        { id: 'tk2-card-hold', label: 'Holds', startTime: 0.7, endTime: 3.35, easing: 'linear', from: { x: -0.3, y: 19.8, scale: 1, opacity: 1 }, to: { x: -0.3, y: 19.8, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-tk2-icon', type: 'shape', name: 'Card Icon · Tile', shapeId: 'sharp-rect', boxW: 62, boxH: 62, fillColor: '#E8EAF6', fillOpacity: 100, strokeColor: '#E8EAF6', strokeWidth: 0, cornerRadius: 12, rotation: 0, animStyle: 'none', animation: 'none', x: -34.8, y: 9.8, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.35, speed: 1, animations: [
+        { id: 'tk2-icon-hide', label: 'Holds', startTime: 0, endTime: 0.65, easing: 'linear', from: { x: -34.8, y: 9.8, scale: 1, opacity: 0 }, to: { x: -34.8, y: 9.8, scale: 1, opacity: 0 } },
+        { id: 'tk2-icon-in', label: 'Fades In', startTime: 0.65, endTime: 1.05, easing: 'linear', from: { x: -34.8, y: 9.8, scale: 1, opacity: 0 }, to: { x: -34.8, y: 9.8, scale: 1, opacity: 1 } },
+        { id: 'tk2-icon-hold', label: 'Holds', startTime: 1.05, endTime: 3.35, easing: 'linear', from: { x: -34.8, y: 9.8, scale: 1, opacity: 1 }, to: { x: -34.8, y: 9.8, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'shp-tk2-diamond', type: 'shape', name: 'Card Icon · Diamond', shapeId: 'sharp-rect', boxW: 24, boxH: 24, fillColor: '#7979F8', fillOpacity: 100, strokeColor: '#7979F8', strokeWidth: 0, cornerRadius: 0, rotation: 45, animStyle: 'none', animation: 'none', x: -34.8, y: 9.8, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.35, speed: 1, animations: [
+        { id: 'tk2-dia-hide', label: 'Holds', startTime: 0, endTime: 0.65, easing: 'linear', from: { x: -34.8, y: 9.8, scale: 1, opacity: 0 }, to: { x: -34.8, y: 9.8, scale: 1, opacity: 0 } },
+        { id: 'tk2-dia-in', label: 'Fades In', startTime: 0.65, endTime: 1.05, easing: 'linear', from: { x: -34.8, y: 9.8, scale: 1, opacity: 0 }, to: { x: -34.8, y: 9.8, scale: 1, opacity: 1 } },
+        { id: 'tk2-dia-hold', label: 'Holds', startTime: 1.05, endTime: 3.35, easing: 'linear', from: { x: -34.8, y: 9.8, scale: 1, opacity: 1 }, to: { x: -34.8, y: 9.8, scale: 1, opacity: 1 } },
+      ] },
+      makeTextOv({ id: 'txt-tk2-title', name: 'Card Title · Stay on track, every', text: 'Stay on track, every', fontSize: 45, fontWeight: 700, color: '#4C4D5E', autoContrast: false, rotation: 0, x: -18.4, y: 18.5, opacity: 0, startTime: 0, duration: 3.35, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk2-title-hide', label: 'Holds', startTime: 0, endTime: 0.65, easing: 'linear', from: { x: -18.4, y: 18.5, scale: 1, opacity: 0 }, to: { x: -18.4, y: 18.5, scale: 1, opacity: 0 } },
+        { id: 'tk2-title-in', label: 'Fades In', startTime: 0.65, endTime: 1.05, easing: 'linear', from: { x: -18.4, y: 18.5, scale: 1, opacity: 0 }, to: { x: -18.4, y: 18.5, scale: 1, opacity: 1 } },
+        { id: 'tk2-title-hold', label: 'Holds', startTime: 1.05, endTime: 3.35, easing: 'linear', from: { x: -18.4, y: 18.5, scale: 1, opacity: 1 }, to: { x: -18.4, y: 18.5, scale: 1, opacity: 1 } },
+      ] }),
+      makeTextOv({ id: 'txt-tk2-sub', name: 'Card Subtitle · Sync across all devices', text: 'Sync across all devices', fontSize: 30, fontWeight: 400, color: '#9A9BA1', autoContrast: false, rotation: 0, x: -25.1, y: 23.2, opacity: 0, startTime: 0, duration: 3.35, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk2-sub-hide', label: 'Holds', startTime: 0, endTime: 0.7, easing: 'linear', from: { x: -25.1, y: 23.2, scale: 1, opacity: 0 }, to: { x: -25.1, y: 23.2, scale: 1, opacity: 0 } },
+        { id: 'tk2-sub-in', label: 'Fades In', startTime: 0.7, endTime: 1.05, easing: 'linear', from: { x: -25.1, y: 23.2, scale: 1, opacity: 0 }, to: { x: -25.1, y: 23.2, scale: 1, opacity: 1 } },
+        { id: 'tk2-sub-hold', label: 'Holds', startTime: 1.05, endTime: 3.35, easing: 'linear', from: { x: -25.1, y: 23.2, scale: 1, opacity: 1 }, to: { x: -25.1, y: 23.2, scale: 1, opacity: 1 } },
+      ] }),
+      { id: 'shp-tk2-pill', type: 'shape', name: 'Card Pill · v2.0 Live', shapeId: 'pill', boxW: 133, boxH: 37, fillColor: '#E6E9F2', fillOpacity: 100, strokeColor: '#E6E9F2', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: -31.5, y: 31.7, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.35, speed: 1, animations: [
+        { id: 'tk2-pill-hide', label: 'Holds', startTime: 0, endTime: 0.75, easing: 'linear', from: { x: -31.5, y: 31.7, scale: 1, opacity: 0 }, to: { x: -31.5, y: 31.7, scale: 1, opacity: 0 } },
+        { id: 'tk2-pill-in', label: 'Fades In', startTime: 0.75, endTime: 1.05, easing: 'linear', from: { x: -31.5, y: 31.7, scale: 1, opacity: 0 }, to: { x: -31.5, y: 31.7, scale: 1, opacity: 1 } },
+        { id: 'tk2-pill-hold', label: 'Holds', startTime: 1.05, endTime: 3.35, easing: 'linear', from: { x: -31.5, y: 31.7, scale: 1, opacity: 1 }, to: { x: -31.5, y: 31.7, scale: 1, opacity: 1 } },
+      ] },
+      makeTextOv({ id: 'txt-tk2-pill', name: 'Card Pill Text · v2.0 Live', text: 'v2.0 Live', fontSize: 22, fontWeight: 600, color: '#7979F8', autoContrast: false, rotation: 0, x: -31.5, y: 31.7, opacity: 0, startTime: 0, duration: 3.35, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk2-pilltxt-hide', label: 'Holds', startTime: 0, endTime: 0.75, easing: 'linear', from: { x: -31.5, y: 31.7, scale: 1, opacity: 0 }, to: { x: -31.5, y: 31.7, scale: 1, opacity: 0 } },
+        { id: 'tk2-pilltxt-in', label: 'Fades In', startTime: 0.75, endTime: 1.05, easing: 'linear', from: { x: -31.5, y: 31.7, scale: 1, opacity: 0 }, to: { x: -31.5, y: 31.7, scale: 1, opacity: 1 } },
+        { id: 'tk2-pilltxt-hold', label: 'Holds', startTime: 1.05, endTime: 3.35, easing: 'linear', from: { x: -31.5, y: 31.7, scale: 1, opacity: 1 }, to: { x: -31.5, y: 31.7, scale: 1, opacity: 1 } },
+      ] }),
+    ],
+  },
+  {
+    // Plan 2 video #8 Scene 3 "Bento Grid · Four Cards" (6.25–9.75s).
+    // Green topo field; 4 dark cards slide in from the left + fade,
+    // staggered (TL 0.17, TR 0.22, BL 0.27, BR 0.32, each 0.2s,
+    // 24fps-measured); a bottom strip of green tiles drifts right and
+    // a white pill hops right with label changes (AI Studio → Camera
+    // → Shaders → Export). Every card is 5 separate overlays (body,
+    // icon tile, glyph, stat, title) so each can be reworked alone.
+    // Measured (ref 480×480): cards TL x 28–235 y ~100–192, TR
+    // x 245–452 y ~100–192, BL x 28–235 y ~205–303, BR x 245–452
+    // y ~205–303, fill #082826; icon tiles x ~44–76 y ~118–150 /
+    // ~222–254; titles cap ~13–14px ("Instant Render" x 46–182
+    // y 158–171; "GPU Shaders" x 262–383; "Zero Latency" x 46–167
+    // y 287–301; "4K Export" x 262–353); stats cap ~11px top-right
+    // ("60fps", "WebGL2", "1.2ms", "H.264"); pill hops: AI Studio
+    // x 137–197 (1.125–1.75), Camera x 212–267 (1.875–2.5), Shaders
+    // x 284–339 (2.625–3.125), Export x 360–408 (3.25–3.6), centre
+    // y ~357; tiles ~52×52 ref px, fill #28BC8B, y centre ~420.
+    // Residuals: stat-text colours are estimates from noisy samples;
+    // the bottom marquee's exact wrap/step mechanics are approximated
+    // as a slow right drift + pill hops; topo is a seeded procedural
+    // field, not the live shader morph.
+    id: 'full-clone-bento-grid-four-cards',
+    name: 'Bento Grid · Four Cards',
+    category: 'Full',
+    movements: ['Kinetic Type', 'Camera'],
+    duration: 3.6,
+    aspectRatio: 'square-1-1',
+    thumbnailColor: '#002919',
+    badge: '3.6s · Editable',
+    description: 'Four dark bento cards slide in over a living topo field, with a drifting tile strip and a hopping feature pill below.',
+    overlays: [
+      { id: 'shp-tk3-bg', type: 'shape', name: 'Background · Deep Green', shapeId: 'sharp-rect', boxW: 1000, boxH: 1000, fillColor: '#002919', fillOpacity: 100, strokeColor: '#002919', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.6, speed: 1, animations: [] },
+      { id: 'svg-tk3-topo', type: 'svg', name: 'Topo Field · Contours', svgXml: topoContourSvg(31, 1000, 1000), boxW: 1000, boxH: 1000, color: '#3BC7A2', accentColor: '#6BFFDE', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.6, speed: 1, animations: [
+        { id: 'tk3-topo-drift', label: 'Drifts', startTime: 0, endTime: 1.8, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: -0.5, y: 0, scale: 1.025, opacity: 1 } },
+        { id: 'tk3-topo-morph-out', label: 'Morphs Out', startTime: 1.8, endTime: 3.6, easing: 'linear', from: { x: -0.5, y: 0, scale: 1.025, opacity: 1 }, to: { x: -1, y: 0, scale: 1.05, opacity: 0 } },
+      ] },
+      { id: 'svg-tk3-topo-b', type: 'svg', name: 'Topo Field · Contours B', svgXml: topoContourSvg(53, 1000, 1000), boxW: 1000, boxH: 1000, color: '#3BC7A2', accentColor: '#6BFFDE', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.6, speed: 1, animations: [
+        { id: 'tk3-topo-morph-hold', label: 'Holds Hidden', startTime: 0, endTime: 1.8, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: -0.5, y: 0, scale: 1.025, opacity: 0 } },
+        { id: 'tk3-topo-morph-in', label: 'Morphs In', startTime: 1.8, endTime: 3.6, easing: 'linear', from: { x: -0.5, y: 0, scale: 1.025, opacity: 0 }, to: { x: -1, y: 0, scale: 1.05, opacity: 1 } },
+      ] },
+      ...tk3CardOverlays({ p: 'tk3-tl', label: 'Instant Render', title: 'Instant Render', stat: '60fps', statColor: '#34C99B', glyph: 'bolt', cx: -22.6, cy: -19.6, ix: -37.5, iy: -22.1, sx: -11.0, sy: -22.3, tx: -26.3, ty: -15.3, t0: 0.15 }),
+      ...tk3CardOverlays({ p: 'tk3-tr', label: 'GPU Shaders', title: 'GPU Shaders', stat: 'WebGL2', statColor: '#AEBFDE', glyph: 'diamond', cx: 22.6, cy: -19.6, ix: 7.1, iy: -22.1, sx: 32.5, sy: -22.3, tx: 17.2, ty: -15.3, t0: 0.20 }),
+      ...tk3CardOverlays({ p: 'tk3-bl', label: 'Zero Latency', title: 'Zero Latency', stat: '1.2ms', statColor: '#34C99B', glyph: 'circle', cx: -22.6, cy: 2.9, ix: -37.5, iy: -0.4, sx: -10.2, sy: -1.5, tx: -27.8, ty: 11.3, t0: 0.25 }),
+      ...tk3CardOverlays({ p: 'tk3-br', label: '4K Export', title: '4K Export', stat: 'H.264', statColor: '#8FD8CC', glyph: 'diamond', cx: 22.6, cy: 2.9, ix: 7.1, iy: -0.4, sx: 34.2, sy: -1.7, tx: 14.1, ty: 11.3, t0: 0.30 }),
+      ...tk3StripTile({ p: 'tk3-st1', icon: 'play', x0: -46.95, y: 36.7 }),
+      ...tk3StripTile({ p: 'tk3-st2', icon: 'x', x0: -31.3, y: 36.7 }),
+      ...tk3StripTile({ p: 'tk3-st3', icon: 'diamond', x0: -15.65, y: 36.7 }),
+      ...tk3StripTile({ p: 'tk3-st4', icon: 'target', x0: 0, y: 36.7 }),
+      ...tk3StripTile({ p: 'tk3-st5', icon: 'diamond', x0: 15.65, y: 36.7 }),
+      ...tk3StripTile({ p: 'tk3-st6', icon: 'play', x0: 31.3, y: 36.7 }),
+      ...tk3StripTile({ p: 'tk3-st7', icon: 'x', x0: 46.95, y: 36.7 }),
+      { id: 'shp-tk3-pill', type: 'shape', name: 'Strip Pill', shapeId: 'pill', boxW: 120, boxH: 37, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: -15.2, y: 24.4, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 3.6, speed: 1, animations: [
+        { id: 'tk3-pill-hide', label: 'Holds', startTime: 0, endTime: 0.75, easing: 'linear', from: { x: -27, y: 24.4, scale: 1, opacity: 0 }, to: { x: -27, y: 24.4, scale: 1, opacity: 0 } },
+        { id: 'tk3-pill-in', label: 'Slides In', startTime: 0.75, endTime: 1.125, easing: 'outCubic', from: { x: -27, y: 24.4, scale: 1, opacity: 0 }, to: { x: -15.2, y: 24.4, scale: 1, opacity: 1 } },
+        { id: 'tk3-pill-hold1', label: 'Holds', startTime: 1.125, endTime: 1.75, easing: 'linear', from: { x: -15.2, y: 24.4, scale: 1, opacity: 1 }, to: { x: -15.2, y: 24.4, scale: 1, opacity: 1 } },
+        { id: 'tk3-pill-hop1', label: 'Hops', startTime: 1.75, endTime: 1.875, easing: 'outCubic', from: { x: -15.2, y: 24.4, scale: 1, opacity: 1 }, to: { x: 0, y: 24.4, scale: 1, opacity: 1 } },
+        { id: 'tk3-pill-hold2', label: 'Holds', startTime: 1.875, endTime: 2.5, easing: 'linear', from: { x: 0, y: 24.4, scale: 1, opacity: 1 }, to: { x: 0, y: 24.4, scale: 1, opacity: 1 } },
+        { id: 'tk3-pill-hop2', label: 'Hops', startTime: 2.5, endTime: 2.625, easing: 'outCubic', from: { x: 0, y: 24.4, scale: 1, opacity: 1 }, to: { x: 15, y: 24.4, scale: 1, opacity: 1 } },
+        { id: 'tk3-pill-hold3', label: 'Holds', startTime: 2.625, endTime: 3.125, easing: 'linear', from: { x: 15, y: 24.4, scale: 1, opacity: 1 }, to: { x: 15, y: 24.4, scale: 1, opacity: 1 } },
+        { id: 'tk3-pill-hop3', label: 'Hops', startTime: 3.125, endTime: 3.25, easing: 'outCubic', from: { x: 15, y: 24.4, scale: 1, opacity: 1 }, to: { x: 30, y: 24.4, scale: 1, opacity: 1 } },
+        { id: 'tk3-pill-hold4', label: 'Holds', startTime: 3.25, endTime: 3.6, easing: 'linear', from: { x: 30, y: 24.4, scale: 1, opacity: 1 }, to: { x: 30, y: 24.4, scale: 1, opacity: 1 } },
+      ] },
+      ...tk3PillLabel({ p: 'tk3-pl1', text: 'AI Studio', x: -15.2, t0: 1.125, t1: 1.75 }),
+      ...tk3PillLabel({ p: 'tk3-pl2', text: 'Camera', x: 0, t0: 1.875, t1: 2.5 }),
+      ...tk3PillLabel({ p: 'tk3-pl3', text: 'Shaders', x: 15, t0: 2.625, t1: 3.125 }),
+      ...tk3PillLabel({ p: 'tk3-pl4', text: 'Export', x: 30, t0: 3.25, t1: 3.6 }),
+    ],
+  },
+  {
+    // Plan 2 video #8 Scene 4 "Light Tunnel · Logo Lockup" (9.75–12.0s).
+    // White flash (peaks ~10.0s) clears into a dark purple tunnel with
+    // a bright cyan-white centre glow; a glowing pink ring expands
+    // outward; the app icon pops in, the wordmark fades in, and the
+    // "Download free" pill pops in. Brand is generic by rule — the
+    // reference's app name is replaced with Planly.
+    // Measured (ref 480×480, 24fps): flash 9.8–10.2s, frame mean peaks
+    // (247,247,247) at ~10.0; icon pops 10.1–10.25s; wordmark fades
+    // 10.2–10.45s; pill pops 10.35–10.5s; ring right edge on row y=240:
+    // x~355 at 11.0 → ~370 at 11.25 → ~390 at 11.5 → ~412 at 11.75
+    // (radius ~115→170 ref px, ~80 ref px/s); ring pink sample
+    // (221,155,198); icon x ~200–280 y ~120–200, fill (61,56,144)–
+    // (77,69,173), white 4-point star; wordmark "Taskly" x 183–307
+    // y 245–274 (cap ~21px); pill fill #6E70FF (110,112,255),
+    // x ~128–352 y ~348–382, centre (240,365); bg corners
+    // (60,35,135)/(31,18,93), centre glow (218,246,248).
+    // Residuals: the tunnel's multi-ring pulse is one pink ring + one
+    // fainter purple ring expanding (exact pulse structure unresolved);
+    // the icon gradient is a flat fill; the post-flash glow pulse
+    // (frame means 45→114→57→93) is not modelled; topo-free bg is a
+    // radial gradient, not the reference's shader.
+    id: 'full-clone-light-tunnel-logo-lockup',
+    name: 'Light Tunnel · Logo Lockup',
+    category: 'Full',
+    movements: ['Kinetic Type', 'Camera'],
+    duration: 2.35,
+    aspectRatio: 'square-1-1',
+    thumbnailColor: '#14062A',
+    badge: '2.35s · Editable',
+    description: 'A white flash clears into a glowing light tunnel: an expanding pink ring, the app icon, wordmark and download pill.',
+    overlays: [
+      { id: 'shp-tk4-bg', type: 'shape', name: 'Background · Deep Purple', shapeId: 'sharp-rect', boxW: 1000, boxH: 1000, fillColor: '#14062A', fillOpacity: 100, strokeColor: '#14062A', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.35, speed: 1, animations: [] },
+      { id: 'svg-tk4-bg', type: 'svg', name: 'Background · Tunnel Glow', svgXml: tk4BgSvg(), boxW: 1000, boxH: 1000, color: '#7A5CD6', accentColor: '#CDF0EC', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 1, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.35, speed: 1, animations: [] },
+      { id: 'svg-tk4-ring0', type: 'svg', name: 'Ring · Oldest Purple', svgXml: tk4RingSvg('#A678F0', 'tk4-ring0-g', 20), boxW: 1000, boxH: 1000, color: '#A678F0', accentColor: '#A678F0', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.35, speed: 1, animations: [
+        { id: 'tk4-ring0-grow', label: 'Expands', startTime: 0, endTime: 2.35, easing: 'linear', from: { x: 0, y: 0, scale: 0.9, opacity: 0.5 }, to: { x: 0, y: 0, scale: 2.05, opacity: 0.15 } },
+      ] },
+      { id: 'svg-tk4-ring2', type: 'svg', name: 'Ring · Outer Purple', svgXml: tk4RingSvg('#A678F0', 'tk4-ring2-g', 20), boxW: 1000, boxH: 1000, color: '#A678F0', accentColor: '#A678F0', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.35, speed: 1, animations: [
+        { id: 'tk4-ring2-hide', label: 'Holds', startTime: 0, endTime: 0.35, easing: 'linear', from: { x: 0, y: 0, scale: 0.8, opacity: 0 }, to: { x: 0, y: 0, scale: 0.8, opacity: 0 } },
+        { id: 'tk4-ring2-in', label: 'Fades In', startTime: 0.35, endTime: 0.6, easing: 'linear', from: { x: 0, y: 0, scale: 0.8, opacity: 0 }, to: { x: 0, y: 0, scale: 0.9, opacity: 0.45 } },
+        { id: 'tk4-ring2-grow', label: 'Expands', startTime: 0.6, endTime: 2.35, easing: 'linear', from: { x: 0, y: 0, scale: 0.9, opacity: 0.45 }, to: { x: 0, y: 0, scale: 1.9, opacity: 0.45 } },
+      ] },
+      { id: 'svg-tk4-ring3', type: 'svg', name: 'Ring · Pink Echo 1', svgXml: tk4RingSvg('#F27BB0', 'tk4-ring3-g', 14), boxW: 1000, boxH: 1000, color: '#F27BB0', accentColor: '#F27BB0', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.35, speed: 1, animations: [
+        { id: 'tk4-ring3-hide', label: 'Holds', startTime: 0, endTime: 0.85, easing: 'linear', from: { x: 0, y: 0, scale: 0.55, opacity: 0 }, to: { x: 0, y: 0, scale: 0.55, opacity: 0 } },
+        { id: 'tk4-ring3-in', label: 'Fades In', startTime: 0.85, endTime: 1.1, easing: 'linear', from: { x: 0, y: 0, scale: 0.55, opacity: 0 }, to: { x: 0, y: 0, scale: 0.7, opacity: 0.95 } },
+        { id: 'tk4-ring3-grow', label: 'Expands', startTime: 1.1, endTime: 2.35, easing: 'linear', from: { x: 0, y: 0, scale: 0.7, opacity: 0.95 }, to: { x: 0, y: 0, scale: 1.31, opacity: 0.6 } },
+      ] },
+      { id: 'svg-tk4-ring4', type: 'svg', name: 'Ring · Pink Echo 2', svgXml: tk4RingSvg('#F27BB0', 'tk4-ring4-g', 14), boxW: 1000, boxH: 1000, color: '#F27BB0', accentColor: '#F27BB0', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.35, speed: 1, animations: [
+        { id: 'tk4-ring4-hide', label: 'Holds', startTime: 0, endTime: 1.35, easing: 'linear', from: { x: 0, y: 0, scale: 0.55, opacity: 0 }, to: { x: 0, y: 0, scale: 0.55, opacity: 0 } },
+        { id: 'tk4-ring4-in', label: 'Fades In', startTime: 1.35, endTime: 1.6, easing: 'linear', from: { x: 0, y: 0, scale: 0.55, opacity: 0 }, to: { x: 0, y: 0, scale: 0.7, opacity: 0.95 } },
+        { id: 'tk4-ring4-grow', label: 'Expands', startTime: 1.6, endTime: 2.35, easing: 'linear', from: { x: 0, y: 0, scale: 0.7, opacity: 0.95 }, to: { x: 0, y: 0, scale: 1.06, opacity: 0.7 } },
+      ] },
+      { id: 'svg-tk4-ring1', type: 'svg', name: 'Ring · Pink Glow', svgXml: tk4RingSvg('#F27BB0', 'tk4-ring1-g', 14), boxW: 1000, boxH: 1000, color: '#F27BB0', accentColor: '#F27BB0', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.35, speed: 1, animations: [
+        { id: 'tk4-ring1-hide', label: 'Holds', startTime: 0, endTime: 0.35, easing: 'linear', from: { x: 0, y: 0, scale: 0.55, opacity: 0 }, to: { x: 0, y: 0, scale: 0.55, opacity: 0 } },
+        { id: 'tk4-ring1-in', label: 'Fades In', startTime: 0.35, endTime: 0.6, easing: 'linear', from: { x: 0, y: 0, scale: 0.55, opacity: 0 }, to: { x: 0, y: 0, scale: 0.7, opacity: 0.95 } },
+        { id: 'tk4-ring1-grow', label: 'Expands', startTime: 0.6, endTime: 2.35, easing: 'linear', from: { x: 0, y: 0, scale: 0.7, opacity: 0.95 }, to: { x: 0, y: 0, scale: 1.55, opacity: 0.95 } },
+      ] },
+      { id: 'shp-tk4-icon', type: 'shape', name: 'App Icon', shapeId: 'sharp-rect', boxW: 167, boxH: 167, fillColor: '#453FA0', fillOpacity: 100, strokeColor: '#453FA0', strokeWidth: 0, cornerRadius: 36, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: -16.7, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.35, speed: 1, animations: [
+        { id: 'tk4-icon-hide', label: 'Holds', startTime: 0, endTime: 0.35, easing: 'linear', from: { x: 0, y: -16.7, scale: 0.8, opacity: 0 }, to: { x: 0, y: -16.7, scale: 0.8, opacity: 0 } },
+        { id: 'tk4-icon-in', label: 'Pops In', startTime: 0.35, endTime: 0.5, easing: 'outCubic', from: { x: 0, y: -16.7, scale: 0.8, opacity: 0 }, to: { x: 0, y: -16.7, scale: 1, opacity: 1 } },
+        { id: 'tk4-icon-hold', label: 'Holds', startTime: 0.5, endTime: 2.35, easing: 'linear', from: { x: 0, y: -16.7, scale: 1, opacity: 1 }, to: { x: 0, y: -16.7, scale: 1, opacity: 1 } },
+      ] },
+      { id: 'svg-tk4-star', type: 'svg', name: 'App Icon · Star', svgXml: tk4StarSvg('tk4-star-g'), boxW: 56, boxH: 56, color: '#FFFFFF', accentColor: '#FFFFFF', overrideColor: false, strokeWidth: 0.1, animStyle: 'none', animation: 'none', rotation: 0, x: 0, y: -16.7, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.35, speed: 1, animations: [
+        { id: 'tk4-star-hide', label: 'Holds', startTime: 0, endTime: 0.35, easing: 'linear', from: { x: 0, y: -16.7, scale: 0.8, opacity: 0 }, to: { x: 0, y: -16.7, scale: 0.8, opacity: 0 } },
+        { id: 'tk4-star-in', label: 'Pops In', startTime: 0.35, endTime: 0.5, easing: 'outCubic', from: { x: 0, y: -16.7, scale: 0.8, opacity: 0 }, to: { x: 0, y: -16.7, scale: 1, opacity: 1 } },
+        { id: 'tk4-star-hold', label: 'Holds', startTime: 0.5, endTime: 2.35, easing: 'linear', from: { x: 0, y: -16.7, scale: 1, opacity: 1 }, to: { x: 0, y: -16.7, scale: 1, opacity: 1 } },
+      ] },
+      makeTextOv({ id: 'txt-tk4-word', name: 'Wordmark · Planly', text: 'Planly', fontSize: 65, fontWeight: 800, letterSpacing: 10, color: '#FFFFFF', autoContrast: false, rotation: 0, x: 1.0, y: 3.1, opacity: 0, startTime: 0, duration: 2.35, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk4-word-hide', label: 'Holds', startTime: 0, endTime: 0.45, easing: 'linear', from: { x: 1.0, y: 3.1, scale: 1, opacity: 0 }, to: { x: 1.0, y: 3.1, scale: 1, opacity: 0 } },
+        { id: 'tk4-word-in', label: 'Fades In', startTime: 0.45, endTime: 0.7, easing: 'linear', from: { x: 1.0, y: 3.1, scale: 1, opacity: 0 }, to: { x: 1.0, y: 3.1, scale: 1, opacity: 1 } },
+        { id: 'tk4-word-hold', label: 'Holds', startTime: 0.7, endTime: 2.35, easing: 'linear', from: { x: 1.0, y: 3.1, scale: 1, opacity: 1 }, to: { x: 1.0, y: 3.1, scale: 1, opacity: 1 } },
+      ] }),
+      { id: 'shp-tk4-pill', type: 'shape', name: 'Pill · Download free', shapeId: 'pill', boxW: 467, boxH: 71, fillColor: '#6E70FF', fillOpacity: 100, strokeColor: '#6E70FF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 26.0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.35, speed: 1, animations: [
+        { id: 'tk4-pill-hide', label: 'Holds', startTime: 0, endTime: 0.6, easing: 'linear', from: { x: 0, y: 26.0, scale: 0.9, opacity: 0 }, to: { x: 0, y: 26.0, scale: 0.9, opacity: 0 } },
+        { id: 'tk4-pill-in', label: 'Pops In', startTime: 0.6, endTime: 0.75, easing: 'outCubic', from: { x: 0, y: 26.0, scale: 0.9, opacity: 0 }, to: { x: 0, y: 26.0, scale: 1, opacity: 1 } },
+        { id: 'tk4-pill-hold', label: 'Holds', startTime: 0.75, endTime: 2.35, easing: 'linear', from: { x: 0, y: 26.0, scale: 1, opacity: 1 }, to: { x: 0, y: 26.0, scale: 1, opacity: 1 } },
+      ] },
+      makeTextOv({ id: 'txt-tk4-pill', name: 'Pill Text · Download free', text: 'Download free', fontSize: 48, fontWeight: 700, color: '#FFFFFF', autoContrast: false, rotation: 0, x: 0, y: 26.0, opacity: 0, startTime: 0, duration: 2.35, animation: 'none', kineticPreset: 'none', animations: [
+        { id: 'tk4-pilltxt-hide', label: 'Holds', startTime: 0, endTime: 0.6, easing: 'linear', from: { x: 0, y: 26.0, scale: 0.9, opacity: 0 }, to: { x: 0, y: 26.0, scale: 0.9, opacity: 0 } },
+        { id: 'tk4-pilltxt-in', label: 'Pops In', startTime: 0.6, endTime: 0.75, easing: 'outCubic', from: { x: 0, y: 26.0, scale: 0.9, opacity: 0 }, to: { x: 0, y: 26.0, scale: 1, opacity: 1 } },
+        { id: 'tk4-pilltxt-hold', label: 'Holds', startTime: 0.75, endTime: 2.35, easing: 'linear', from: { x: 0, y: 26.0, scale: 1, opacity: 1 }, to: { x: 0, y: 26.0, scale: 1, opacity: 1 } },
+      ] }),
+      { id: 'shp-tk4-flash', type: 'shape', name: 'Flash · White', shapeId: 'sharp-rect', boxW: 1000, boxH: 1000, fillColor: '#FFFFFF', fillOpacity: 100, strokeColor: '#FFFFFF', strokeWidth: 0, cornerRadius: 0, rotation: 0, animStyle: 'none', animation: 'none', x: 0, y: 0, scale: 1, opacity: 0, behind: false, hidden: false, shadow: false, startTime: 0, duration: 2.35, speed: 1, animations: [
+        { id: 'tk4-flash-hide', label: 'Holds', startTime: 0, endTime: 0.05, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
+        { id: 'tk4-flash-up', label: 'Flashes', startTime: 0.05, endTime: 0.25, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 1 } },
+        { id: 'tk4-flash-down', label: 'Clears', startTime: 0.25, endTime: 0.45, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 1 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
+        { id: 'tk4-flash-gone', label: 'Holds', startTime: 0.45, endTime: 2.35, easing: 'linear', from: { x: 0, y: 0, scale: 1, opacity: 0 }, to: { x: 0, y: 0, scale: 1, opacity: 0 } },
       ] },
     ],
   },

@@ -160,8 +160,14 @@ export function normalizeSlide(raw = {}) {
     cameraAnimations: Array.isArray(raw.cameraAnimations) ? raw.cameraAnimations : [],
     screenZooms: Array.isArray(raw.screenZooms) ? raw.screenZooms : [],
     markers: Array.isArray(raw.markers) ? raw.markers : [],
-    hideDevices: Boolean(raw.hideDevices),
-    devices: raw.hideDevices
+    // Dogfood (blank-canvas repair): hideDevices:true + a non-empty
+    // devices list is an inconsistent state the old add paths could
+    // write (device added, flag never cleared). Devices win — the user
+    // put them there — so the flag is cleared instead of deleting the
+    // devices on load. A true blank slide (no devices) keeps the flag
+    // and still gets no default device injected below.
+    hideDevices: Boolean(raw.hideDevices) && !(Array.isArray(raw.devices) && raw.devices.length > 0),
+    devices: raw.hideDevices && !(Array.isArray(raw.devices) && raw.devices.length > 0)
       ? []
       : Array.isArray(raw.devices) && raw.devices.length > 0
         ? raw.devices
@@ -535,6 +541,11 @@ export function applyMultiDeviceComboToSlide(slide, comboId) {
   });
   return {
     ...slide,
+    // Dogfood (blank-canvas): a combo puts devices on the slide, so a
+    // blank slide's hideDevices:true must be cleared here too — otherwise
+    // the combo devices never render and normalizeSlide deletes them
+    // on the next load.
+    hideDevices: false,
     devices,
   };
 }
@@ -763,6 +774,19 @@ export function createDefaultTextOverlay(currentTime = 0.2, duration = 4, overri
     autoContrast: true,
     strokeWidth: 0,
     strokeColor: '#09090B',
+    // S1 (b): dashed-outline text mode — outlineStyle dashes the glyph
+    // stroke (solid/dashed/dotted); hollowText skips the fill (outline
+    // only). Both default to the old solid-filled render.
+    outlineStyle: 'solid',
+    hollowText: false,
+    // S1 (g): inflated balloon-letter primitive (balloonText.js) —
+    // inflation (puffiness), depth (3D side-wall extrude) and shading
+    // (highlight / bottom-shade strength), all 0..1. Off by default;
+    // the text inspector exposes all three when enabled.
+    balloonText: false,
+    balloonInflation: 0.35,
+    balloonDepth: 0.3,
+    balloonShading: 0.6,
     borderStyle: 'solid',
     behind: false,
     hidden: false,

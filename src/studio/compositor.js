@@ -11,6 +11,7 @@ import { applyStrokeDash, buildClipShapePath, drawMinimalSurface } from './shape
 import { evaluateAttachedPathOverride } from './drawToAnimateEngine';
 import { estimateSlideBackdropHex } from './contrastEngine';
 import { drawMdtbmwRig } from './mdtbmwRigRenderer';
+import { drawBalloonText, resolveBalloonParams } from './balloonText';
 
 const FONT_STACK_MAP = Object.fromEntries(FONT_OPTIONS.map((f) => [f.id, f.stack]));
 const FILL_PRESET_MAP = Object.fromEntries(MAGIC_TEXT_FILLS.map((f) => [f.id, f]));
@@ -55,6 +56,21 @@ function hexToRgba(hex, alphaPct = 100) {
   return `rgba(${r},${g},${b},${a})`;
 }
 
+// W1 (b) engine fix, 4 Dec 2026: image overlays (and custom-image
+// backgrounds) load ASYNC, but the stage render loop sleeps when paused
+// and clean (sleep-until-dirty governor in StudioView) — so when a user
+// seeks to a time where an image first appears, the seek's single render
+// runs before the load completes and the frame stays stale (black where
+// the image belongs) until the next click/drag. The old procedural SVGs
+// were synchronous and never hit this. The loader notifies the stage via
+// this listener so it can mark dirty + wake for one redraw. Fires once
+// per image (onload runs once); a failed load needs no redraw — the frame
+// without the image is already correct.
+let onImageLoaded = null;
+export function setImageLoadListener(fn) {
+  onImageLoaded = typeof fn === 'function' ? fn : null;
+}
+
 function getCachedImage(url) {
   if (!url) return null;
   const resolved = getResolvedVaultUrlSync(url) || url;
@@ -65,6 +81,7 @@ function getCachedImage(url) {
     rec = { img, loaded: false };
     img.onload = () => {
       rec.loaded = true;
+      onImageLoaded?.(url);
     };
     img.src = resolved;
     overlayImgCache.set(url, rec);
@@ -298,10 +315,24 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
   // over the static x/y but NOT over an attached motion path, and before
   // the first clip the static pose rules (see easing.js evaluateAnimationTrack).
   const keyPose = !pathOverride && Array.isArray(ov.animations) && ov.animations.length > 0
-    ? evaluateAnimationTrack({ x: ov.x || 0, y: ov.y || 0 }, ov.animations, time)
+    ? evaluateAnimationTrack(
+        // S1 (a): rotation / scaleX / scaleY are real keyframeable pose
+        // keys. rotation is ABSOLUTE degrees (base = static ov.rotation,
+        // like opacity/blur); scaleX/scaleY are FACTORS on the static
+        // ov.scaleX/ov.scaleY (base = 1, same contract as `scale`).
+        { x: ov.x || 0, y: ov.y || 0, rotation: ov.rotation || 0, scaleX: 1, scaleY: 1 },
+        ov.animations,
+        time
+      )
     : null;
   const effX = pathOverride ? pathOverride.x : (keyPose ? keyPose.x : (ov.x || 0));
   const effY = pathOverride ? pathOverride.y : (keyPose ? keyPose.y : (ov.y || 0));
+  // Effective rotation (absolute degrees) and non-uniform scale factors
+  // for this frame. With no clips they are exactly the static values, so
+  // clip-less overlays render byte-identically to before.
+  const effRotation = keyPose ? (keyPose.rotation ?? (ov.rotation || 0)) : (ov.rotation || 0);
+  const effScaleX = (ov.scaleX ?? 1) * (keyPose?.scaleX ?? 1);
+  const effScaleY = (ov.scaleY ?? 1) * (keyPose?.scaleY ?? 1);
   const cx = w * 0.5 + (effX / 100) * w;
   const cy = h * 0.5 + (effY / 100) * h;
 
@@ -325,6 +356,15 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
       selectedOverlayId,
       slideBgHex: extra.slideBgHex || '#FFFFFF',
       perfSkipBlur: Boolean(extra.perfSkipBlur),
+      // Dogfood B: pass the evaluated clip-track pose so scale/opacity/
+      // blur keyframes render on kinetic text (previously ignored).
+      // S1 (a): rotation / scaleX / scaleY keyframes ride along too.
+      keyScale: keyPose?.scale,
+      keyOpacity: keyPose?.opacity,
+      keyBlur: keyPose?.blur,
+      keyRotation: effRotation,
+      keyScaleX: effScaleX,
+      keyScaleY: effScaleY,
     });
     return kBounds;
   }
@@ -356,10 +396,24 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
       Math.min(1, (keyPose?.opacity ?? (ov.opacity ?? 1)) * (effectiveIsTimeline && ov.animation && ov.animation !== 'none' ? animP : 1))
     );
     const baseScale = (ov.scale ?? 1) * (keyPose?.scale ?? 1) * (effectiveIsTimeline && (ov.animation === 'pop' || ov.animation === 'zoomIn') ? 0.72 + 0.28 * animP : 1);
+    // S1 (a): rotation / scaleX / scaleY keyframes on pro layers. The
+    // wrapper below rotates/scales the whole layer about its centre
+    // (cx, cy) — the single place rotation is applied, so pass rotation 0
+    // down: shape/svg/drawn apply ov.rotation themselves and would
+    // double-apply it, while the other pro layers never read ov.rotation
+    // at all (rotation on a bento/chart/loupe simply did nothing before).
+    // Net transform for a layer that used to rotate itself is identical
+    // (T(cx,cy)·R either way); clip-less layers render as before.
+    // Returned bounds stay axis-aligned, as the non-pro branch does.
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (effRotation) ctx.rotate((effRotation * Math.PI) / 180);
+    if (effScaleX !== 1 || effScaleY !== 1) ctx.scale(effScaleX, effScaleY);
+    ctx.translate(-cx, -cy);
     const proBounds = drawProDemoLayer({
       ctx,
       sourceCanvas: extra.sourceCanvas,
-      ov,
+      ov: { ...ov, rotation: 0 },
       time: effectiveIsTimeline ? time : start + dur * 0.65,
       slideDuration: extra.slideDuration ?? 4,
       w,
@@ -378,6 +432,7 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
       zoomActive: Boolean(extra.zoomActive),
       extra,
     });
+    ctx.restore();
     return proBounds;
   }
 
@@ -456,8 +511,17 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
     }
   }
 
+  // S1 (a): rotation / scaleX / scaleY keyframes. TRS order — rotate in
+  // the layer frame, then scale non-uniformly along the rotated axes —
+  // so a keyframed tilt keeps its local X/Y squash aligned with the
+  // layer. With uniform scale this is identical to the old
+  // scale-then-rotate order. The cursor branch below restores this
+  // transform (it works in absolute canvas coords), so it is unaffected;
+  // the callout branch newly honours rotation (it ignored ov.rotation
+  // entirely before).
   ctx.translate(offsetX, offsetY);
-  ctx.scale(animScale, animScale);
+  if (effRotation) ctx.rotate((effRotation * Math.PI) / 180);
+  ctx.scale(animScale * effScaleX, animScale * effScaleY);
   ctx.globalAlpha = Math.max(0, Math.min(1, animAlpha));
   if (blurPx > 0.25) {
     ctx.filter = `blur(${blurPx.toFixed(1)}px)`;
@@ -683,16 +747,15 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
     });
 
     bounds = {
-      x: cx - (cardW * animScale) / 2,
-      y: cy - (cardH * animScale) / 2,
-      w: cardW * animScale,
-      h: cardH * animScale,
+      x: cx - (cardW * animScale * effScaleX) / 2,
+      y: cy - (cardH * animScale * effScaleY) / 2,
+      w: cardW * animScale * effScaleX,
+      h: cardH * animScale * effScaleY,
     };
   } else if (ov.type === 'image' && ov.imageUrl) {
     const img = getCachedImage(ov.imageUrl);
     const drawW = (ov.width || 240) * scaleUnit;
     const drawH = img ? drawW * (img.naturalHeight / Math.max(1, img.naturalWidth)) : drawW;
-    if (ov.rotation) ctx.rotate((ov.rotation * Math.PI) / 180);
     if (img) {
       if (ov.shadow === true) {
         ctx.shadowColor = 'rgba(0,0,0,0.32)';
@@ -730,11 +793,15 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
         }
       }
     }
-    bounds = { x: cx - (drawW * animScale) / 2, y: cy - (drawH * animScale) / 2, w: drawW * animScale, h: drawH * animScale };
+    bounds = { x: cx - (drawW * animScale * effScaleX) / 2, y: cy - (drawH * animScale * effScaleY) / 2, w: drawW * animScale * effScaleX, h: drawH * animScale * effScaleY };
   } else {
-    if (ov.rotation) ctx.rotate((ov.rotation * Math.PI) / 180);
     const fontStack = FONT_STACK_MAP[ov.fontFamily] || "'Geist', 'Inter', sans-serif";
-    const fontSize = Math.max(10, (ov.fontSize || 96) * scaleUnit);
+    // S1 (c): font floor 10 -> 1 canvas px. The 10px floor doubled
+    // small-text line heights (video #6 sub rendered ~7px ink height
+    // vs 5.3px ref; video #2 phone rows collided) — the specified size
+    // is the size. Same 1px guard as the size-floor fix (4aae20e):
+    // only zero/negative sizes are guarded against.
+    const fontSize = Math.max(1, (ov.fontSize || 96) * scaleUnit);
     const weight = ov.fontWeight || 700;
     const italic = ov.italic ? 'italic ' : '';
     const lineHeight = fontSize * (ov.lineHeight || 1.15);
@@ -847,14 +914,39 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
         const lp = evalEasing(ov.easing || 'outCubic', Math.max(0, Math.min(1, (localT - delay - staggerDelay) / speed)));
         lineYOffset = (1 - lp) * 28 * scaleUnit;
       }
-      ctx.fillText(line, alignX, yPos + lineYOffset);
+      // S1 (b): dashed-outline text mode — hollowText skips the fill
+      // (outline only); outlineStyle dashes the stroke through the shared
+      // shape-stroke helper (solid/dashed/dotted, same dash lengths the
+      // shape inspector uses). The dash is reset after each line so it
+      // never leaks into the next layer.
+      // S1 (g): inflated balloon letters — a real parametric
+      // primitive (balloonText.js). The body colour is the resolved
+      // solid ink (magic gradient fills stay on flat text); the edge
+      // is the outline colour when one is set, else a darkened shade
+      // of the body. Hollow/dashed-outline modes do not combine with
+      // balloon: balloon is its own render mode.
+      if (resolveBalloonParams(ov).enabled) {
+        const bp = resolveBalloonParams(ov);
+        drawBalloonText(ctx, line, alignX, yPos + lineYOffset, {
+          fontSize,
+          color: resolveSafeSolidInk(ov, extra.slideBgHex || '#FFFFFF'),
+          edgeColor: (ov.strokeWidth || 0) > 0 ? ov.strokeColor || '#000000' : undefined,
+          inflation: bp.inflation,
+          depth: bp.depth,
+          shading: bp.shading,
+        });
+        return;
+      }
+      if (!ov.hollowText) ctx.fillText(line, alignX, yPos + lineYOffset);
       // Outlined text: strokeWidth/strokeColor are overlay fields (the
       // kinetic engine supports them, but this generic 'none' path did not
       // — S4's "NOVA" is outlined white on a red card, so it needs it).
       if ((ov.strokeWidth || 0) > 0) {
         ctx.strokeStyle = ov.strokeColor || '#000000';
         ctx.lineWidth = ov.strokeWidth * scaleUnit;
+        applyStrokeDash(ctx, ov.outlineStyle || 'solid', ov.strokeWidth, scaleUnit);
         ctx.strokeText(line, alignX, yPos + lineYOffset);
+        ctx.setLineDash([]);
       }
     });
 
@@ -863,10 +955,10 @@ function drawOverlayItem(ctx, ov, time, w, h, selectedOverlayId, isExport, mode,
     }
 
     bounds = {
-      x: cx - (boxW * animScale) / 2,
-      y: cy - (boxH * animScale) / 2,
-      w: boxW * animScale,
-      h: boxH * animScale,
+      x: cx - (boxW * animScale * effScaleX) / 2,
+      y: cy - (boxH * animScale * effScaleY) / 2,
+      w: boxW * animScale * effScaleX,
+      h: boxH * animScale * effScaleY,
     };
   }
 
@@ -1410,6 +1502,15 @@ export function renderMotionBlurredFrame({
       isExport: true,
     });
     outCtx.save();
+    // NOTE: 1/(i+1) is deliberate, NOT a bug — do not "fix" to 1/n.
+    // drawImage uses source-over compositing, so each pass blends over
+    // the previous ones: the effective weight of sample i is
+    // alpha_i * prod(1 - alpha_j, j>i). With alpha_i = 1/(i+1) that is
+    // exactly 1/n for every sample (running average), final alpha 1.
+    // Probe-verified 4 Dec 2026 (W4): n=3 blurred frame mean effective
+    // brightness 65.54 vs unblurred 65.55, alpha 255, first/last-sample
+    // pixels symmetric (127/128). A naive 1/n change instead gives
+    // alpha 180, mean 46.26 (~29% darker) and a last-sample-biased blur.
     outCtx.globalAlpha = 1 / (i + 1);
     outCtx.drawImage(mblurSampleCanvas, 0, 0, width, height);
     outCtx.restore();
@@ -1535,6 +1636,10 @@ export async function exportStudioVideo({
   let audioCtx = null;
   const audioSources = [];
   const videoStream = exportCanvas.captureStream(fps);
+  // Headless / software rendering never presents this offscreen canvas, so
+  // captureStream() on its own records the first frame frozen for the whole
+  // export. The track is asked for a fresh frame after every draw below.
+  const videoTrack = videoStream.getVideoTracks()[0];
   let recordStream = videoStream;
 
   const activeAudioItems = [];
@@ -1667,6 +1772,7 @@ export async function exportStudioVideo({
     }
 
     if (onProgress) onProgress(Math.min(0.99, i / totalFrames), i, totalFrames);
+    videoTrack?.requestFrame?.();
     await new Promise((r) => setTimeout(r, Math.max(12, Math.round(frameIntervalMs * 0.72))));
   }
 
@@ -1675,3 +1781,7 @@ export async function exportStudioVideo({
   if (onProgress) onProgress(1, totalFrames, totalFrames);
   return result;
 }
+
+
+
+

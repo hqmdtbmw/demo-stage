@@ -9,6 +9,8 @@ import { evalEasing, evalSpring } from './easing';
 import { MAGIC_TEXT_FILLS } from '../data/shotsPresets';
 import { FONT_OPTIONS } from '../design-system/tokens';
 import { computeContrastRatio, isLightHex, resolveSmartContrastColor } from './contrastEngine';
+import { applyStrokeDash } from './shapesAndClippingEngine';
+import { drawBalloonText, resolveBalloonParams } from './balloonText';
 
 const FONT_STACK_MAP = Object.fromEntries(FONT_OPTIONS.map((f) => [f.id, f.stack]));
 const FILL_PRESET_MAP = Object.fromEntries(MAGIC_TEXT_FILLS.map((f) => [f.id, f]));
@@ -592,6 +594,23 @@ export function renderKineticTextOverlay({
   selectedOverlayId = null,
   slideBgHex = '#FFFFFF',
   perfSkipBlur = false,
+  // Dogfood B: keyframed pose values from the compositor's evaluated
+  // clip track (keyPose). The kinetic renderer used to read only the
+  // static ov.scale/ov.opacity and never ov.blur, so scale/opacity/blur
+  // keyframes recorded on the default kinetic text silently did nothing
+  // at render time (position keyframes worked — cx/cy already carry
+  // keyPose.x/y). keyScale is a FACTOR on ov.scale (same contract as the
+  // non-kinetic branch); keyOpacity/keyBlur are absolute, falling back
+  // to the static values when no clip keys them.
+  // S1 (a): keyRotation is ABSOLUTE degrees (falls back to ov.rotation);
+  // keyScaleX/keyScaleY are FACTORS (incl. the static ov.scaleX/Y),
+  // applied non-uniformly on top of the uniform baseScale.
+  keyScale = null,
+  keyOpacity = null,
+  keyBlur = null,
+  keyRotation = null,
+  keyScaleX = null,
+  keyScaleY = null,
 }) {
   // Unknown preset -> NO kinetic effect (plain fade), with a console warning
   // — never silently substitute a different animation (used to be Mask Slice Up).
@@ -611,9 +630,18 @@ export function renderKineticTextOverlay({
   const loopMode = ov.kineticLoop || (ov.emphasis && ov.emphasis !== 'none' ? ov.emphasis : 'none');
   const outMode = ov.kineticOut || (ov.animateOut ? 'fade' : 'none');
 
-  const baseScale = ov.scale ?? 1;
-  const baseAlpha = ov.opacity ?? 1;
-  const fontSize = Math.max(14, (ov.fontSize || 74) * scaleUnit);
+  const baseScale = (ov.scale ?? 1) * (keyScale ?? 1);
+  const baseAlpha = keyOpacity ?? (ov.opacity ?? 1);
+  // Keyframed blur (ov.blur units, same conversion as the non-kinetic
+  // branch: blurPx = blur * scaleUnit * 4) adds to the per-character
+  // entrance/exit blur below. Falls back to the static ov.blur, which
+  // the kinetic renderer previously ignored entirely.
+  const keyBlurPx = (keyBlur != null ? keyBlur : (ov.blur || 0)) * scaleUnit * 4;
+  // S1 (c): font floor 14 -> 1 canvas px — same fix as the plain
+  // compositor branch (see compositor.js): the floor inflated every
+  // small kinetic text to 14px and doubled its line height. 1px only
+  // guards against a zero/negative size.
+  const fontSize = Math.max(1, (ov.fontSize || 74) * scaleUnit);
   const fontWeight = ov.fontWeight || 800;
   const fontStyle = ov.italic ? 'italic' : 'normal';
   const fontStack = FONT_STACK_MAP[ov.fontFamily] || (ov.fontFamily ? `'${ov.fontFamily}', Inter, sans-serif` : FONT_STACK_MAP.Inter);
@@ -624,8 +652,9 @@ export function renderKineticTextOverlay({
 
   ctx.save();
   ctx.translate(cx, cy);
-  if (ov.rotation) ctx.rotate((ov.rotation * Math.PI) / 180);
-  ctx.scale(baseScale, baseScale);
+  const effRotation = keyRotation ?? ov.rotation ?? 0;
+  if (effRotation) ctx.rotate((effRotation * Math.PI) / 180);
+  ctx.scale(baseScale * (keyScaleX ?? 1), baseScale * (keyScaleY ?? 1));
   ctx.globalAlpha = Math.max(0, Math.min(1, baseAlpha));
   ctx.font = fontStr;
   ctx.textBaseline = 'middle';
@@ -1173,8 +1202,9 @@ export function renderKineticTextOverlay({
       if (st.skewX) ctx.transform(1, 0, st.skewX, 1, 0, 0);
       ctx.scale(st.scaleX, st.scaleY);
       ctx.globalAlpha = baseAlpha * effAlpha;
-      if (st.blur > 0.45 && !perfSkipBlur) {
-        ctx.filter = `blur(${Math.min(18, st.blur).toFixed(1)}px)`;
+      const totalBlurPx = st.blur + keyBlurPx;
+      if (totalBlurPx > 0.45 && !perfSkipBlur) {
+        ctx.filter = `blur(${Math.min(18, totalBlurPx).toFixed(1)}px)`;
       }
 
       // Split-Flap mechanical tile card behind each character
@@ -1211,19 +1241,43 @@ export function renderKineticTextOverlay({
       }
 
       // Main crisp glyph fill & optional outline (glyph-compensated Magic Text Fill!)
+      // S1 (b): dashed-outline text mode — hollowText skips the fill
+      // (outline only); outlineStyle dashes the stroke via the shared
+      // helper. The dash restarts per glyph (each glyph is its own
+      // strokeText call), which is the dashed-letter look.
+      // S1 (g): inflated balloon letters — the same parametric
+      // primitive as the plain path, per glyph unit (each letter is
+      // its own balloon). Body colour is the resolved solid ink;
+      // magic gradient fills stay on flat text. Hollow/dashed modes
+      // do not combine with balloon.
       const isFlux = (ov.fontFamily || '') === 'Flux Variable';
+      if (resolveBalloonParams(ov).enabled) {
+        const bp = resolveBalloonParams(ov);
+        drawBalloonText(ctx, drawStr, -unit.w / 2, 0, {
+          fontSize,
+          color: resolveSafeSolidInk(ov, slideBgHex),
+          edgeColor: (ov.strokeWidth || 0) > 0 ? ov.strokeColor || '#000000' : undefined,
+          inflation: bp.inflation,
+          depth: bp.depth,
+          shading: bp.shading,
+        });
+        ctx.restore();
+        return;
+      }
       ctx.fillStyle = buildTextFill(ctx, ov, maxBlockW, totalBlockH, {
         slideBgHex,
         offsetX: ux,
         offsetY: uy,
       });
-      drawFluxSafeGlyphs(ctx, drawStr, -unit.w / 2, 0, isFlux, fontSize, false);
+      if (!ov.hollowText) drawFluxSafeGlyphs(ctx, drawStr, -unit.w / 2, 0, isFlux, fontSize, false);
 
       if ((ov.strokeWidth || 0) > 0) {
         ctx.shadowBlur = 0;
         ctx.strokeStyle = ov.strokeColor || '#000000';
         ctx.lineWidth = (ov.strokeWidth || 1) * scaleUnit;
+        applyStrokeDash(ctx, ov.outlineStyle || 'solid', ov.strokeWidth || 1, scaleUnit);
         drawFluxSafeGlyphs(ctx, drawStr, -unit.w / 2, 0, isFlux, fontSize, true);
+        ctx.setLineDash([]);
       }
 
       ctx.restore();
@@ -1247,9 +1301,9 @@ export function renderKineticTextOverlay({
 
   ctx.restore();
   return {
-    x: cx - (boxW / 2) * baseScale,
-    y: cy - (boxH / 2) * baseScale,
-    w: boxW * baseScale,
-    h: boxH * baseScale,
+    x: cx - (boxW / 2) * baseScale * (keyScaleX ?? 1),
+    y: cy - (boxH / 2) * baseScale * (keyScaleY ?? 1),
+    w: boxW * baseScale * (keyScaleX ?? 1),
+    h: boxH * baseScale * (keyScaleY ?? 1),
   };
 }

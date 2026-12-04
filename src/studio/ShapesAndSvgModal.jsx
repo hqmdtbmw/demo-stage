@@ -56,6 +56,8 @@ const TRANSPARENT_TILE_BG = {
 export default function ShapesAndSvgModal({
   open,
   designSystem,
+  replaceMode = false,
+  replaceName = null,
   onAddShape,
   onAddSvg,
   onAddSavedAsset,
@@ -201,6 +203,15 @@ export default function ShapesAndSvgModal({
             </button>
           </div>
         </div>
+
+        {/* W3 replace mode: picking here swaps the selected layer in place
+            instead of adding a new one — say so, or the user expects a new
+            layer and thinks the pick did nothing. */}
+        {replaceMode && (
+          <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--mockup-accent)', flexShrink: 0 }}>
+            Replacing “{replaceName || 'selected layer'}” — your pick swaps it in place, nothing new is added.
+          </div>
+        )}
 
         {/* Navigation Tabs + Auto-Animation Style Picker */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>

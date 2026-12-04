@@ -633,8 +633,8 @@ export default function TimelinePanel({
             <button
               type="button"
               className="icon-btn-xs"
-              title="Split selected clip at playhead (B)"
-              aria-label="Split clip at playhead"
+              title="Split clip or layer at playhead (B)"
+              aria-label="Split clip or layer at playhead"
               onClick={() => onSplitAtPlayhead?.()}
             >
               <Icon name="scissors" size={11} />
@@ -1379,7 +1379,7 @@ export default function TimelinePanel({
             { id: 'dev-kf', icon: 'devices', label: 'Add Device Motion', onClick: () => selectedDeviceUid && onAddDeviceAnim?.(selectedDeviceUid) },
             { id: 'zoom', icon: 'loupe', label: 'Add Smart Zoom Here', onClick: () => onAddScreenZoom?.() },
             { id: 'text', icon: 'text', label: 'Add 2D Text Here', onClick: () => onAddTextOverlay?.() },
-            { id: 'split', icon: 'scissors', label: 'Split Clip at Playhead', shortcut: 'B', onClick: () => onSplitAtPlayhead?.() },
+            { id: 'split', icon: 'scissors', label: 'Split Clip or Layer at Playhead', shortcut: 'B', onClick: () => onSplitAtPlayhead?.() },
             { id: 'marker', icon: 'flag', label: 'Add Beat Marker', shortcut: 'M', onClick: () => onAddMarker?.() },
           ]}
         />

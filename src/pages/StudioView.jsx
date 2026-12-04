@@ -46,6 +46,7 @@ import {
   renderCompositeFrame,
   renderSnapshotDataUrl,
   renderTransitionedFrame,
+  setImageLoadListener,
   triggerBlobDownload,
 } from '../studio/compositor';
 import { syncSlideVideosToClock } from '../studio/mediaClock';
@@ -104,9 +105,18 @@ function fileToDataUrl(file) {
   });
 }
 
-function applyPoseMutationToTrack(basePose, clips, curT, updater, splitIfMidClip = true, autoRecord = false, label = '3D Move') {
+function applyPoseMutationToTrackInner(basePose, clips, curT, updater, splitIfMidClip = true, autoRecord = false, label = '3D Move') {
+  // A pose mutation sets SOME keys (x/y for a drag, x/y/z/ry for a layout);
+  // it must never silently drop the keys it does not mention. Every clip
+  // from/to written below is the updater's result merged over the pose it
+  // was given — so dragging an overlay whose entrance keys opacity/scale
+  // can no longer wipe those keys out of the split halves. The globe
+  // vanished mid-drag exactly this way: the overlay drag updater returned
+  // {x, y} only, the split halves lost opacity, and the entrance clip
+  // evaluated to opacity 0 for its whole span (W1 bug (a), 4 Dec 2026).
+  const mutate = (pose) => ({ ...pose, ...updater(pose) });
   if (!clips || clips.length === 0) {
-    const nextPose = updater(basePose);
+    const nextPose = mutate(basePose);
     if (autoRecord && curT > 0.12) {
       return {
         nextBase: basePose,
@@ -131,26 +141,26 @@ function applyPoseMutationToTrack(basePose, clips, curT, updater, splitIfMidClip
   let touchedBoundary = false;
   for (const clip of nextClips) {
     if (Math.abs(clip.startTime - curT) <= eps) {
-      clip.from = updater(clip.from);
+      clip.from = mutate(clip.from);
       touchedBoundary = true;
     }
     if (Math.abs(clip.endTime - curT) <= eps) {
-      clip.to = updater(clip.to);
+      clip.to = mutate(clip.to);
       touchedBoundary = true;
     }
   }
-  if (touchedBoundary) return { nextBase: updater(basePose), nextClips };
+  if (touchedBoundary) return { nextBase: mutate(basePose), nextClips };
 
   if (curT < nextClips[0].startTime) {
-    nextClips[0].from = updater(nextClips[0].from);
-    return { nextBase: updater(basePose), nextClips };
+    nextClips[0].from = mutate(nextClips[0].from);
+    return { nextBase: mutate(basePose), nextClips };
   }
 
   const last = nextClips[nextClips.length - 1];
   if (curT > last.endTime) {
     if (autoRecord && curT - last.endTime > 0.15) {
       const fromPose = cloneDeep(last.to);
-      const toPose = updater(last.to);
+      const toPose = mutate(last.to);
       nextClips.push({
         id: makeId('kf'),
         label: `${label} ${nextClips.length + 1}`,
@@ -162,15 +172,15 @@ function applyPoseMutationToTrack(basePose, clips, curT, updater, splitIfMidClip
       });
       return { nextBase: toPose, nextClips };
     }
-    last.to = updater(last.to);
-    return { nextBase: updater(basePose), nextClips };
+    last.to = mutate(last.to);
+    return { nextBase: mutate(basePose), nextClips };
   }
 
   for (let i = 0; i < nextClips.length; i++) {
     const c = nextClips[i];
     if (curT > c.startTime && curT < c.endTime) {
       const livePose = evaluateAnimationTrack(basePose, nextClips, curT);
-      const updatedPose = updater(livePose);
+      const updatedPose = mutate(livePose);
       // Round the length first: binary floats make a true 0.36s clip read
       // as 0.3599999999999999 and skip the split (same trap as §4.5's 0.2).
       const clipLen = Math.round((c.endTime - c.startTime) * 100) / 100;
@@ -192,14 +202,39 @@ function applyPoseMutationToTrack(basePose, clips, curT, updater, splitIfMidClip
     const nextC = nextClips[i + 1];
     if (nextC && curT >= c.endTime && curT <= nextC.startTime) {
       const livePose = evaluateAnimationTrack(basePose, nextClips, curT);
-      const updatedPose = updater(livePose);
+      const updatedPose = mutate(livePose);
       c.to = updatedPose;
       nextC.from = updatedPose;
       return { nextBase: updatedPose, nextClips };
     }
   }
 
-  return { nextBase: updater(basePose), nextClips };
+  return { nextBase: mutate(basePose), nextClips };
+}
+
+// Dogfood B: a clip that keys opacity/scale/blur in `to` but not in `from`
+// would lerp that key from 0 (lerpPose defaults a missing `from` key to 0) —
+// e.g. keyframing opacity on an old x/y-only drag clip would fade the
+// overlay in from invisible instead of from its current opacity. Fill a
+// missing `from` key with the value the key had just before the clip (the
+// base pose, or the previous clip's `to`). A key present in `from` but not
+// in `to` needs no fill: lerpPose holds it at the `from` value.
+function fillMissingFromKeys(basePose, clips) {
+  let prev = { ...basePose };
+  for (const clip of [...(clips || [])].sort((a, b) => a.startTime - b.startTime)) {
+    for (const k of Object.keys(clip.to || {})) {
+      if (clip.from?.[k] === undefined && prev[k] !== undefined) {
+        clip.from = { ...(clip.from || {}), [k]: prev[k] };
+      }
+    }
+    prev = { ...prev, ...(clip.to || {}) };
+  }
+}
+
+function applyPoseMutationToTrack(basePose, clips, curT, updater, splitIfMidClip = true, autoRecord = false, label = '3D Move') {
+  const result = applyPoseMutationToTrackInner(basePose, clips, curT, updater, splitIfMidClip, autoRecord, label);
+  fillMissingFromKeys(basePose, result.nextClips);
+  return result;
 }
 
 // Trim / split existing clips around a new clip's window instead of deleting
@@ -312,6 +347,10 @@ export default function StudioView({
   const [directorOpen, setDirectorOpen] = useState(false);
   const [recipesOpen, setRecipesOpen] = useState(false);
   const [shapesSvgOpen, setShapesSvgOpen] = useState(false);
+  // W3 findability: the overlay the Shapes/SVG modal should REPLACE in
+  // place (instead of adding a new layer). Set by the inspector / right
+  // panel "Replace …" buttons; cleared on modal close or on pick.
+  const [replaceTargetId, setReplaceTargetId] = useState(null);
   const [mdtbmwStudioOpen, setMdtbmwStudioOpen] = useState(false);
   const [mdtbmwStudioTab, setMdtbmwStudioTab] = useState('pack');
   const [mdtbmwDocked, setMdtbmwDocked] = useState(false);
@@ -338,6 +377,8 @@ export default function StudioView({
   const lastHoverHitRef = useRef({ x: -9999, y: -9999 });
   const cameraClipboardRef = useRef(null);
   const imageOverlayInputRef = useRef(null);
+  const replaceImageInputRef = useRef(null); // W3: replace an image layer's file in place
+  const replaceShapeImageInputRef = useRef(null); // Worker D: set a shape overlay's image fill (clipImageUrl) in place
   const audioInputRef = useRef(null);
   const audioElementsRef = useRef(new Map());
   const prevSfxTimeRef = useRef(0);
@@ -664,6 +705,17 @@ export default function StudioView({
     };
     wakeRenderRef.current = scheduleNext;
 
+    // W1 (b): wake the sleeping render loop when an async image overlay
+    // (or custom-image background) finishes loading — otherwise a paused
+    // seek to a time where the image first appears leaves a stale frame
+    // (black where the image belongs) until the next interaction.
+    setImageLoadListener(() => {
+      if (!disposed) {
+        dirtyRef.current = true;
+        scheduleNext();
+      }
+    });
+
     if (typeof window !== 'undefined') {
       window.__lvnPerf = () => ({
         ...gov.getMetrics(),
@@ -857,11 +909,24 @@ export default function StudioView({
       disposed = true;
       clearTimeout(settleTimer);
       wakeRenderRef.current = null;
+      setImageLoadListener(null);
       if (rafId) cancelAnimationFrame(rafId);
       engine.dispose();
       engineRef.current = null;
     };
   }, []);
+
+  // W3 dogfood: at t=0 with Auto-Key on and no clips, a drag silently
+  // writes the static base pose — applyPoseMutationToTrack cannot create
+  // a 0-length clip (curT <= 0.12), so nothing is recorded and the user
+  // gets no feedback. Say so, throttled (drags fire per pointermove).
+  const silentAutoKeyAtRef = useRef(0);
+  const notifySilentAutoKey = useCallback(() => {
+    const now = Date.now();
+    if (now - silentAutoKeyAtRef.current < 2500) return;
+    silentAutoKeyAtRef.current = now;
+    onNotify('Auto-Key: at 0.0s the move sets the starting pose — scrub past 0.1s to record a keyframe');
+  }, [onNotify]);
 
   // Unified Camera Live Mutation (records keyframe ONLY when Auto-Key is ON or updating an active keyframe!)
   // forceRecord: pin the updater's pose as a keyframe at the playhead even
@@ -869,6 +934,9 @@ export default function StudioView({
   const updateCameraLive = useCallback(
     (updater, { splitIfMidClip = true, forceRecord = false } = {}) => {
       const autoRec = forceRecord || (project.mode === 'timeline' && autoKeyEnabled && !playingRef.current);
+      if (autoRec && timeRef.current <= 0.12 && (renderProjRef.current.cameraAnimations || []).length === 0) {
+        notifySilentAutoKey();
+      }
       updateActiveSlide((s) => {
         const base = {
           posX: s.camera?.posX || 0,
@@ -892,7 +960,7 @@ export default function StudioView({
         return { ...s, camera: { ...s.camera, ...nextBase }, cameraAnimations: nextClips };
       });
     },
-    [project.mode, updateActiveSlide, autoKeyEnabled]
+    [project.mode, updateActiveSlide, autoKeyEnabled, notifySilentAutoKey]
   );
 
   // Unified Device Live Pose Mutation (records keyframe ONLY when Auto-Key is ON or updating an active keyframe!)
@@ -900,6 +968,13 @@ export default function StudioView({
   const updateDevicePoseLive = useCallback(
     (uid, updater, { forceRecord = false } = {}) => {
       const autoRec = forceRecord || (project.mode === 'timeline' && autoKeyEnabled && !playingRef.current);
+      if (
+        autoRec &&
+        timeRef.current <= 0.12 &&
+        ((renderProjRef.current.devices || []).find((d) => d.uid === uid)?.animations || []).length === 0
+      ) {
+        notifySilentAutoKey();
+      }
       updateActiveSlide((s) => ({
         ...s,
         devices: s.devices.map((d) => {
@@ -928,7 +1003,7 @@ export default function StudioView({
         }),
       }));
     },
-    [project.mode, updateActiveSlide, autoKeyEnabled]
+    [project.mode, updateActiveSlide, autoKeyEnabled, notifySilentAutoKey]
   );
 
   // Unified Overlay Live Pose Mutation — same contract as updateDevicePoseLive:
@@ -940,19 +1015,71 @@ export default function StudioView({
   const updateOverlayPoseLive = useCallback(
     (ovId, updater, { forceRecord = false } = {}) => {
       const autoRec = forceRecord || (project.mode === 'timeline' && autoKeyEnabled && !playingRef.current);
+      if (
+        autoRec &&
+        timeRef.current <= 0.12 &&
+        ((renderProjRef.current.overlays || []).find((o) => o.id === ovId)?.animations || []).length === 0
+      ) {
+        notifySilentAutoKey();
+      }
       updateActiveSlide((s) => ({
         ...s,
         overlays: s.overlays.map((o) => {
           if (o.id !== ovId) return o;
-          const base = { x: o.x || 0, y: o.y || 0 };
+          // Dogfood B: the pose base used to be {x, y} only, so scale /
+          // opacity / blur could never be keyframed from the inspector —
+          // the sliders wrote them statically and the clip editor only
+          // edits keys a clip already owns. The engine is key-generic
+          // (applyPoseMutationToTrack) and the compositor already reads
+          // keyPose.scale/opacity/blur, so include them in the base.
+          // Scale clips store FACTORS relative to the static ov.scale
+          // (compositor + entranceDecompose contract), but the inspector
+          // slider speaks absolute scale. Convert: the engine base carries
+          // scale 1 (the factor identity) and the updater's scale is
+          // divided by the static scale, so a 150% slider value on a 130%
+          // static base records a 1.15x factor and renders 130% -> 150%,
+          // not 169% -> 195%. The write-back multiplies the factor back
+          // for a static (clip-less) edit.
+          // S1 (a): rotation is ABSOLUTE degrees (base = static
+          // ov.rotation, written back like opacity); scaleX/scaleY are
+          // FACTORS on static ov.scaleX/ov.scaleY and get the same
+          // divide/multiply dance as `scale`.
+          const staticScale = o.scale ?? 1;
+          const staticScaleX = o.scaleX ?? 1;
+          const staticScaleY = o.scaleY ?? 1;
+          const base = { x: o.x || 0, y: o.y || 0, scale: 1, scaleX: 1, scaleY: 1, rotation: o.rotation || 0, opacity: o.opacity ?? 1, blur: o.blur || 0 };
+          const factorUpdater = (pose) => {
+            const p = updater(pose);
+            const out = { ...p };
+            if (p.scale != null) out.scale = p.scale / staticScale;
+            if (p.scaleX != null) out.scaleX = p.scaleX / staticScaleX;
+            if (p.scaleY != null) out.scaleY = p.scaleY / staticScaleY;
+            return out;
+          };
           const { nextBase, nextClips } = applyPoseMutationToTrack(
-            base, o.animations || [], timeRef.current, updater, true, autoRec, 'Overlay Move'
+            base, o.animations || [], timeRef.current, factorUpdater, true, autoRec, 'Overlay Move'
           );
-          return { ...o, x: nextBase.x, y: nextBase.y, animations: nextClips };
+          // A recorded clip owns the factor, so the static base must NOT
+          // absorb it, or the render double-applies it (ov.scale *
+          // keyPose.scale). The static scale changes only when the edit
+          // touches no clip at all. Opacity/blur/rotation are absolute, so
+          // absorbing them matches the existing x/y behaviour.
+          return {
+            ...o,
+            x: nextBase.x,
+            y: nextBase.y,
+            scale: nextClips.length === 0 ? nextBase.scale * staticScale : staticScale,
+            scaleX: nextClips.length === 0 ? nextBase.scaleX * staticScaleX : staticScaleX,
+            scaleY: nextClips.length === 0 ? nextBase.scaleY * staticScaleY : staticScaleY,
+            rotation: nextBase.rotation,
+            opacity: nextBase.opacity,
+            blur: nextBase.blur,
+            animations: nextClips,
+          };
         }),
       }));
     },
-    [project.mode, updateActiveSlide, autoKeyEnabled]
+    [project.mode, updateActiveSlide, autoKeyEnabled, notifySilentAutoKey]
   );
 
   const handleUpdateDevice = useCallback(
@@ -1458,6 +1585,8 @@ export default function StudioView({
       activeDeviceUid: selDevRef.current,
       activeDeviceBox: activeDevBox,
       pickDeviceFn: (nx, ny) => engineRef.current?.pickDevice(nx, ny),
+      time: timeRef.current,
+      isTimeline: project.mode === 'timeline',
     });
 
     if (hit.kind === 'overlay' && hit.id) {
@@ -1507,7 +1636,11 @@ export default function StudioView({
         } else {
           // Records an "Overlay Move" keyframe when Auto-Key is on; otherwise
           // a plain x/y write, exactly as before.
-          updateOverlayPoseLive(ovId, () => ({ x: nextX, y: nextY }));
+          // Spread the incoming pose: the updater must keep the clip's
+          // opacity/scale/blur keys it does not change (W1 bug (a) — the
+          // old () => ({x, y}) wiped them from the split halves and the
+          // dragged overlay vanished). Same pattern as the device drag.
+          updateOverlayPoseLive(ovId, (pose) => ({ ...pose, x: nextX, y: nextY }));
         }
       };
       const onUp = () => {
@@ -1639,6 +1772,8 @@ export default function StudioView({
       activeDeviceUid: selDevRef.current,
       activeDeviceBox: activeDevBox,
       pickDeviceFn: (nx, ny) => engineRef.current?.pickDevice(nx, ny),
+      time: timeRef.current,
+      isTimeline: project.mode === 'timeline',
     });
     const nextCursor = hit.kind === 'orbit' ? 'orbit' : 'move';
     setStageCursorMode((prev) => (prev === 'orbiting' || prev === nextCursor ? prev : nextCursor));
@@ -1674,6 +1809,8 @@ export default function StudioView({
       activeDeviceUid: selDevRef.current,
       activeDeviceBox: activeDevBox,
       pickDeviceFn: (nx, ny) => engineRef.current?.pickDevice(nx, ny),
+      time: timeRef.current,
+      isTimeline: project.mode === 'timeline',
     });
 
     if (hit.kind === 'overlay' && hit.id) {
@@ -2006,7 +2143,11 @@ export default function StudioView({
       onNotify(`Switched device to ${spec?.name || deviceId}`);
     } else {
       const inst = createDefaultDeviceInstance(deviceId, activeSlide.devices.length);
-      updateActiveSlide((s) => ({ ...s, devices: [...s.devices, inst] }));
+      // Dogfood (blank-canvas): a blank slide carries hideDevices:true —
+      // adding a device must clear it, or the device never renders
+      // (compositor skips the 3D layer) and normalizeSlide deletes it
+      // on the next load. The add is what makes the slide device-ful.
+      updateActiveSlide((s) => ({ ...s, hideDevices: false, devices: [...s.devices, inst] }));
       setSelectedDeviceUid(inst.uid);
       onNotify(`Added ${spec?.name || 'device'}`);
     }
@@ -2693,12 +2834,12 @@ export default function StudioView({
       const c = liveSelectedAnimClip.clip;
       if (ov && c && t > c.startTime + 0.15 && t < c.endTime - 0.15) {
         const pose = evaluateAnimationTrack(
-          { x: ov.x || 0, y: ov.y || 0, scale: ov.scale ?? 1, opacity: ov.opacity ?? 1, blur: ov.blur || 0 },
+          { x: ov.x || 0, y: ov.y || 0, scale: ov.scale ?? 1, opacity: ov.opacity ?? 1, blur: ov.blur || 0, rotation: ov.rotation || 0, scaleX: 1, scaleY: 1 },
           ov.animations || [],
           t
         );
         const midPose = {};
-        for (const k of ['x', 'y', 'scale', 'opacity', 'blur']) {
+        for (const k of ['x', 'y', 'scale', 'opacity', 'blur', 'rotation', 'scaleX', 'scaleY']) {
           if (c.from?.[k] !== undefined || c.to?.[k] !== undefined) midPose[k] = Number(pose[k].toFixed(2));
         }
         updateActiveSlide((s) => ({
@@ -2742,7 +2883,7 @@ export default function StudioView({
         return;
       }
     }
-    onNotify('Select a clip spanning the playhead to split');
+    onNotify('Select a clip or layer spanning the playhead to split');
   };
 
   const handleAddMarker = () => {
@@ -2935,7 +3076,24 @@ export default function StudioView({
   // Text, Shapes, SVGs, Callout Card, Cursor & Logo Overlay Actions (100% WCAG Auto-Contrast + Zero Shadow Default!)
   const handleAddTextOverlay = (overrides = {}) => {
     const targetX = overrides.x ?? 0;
-    const targetY = overrides.y ?? -34;
+    // Dogfood (blank-canvas): every "+ Text" used to land at (0, -34), so
+    // a headline + CTA stacked exactly on top of each other (and a long
+    // centred line ran straight across the phone, black on its dark
+    // screen). When no explicit y is given, cascade below the lowest
+    // centred text already on the slide (~one text height, 20 points);
+    // wrap back to the top once past y=30. Explicit placements (recipes,
+    // presets) are untouched.
+    let targetY = overrides.y ?? -34;
+    if (overrides.y == null) {
+      const centred = (activeSlide.overlays || []).filter(
+        (o) => o.type === 'text' && Math.abs((o.x ?? 0) - targetX) < 10
+      );
+      if (centred.length > 0) {
+        const lowestY = Math.max(...centred.map((o) => o.y ?? -34));
+        const nextY = lowestY + 20;
+        targetY = nextY > 30 ? -34 : nextY;
+      }
+    }
     const smartInk = pickSmartInkForPoint(targetX, targetY);
     const ov = createDefaultTextOverlay(project.mode === 'timeline' ? currentTime : 0, activeSlide.duration, {
       x: targetX,
@@ -2961,6 +3119,31 @@ export default function StudioView({
         : shapeDefOrId || {};
     const smartInk = pickSmartInkForPoint(0, 0);
     const shapeId = shapeDef.shapeId || shapeDef.id || 'sharp-rect';
+    // W3 replace mode: swap the shape in place instead of adding a layer —
+    // position, size, colours and timing stay exactly as they were.
+    if (replaceTargetId) {
+      const target = (activeSlide.overlays || []).find((o) => o.id === replaceTargetId);
+      setReplaceTargetId(null);
+      if (target && target.type === 'shape') {
+        updateActiveSlide((s) => ({
+          ...s,
+          overlays: (s.overlays || []).map((o) =>
+            o.id === replaceTargetId
+              ? {
+                  ...o,
+                  shapeId,
+                  name: shapeDef.name || o.name,
+                  animStyle: shapeDef.animStyle || shapeDef.defaultAnim || o.animStyle,
+                  roughify: Boolean(shapeDef.roughify ?? o.roughify),
+                }
+              : o
+          ),
+        }));
+        setSelectedOverlayId(replaceTargetId);
+        onNotify(`Replaced shape with ${shapeDef.name || 'new shape'}`);
+        return;
+      }
+    }
     const ov = createDefaultShapeOverlay(shapeId, project.mode === 'timeline' ? currentTime : 0, activeSlide.duration, {
       shapeId,
       name: shapeDef.name || 'Motion Shape',
@@ -2991,6 +3174,34 @@ export default function StudioView({
 
   const handleAddSvgFromModal = (svgOpts) => {
     const smartInk = pickSmartInkForPoint(0, 0);
+    // W3 replace mode: swap the vector artwork in place instead of adding
+    // a layer — position, size and timing stay exactly as they were.
+    if (replaceTargetId) {
+      const target = (activeSlide.overlays || []).find((o) => o.id === replaceTargetId);
+      setReplaceTargetId(null);
+      if (target && target.type === 'svg') {
+        updateActiveSlide((s) => ({
+          ...s,
+          overlays: (s.overlays || []).map((o) =>
+            o.id === replaceTargetId
+              ? {
+                  ...o,
+                  svgXml: svgOpts.svgXml || o.svgXml || '',
+                  name: svgOpts.name || o.name,
+                  sourceId: svgOpts.sourceId ?? o.sourceId ?? null,
+                  animStyle: svgOpts.animStyle || o.animStyle,
+                  roughify: svgOpts.roughify ?? o.roughify,
+                  showPenNib: svgOpts.showPenNib ?? o.showPenNib,
+                  overrideColor: svgOpts.overrideColor !== false,
+                }
+              : o
+          ),
+        }));
+        setSelectedOverlayId(replaceTargetId);
+        onNotify(`Replaced vector with "${svgOpts.name || 'new vector'}"`);
+        return;
+      }
+    }
     const ov = createDefaultSvgOverlay(
       {
         svgXml: svgOpts.svgXml || '',
@@ -3160,6 +3371,68 @@ export default function StudioView({
     setSelectedOverlayId(ov.id);
     setActiveTab('text');
     onNotify(`Added logo overlay: ${file.name}`);
+  };
+
+  // W3 findability: swap the selected image layer's file in place — the
+  // layer keeps its position, size, rotation and timing. (Before this the
+  // only path was delete the layer and re-add it.)
+  const handleReplaceImageOverlayFile = async (file) => {
+    if (!file) return;
+    if (!liveSelectedOverlay || liveSelectedOverlay.type !== 'image') {
+      onNotify('Select an image layer first to replace it');
+      return;
+    }
+    const saved = await saveMediaToVault(file, file.name);
+    onAddAsset({ id: makeId('asset'), name: file.name, kind: 'image', url: saved.vaultUri, createdAt: Date.now() });
+    const targetId = liveSelectedOverlay.id;
+    updateActiveSlide((s) => ({
+      ...s,
+      overlays: (s.overlays || []).map((o) => (o.id === targetId ? { ...o, imageUrl: saved.vaultUri, name: file.name } : o)),
+    }));
+    onNotify(`Replaced image with ${file.name}`);
+  };
+
+  // Worker D (creative freedom): set the selected SHAPE overlay's image
+  // fill. Same vault flow as Replace Image — the file is saved to the
+  // Binary Media Vault and the vault URI is stored as the shape's
+  // clipImageUrl, which the shapes engine already draws cover-fit and
+  // centred inside the shape's clip path. The shape keeps its name,
+  // position, size and timing; only the fill image changes.
+  const handleSetShapeImageFile = async (file) => {
+    if (!file) return;
+    if (!liveSelectedOverlay || liveSelectedOverlay.type !== 'shape') {
+      onNotify('Select a shape layer first to set its image');
+      return;
+    }
+    const saved = await saveMediaToVault(file, file.name);
+    onAddAsset({ id: makeId('asset'), name: file.name, kind: 'image', url: saved.vaultUri, createdAt: Date.now() });
+    const targetId = liveSelectedOverlay.id;
+    updateActiveSlide((s) => ({
+      ...s,
+      overlays: (s.overlays || []).map((o) => (o.id === targetId ? { ...o, clipImageUrl: saved.vaultUri } : o)),
+    }));
+    onNotify(`Set shape image to ${file.name}`);
+  };
+
+  // W3 findability: open the Shapes/SVG modal to REPLACE the selected
+  // shape or vector in place (position, size and timing are kept). The
+  // modal's add handlers branch on replaceTargetId.
+  const openShapesModalForReplace = () => {
+    if (!liveSelectedOverlay || !['shape', 'svg'].includes(liveSelectedOverlay.type)) {
+      onNotify('Select a shape or vector layer first to replace it');
+      return;
+    }
+    setReplaceTargetId(liveSelectedOverlay.id);
+    setShapesSvgOpen(true);
+  };
+
+  // W3 findability: jump to the selected text layer's editor — switch to
+  // the Layers tab (Style sub-tab, where the textarea lives) and focus it.
+  const handleFocusSelectedText = () => {
+    if (!liveSelectedOverlay || liveSelectedOverlay.type !== 'text') return;
+    setActiveTab('text');
+    setLeftSubMode('style');
+    setFocusTextNonce((n) => n + 1);
   };
 
   // Exports (Instant Clipboard Copy, PNG/JPEG/WebP up to 3x 6K, MP4/WebM Video!)
@@ -3466,6 +3739,31 @@ export default function StudioView({
           e.target.value = '';
         }}
       />
+      {/* W3: second image picker — swaps the selected image layer's file in
+          place instead of adding a new layer. */}
+      <input
+        ref={replaceImageInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          if (e.target.files?.[0]) handleReplaceImageOverlayFile(e.target.files[0]);
+          e.target.value = '';
+        }}
+      />
+      {/* Worker D: third image picker — sets the selected shape overlay's
+          image fill (clipImageUrl) in place instead of adding a layer. */}
+      <input
+        ref={replaceShapeImageInputRef}
+        data-testid="shape-image-input"
+        type="file"
+        accept="image/*"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          if (e.target.files?.[0]) handleSetShapeImageFile(e.target.files[0]);
+          e.target.value = '';
+        }}
+      />
       <input
         ref={audioInputRef}
         type="file"
@@ -3496,6 +3794,7 @@ export default function StudioView({
             selectedOverlay={liveSelectedOverlay}
             selectedScreenZoom={(activeSlide.screenZooms || []).find((z) => z.id === selectedScreenZoomId) || null}
             liveDevicePose={liveDevicePose}
+            currentTime={currentTime}
             assets={assets}
             magicPalette={magicPalette}
             onSetActiveTab={setActiveTab}
@@ -3515,6 +3814,9 @@ export default function StudioView({
             onUpdateSlide={updateActiveSlide}
             onUpdateDevice={handleUpdateDevice}
             onUpdateDevicePoseLive={updateDevicePoseLive}
+            onUpdateOverlayPoseLive={(ovId, patch) =>
+              updateOverlayPoseLive(ovId, (pose) => ({ ...pose, ...patch }))
+            }
             onUpdateScreenZoom={(id, patch) =>
               updateActiveSlide((s) => ({
                 ...s,
@@ -3551,6 +3853,10 @@ export default function StudioView({
             onAddCursorOverlay={() => handleAddCursorOverlay()}
             onAddDemoLayer={handleAddDemoLayer}
             onTriggerAddImageOverlay={() => imageOverlayInputRef.current?.click()}
+            onTriggerReplaceImageOverlay={() => replaceImageInputRef.current?.click()}
+            onTriggerSetShapeImage={() => replaceShapeImageInputRef.current?.click()}
+            onTriggerReplaceVectorOverlay={openShapesModalForReplace}
+            onTriggerReplaceShapeOverlay={openShapesModalForReplace}
             focusTextNonce={focusTextNonce}
             onSelectOverlay={(id) => {
               setSelectedOverlayId(id);
@@ -4223,8 +4529,13 @@ export default function StudioView({
             selectedAnimClip={liveSelectedAnimClip}
             selectedDeviceUid={selectedDeviceUid}
             selectedOverlayId={selectedOverlayId}
+            selectedOverlayType={liveSelectedOverlay?.type || null}
             selectedDeviceName={db.devices.find((d) => d.id === selectedDevice?.deviceId)?.name || null}
             selectedOverlayName={liveSelectedOverlay?.name || liveSelectedOverlay?.text?.slice(0, 24) || null}
+            onTriggerReplaceImageOverlay={() => replaceImageInputRef.current?.click()}
+            onTriggerReplaceShapeOverlay={openShapesModalForReplace}
+            onTriggerReplaceVectorOverlay={openShapesModalForReplace}
+            onFocusSelectedText={handleFocusSelectedText}
             performanceMode={performanceMode}
             focusMode={focusMode}
             resolvedTheme={resolvedTheme}
@@ -4324,15 +4635,33 @@ export default function StudioView({
                 const ov = activeSlide.overlays.find((o) => o.id === sel.overlayId);
                 if (ov) {
                   const pose = evaluateAnimationTrack(
-                    { x: ov.x || 0, y: ov.y || 0, scale: ov.scale ?? 1, opacity: ov.opacity ?? 1, blur: ov.blur || 0 },
+                    { x: ov.x || 0, y: ov.y || 0, scale: ov.scale ?? 1, opacity: ov.opacity ?? 1, blur: ov.blur || 0, rotation: ov.rotation || 0, scaleX: 1, scaleY: 1 },
                     ov.animations || [],
                     currentTime
                   );
                   const captured = {};
-                  for (const k of ['x', 'y', 'scale', 'opacity', 'blur']) {
+                  for (const k of ['x', 'y', 'scale', 'opacity', 'blur', 'rotation', 'scaleX', 'scaleY']) {
                     if (sel.clip.from?.[k] !== undefined || sel.clip.to?.[k] !== undefined) {
                       captured[k] = Number(pose[k].toFixed(2));
                     }
+                  }
+                  // W3 item 4: clip scale is a FACTOR on the static ov.scale
+                  // (compositor + entranceDecompose contract), but pose.scale
+                  // above is the absolute on-screen scale — when the playhead
+                  // sits outside any scale-keying clip it equals the static
+                  // scale, so storing it would render static x static (e.g.
+                  // 1.5 static -> captured 1.5 -> rendered 2.25). Re-read
+                  // the factor exactly the way the compositor does: evaluate
+                  // with a scale-less base, so the result is the factor the
+                  // renderer multiplies onto ov.scale (1 when no clip keys
+                  // scale at the playhead).
+                  if (captured.scale !== undefined) {
+                    const factorPose = evaluateAnimationTrack(
+                      { x: ov.x || 0, y: ov.y || 0 },
+                      ov.animations || [],
+                      currentTime
+                    );
+                    captured.scale = Number((factorPose?.scale ?? 1).toFixed(2));
                   }
                   handleUpdateAnimClip(sel, { [which]: { ...(sel.clip[which] || {}), ...captured } });
                 }
@@ -4396,13 +4725,15 @@ export default function StudioView({
             setIsPlaying((v) => !v);
           }}
           onTogglePlayReel={handleTogglePlayReel}
-          onToggleAutoSfx={() =>
-            onUpdateProject((p) => {
-              const next = !(p.autoSfx !== false);
-              onNotify(next ? 'Auto-SFX Studio Foley ON' : 'Auto-SFX muted');
-              return { ...p, autoSfx: next };
-            })
-          }
+          onToggleAutoSfx={() => {
+            // W3 item 7: onNotify MUST NOT live inside the updater —
+            // React runs functional updaters during render, so the toast's
+            // setState fired while StudioView was rendering ("Cannot update
+            // App while rendering StudioView"). Compute next first.
+            const next = !(project.autoSfx !== false);
+            onUpdateProject((p) => ({ ...p, autoSfx: next }));
+            onNotify(next ? 'Auto-SFX Studio Foley ON' : 'Auto-SFX muted');
+          }}
           onSeek={(t) => {
             setIsPlaying(false);
             setPlayAllSlides(false);
@@ -4416,11 +4747,14 @@ export default function StudioView({
           onAddFlyInOut={handleAddFlyInOut}
           autoKeyEnabled={autoKeyEnabled}
           onToggleAutoKey={() => {
-            setAutoKeyEnabled((v) => {
-              const next = !v;
-              onNotify(next ? 'Auto-Key ON — 3D moves after 0.1s record onto timeline automatically' : 'Manual Keyframe mode ON');
-              return next;
-            });
+            // W3 item 7: the toast used to live INSIDE the setAutoKeyEnabled
+            // updater — React runs functional updaters during render, so
+            // onNotify's setToast fired while StudioView was rendering
+            // ("Cannot update App while rendering StudioView"). Compute
+            // next from the render's value and notify outside the updater.
+            const next = !autoKeyEnabled;
+            setAutoKeyEnabled(next);
+            onNotify(next ? 'Auto-Key ON — 3D moves after 0.1s record onto timeline automatically' : 'Manual Keyframe mode ON');
           }}
           onAddScreenZoom={() => handleAddScreenZoom()}
           onSelectScreenZoom={(id) => {
@@ -4521,10 +4855,19 @@ export default function StudioView({
           <ShapesAndSvgModal
             open={shapesSvgOpen}
             designSystem={activeDesignSystem}
+            replaceMode={Boolean(replaceTargetId)}
+            replaceName={
+              (activeSlide.overlays || []).find((o) => o.id === replaceTargetId)?.name ||
+              (activeSlide.overlays || []).find((o) => o.id === replaceTargetId)?.text?.slice(0, 24) ||
+              null
+            }
             onAddShape={handleAddShapeFromModal}
             onAddSvg={handleAddSvgFromModal}
             onAddSavedAsset={handleAddSavedAssetFromModal}
-            onClose={() => setShapesSvgOpen(false)}
+            onClose={() => {
+              setShapesSvgOpen(false);
+              setReplaceTargetId(null);
+            }}
             onNotify={onNotify}
           />
         </Suspense>

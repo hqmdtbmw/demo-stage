@@ -93,11 +93,19 @@ export const LAYOUT_CONTAINER_TYPES = new Set(['bento']);
  * Deterministic 2-Zone Stage Hit Resolver:
  *  1. Active selected overlay box (so you can grab anywhere inside the active node)
  *     — except a layout container when the pointer is on the 3D device beneath it
+ *     — and except when the active overlay is OUT of its time range in timeline
+ *       mode: a selected overlay keeps its last-known bounds so it stays
+ *       selectable, but those retained bounds must never outrank VISIBLE
+ *       content. A quadrant-sized background selected at t=1.6 used to steal
+ *       every click on the globe at t=1.0 (W1 bug (c), 4 Dec 2026). The
+ *       out-of-range active overlay falls back to step 5 instead: still
+ *       selectable on empty space, never a thief.
  *  2. Front overlays (!behind), topmost z-index first
  *     — layout containers yield to the device beneath them (see above)
  *  3. 3D Device (direct raycast hit OR inside active 3D device's selection container)
  *  4. Behind-3D overlays (behind), topmost z-index first
- *  5. Outside container / empty canvas -> 'orbit' (smooth 3D rotation!)
+ *  5. Selected-but-out-of-range overlay, via its retained bounds (empty space only)
+ *  6. Outside container / empty canvas -> 'orbit' (smooth 3D rotation!)
  */
 export function resolveStagePointerHit({
   cx,
@@ -112,8 +120,18 @@ export function resolveStagePointerHit({
   activeDeviceUid = null,
   activeDeviceBox = null,
   pickDeviceFn = null,
+  time = null,
+  isTimeline = false,
 }) {
   const byId = new Map((overlays || []).map((o) => [o.id, o]));
+  // In timeline mode an overlay is only visible inside [startTime, startTime
+  // + duration]; in mockup mode (or when no time is passed, e.g. unit tests)
+  // everything counts as visible. Same boundaries as the compositor.
+  const inRange = (ov) =>
+    !isTimeline ||
+    time == null ||
+    (time >= (ov.startTime ?? 0) &&
+      time <= (ov.startTime ?? 0) + Math.max(0.1, ov.duration ?? 3));
 
   // The device raycast is pixel-exact, overlay rects are coarse: a bento
   // rect covers the phone even where the bento has no visible content. So
@@ -137,7 +155,9 @@ export function resolveStagePointerHit({
 
   // 1. Active selected overlay has first priority when pointer is inside its box —
   //    except a layout container when the pointer is on the 3D device beneath
-  //    it (otherwise selecting the bento once re-blocks the phone forever).
+  //    it (otherwise selecting the bento once re-blocks the phone forever),
+  //    and except when the active overlay is out of its time range: its
+  //    retained bounds fall back to step 5, below the visible content.
   if (activeOverlayId) {
     const activeOv = byId.get(activeOverlayId);
     const activeB = overlayBounds?.get?.(activeOverlayId);
@@ -146,6 +166,7 @@ export function resolveStagePointerHit({
       activeOv &&
       !activeOv.hidden &&
       !activeOv.locked &&
+      inRange(activeOv) &&
       pointInBox(cx, cy, activeB, 4) &&
       !(activeIsContainer && rayHit())
     ) {
@@ -154,10 +175,12 @@ export function resolveStagePointerHit({
   }
 
   // 2. Front overlays (topmost painter order = reverse array order).
-  //    Layout containers yield to the device beneath them.
+  //    Layout containers yield to the device beneath them. Out-of-range
+  //    overlays carry no bounds (except the selected one's retained bounds,
+  //    handled in steps 1/5), so the inRange check is defense-in-depth.
   for (let i = overlays.length - 1; i >= 0; i--) {
     const ov = overlays[i];
-    if (!ov || ov.hidden || ov.behind || ov.locked) continue;
+    if (!ov || ov.hidden || ov.behind || ov.locked || !inRange(ov)) continue;
     const b = overlayBounds?.get?.(ov.id);
     if (pointInBox(cx, cy, b, 2)) {
       if (LAYOUT_CONTAINER_TYPES.has(ov.type) && rayHit()) continue;
@@ -173,17 +196,30 @@ export function resolveStagePointerHit({
     return { kind: 'device', id: activeDeviceUid };
   }
 
-  // 4. Behind-3D overlays (protruding outside the 3D device silhouette)
+  // 4. Behind-3D overlays (protruding outside the 3D device silhouette).
+  //    An out-of-range behind overlay must not win here either — its
+  //    retained bounds are for step 5 only.
   for (let i = overlays.length - 1; i >= 0; i--) {
     const ov = overlays[i];
-    if (!ov || ov.hidden || !ov.behind || ov.locked) continue;
+    if (!ov || ov.hidden || !ov.behind || ov.locked || !inRange(ov)) continue;
     const b = overlayBounds?.get?.(ov.id);
     if (pointInBox(cx, cy, b, 2)) {
       return { kind: 'overlay', id: ov.id };
     }
   }
 
-  // 5. Outside any object container -> 3D Orbital Rotation!
+  // 5. Selected-but-out-of-range overlay, via its retained bounds: it stays
+  //    selectable on empty space at any time, but only after every visible
+  //    overlay and the device have had their say.
+  if (activeOverlayId) {
+    const activeOv = byId.get(activeOverlayId);
+    const activeB = overlayBounds?.get?.(activeOverlayId);
+    if (activeOv && !activeOv.hidden && !activeOv.locked && pointInBox(cx, cy, activeB, 4)) {
+      return { kind: 'overlay', id: activeOverlayId };
+    }
+  }
+
+  // 6. Outside any object container -> 3D Orbital Rotation!
   return { kind: 'orbit', id: null };
 }
 
